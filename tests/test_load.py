@@ -135,6 +135,14 @@ def test_insurance_roles(policies):
     assert data.features == ["DrivAge", "Region", "Density", "Country"]
 
 
+def test_keys_stored_as_floats_are_found(tmp_path, policies):
+    """The published French motor data writes some policy numbers as 1e+05."""
+    path = tmp_path / "policies.csv"
+    ids = [f"{i}" if i != 5 else "1e+05" for i in range(len(policies))]
+    policies.with_columns(IDpol=pl.Series(ids)).write_csv(path)
+    assert LoadData(path, "ClaimNb").roles.excluded["IDpol"].kind == "key"
+
+
 def test_keep_overrides_the_checks(policies):
     data = LoadData(policies, "ClaimNb", keep=["IDpol", "ClaimCost"])
     assert {"IDpol", "ClaimCost"} <= set(data.features)

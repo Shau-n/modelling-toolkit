@@ -104,7 +104,7 @@ def find_identifiers(
     for name in columns:
         column = frame[name]
         is_text = column.dtype in (pl.String, pl.Categorical, pl.Enum)
-        if not (is_text or column.dtype.is_integer()):
+        if not (is_text or _is_whole(column)):
             continue
         distinct = column.drop_nulls().n_unique()
         unique = distinct == rows
@@ -117,6 +117,13 @@ def find_identifiers(
         elif is_text and distinct > _TEXT_SHARE * rows:
             found[name] = Exclusion("text", f"text that rarely repeats, {distinct:,} values")
     return found, min(repeated, key=repeated.get) if repeated else None
+
+
+def _is_whole(column: pl.Series) -> bool:
+    """Integers often arrive as floats, from 1e+05 in a text file or gaps in a pandas column."""
+    if column.dtype.is_float():
+        return bool((column.drop_nulls() % 1 == 0).all())
+    return column.dtype.is_integer()
 
 
 def _is_sequence(column: pl.Series) -> bool:
