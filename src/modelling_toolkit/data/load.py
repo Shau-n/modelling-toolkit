@@ -8,7 +8,7 @@ from typing import Any
 
 import polars as pl
 
-from modelling_toolkit.core.cache import fingerprint_file, fingerprint_frame, run_stage
+from modelling_toolkit.core.cache import LIBRARIES, fingerprint_file, fingerprint_frame, run_stage
 from modelling_toolkit.core.dataset import Dataset, Exclusion, Roles, stage_meta
 from modelling_toolkit.core.settings import announce
 from modelling_toolkit.data.parse import NULL_TOKENS, parse_text_columns
@@ -66,6 +66,7 @@ def LoadData(
             raise FileNotFoundError(f"No file at {path.absolute()}")
         reader = find_reader(path)
         origin = [path.suffixes, fingerprint_file(path, force=force)]
+        libraries = (*LIBRARIES, reader.library) if reader.library else LIBRARIES
         label = name or path.name.split(".")[0]
 
         def read() -> tuple[pl.DataFrame, list[str]]:
@@ -77,6 +78,7 @@ def LoadData(
     else:
         given = source if isinstance(source, pl.DataFrame) else pl.from_pandas(source)
         origin = ["frame", fingerprint_frame(given)]
+        libraries = LIBRARIES
         label = name or "data"
 
         def read() -> tuple[pl.DataFrame, list[str]]:
@@ -93,7 +95,9 @@ def LoadData(
         return frame, stage_meta(frame, roles, notes, profile_frame(frame))
 
     options = [target, exposure, time, group, exclude, keep, sheet, null_tokens, day_first]
-    artefact = run_stage("load", [origin, options], compute, code=CODE, force=force)
+    artefact = run_stage(
+        "load", [origin, options], compute, code=CODE, libraries=libraries, force=force
+    )
     data = Dataset.from_artefact(artefact, name=label, stage="loaded")
     announce(f"{'Reloaded from cache' if artefact.hit else 'Loaded'}: {data!r}")
     return data

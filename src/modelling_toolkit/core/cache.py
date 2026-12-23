@@ -19,7 +19,7 @@ import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from functools import lru_cache
-from importlib.metadata import version
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +29,7 @@ from modelling_toolkit.core.settings import announce, settings
 
 META_FILE = "meta.json"
 DATA_FILE = "data.parquet"
+LIBRARIES = ("polars", "numpy")
 _PACKAGE_ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -80,6 +81,13 @@ def code_fingerprint(subpackages: tuple[str, ...]) -> str:
     return fingerprint([hashlib.blake2b(file.read_bytes()).hexdigest() for file in files])
 
 
+def _version(library: str) -> str | None:
+    try:
+        return version(library)
+    except PackageNotFoundError:
+        return None  # an optional extra; the stage explains how to install it
+
+
 # --- Storage ------------------------------------------------------------------------------------
 
 
@@ -100,11 +108,11 @@ def run_stage(
     compute: Callable[[], tuple[pl.DataFrame, dict[str, Any]]],
     *,
     code: tuple[str, ...],
-    libraries: tuple[str, ...] = ("polars", "numpy"),
+    libraries: tuple[str, ...] = LIBRARIES,
     force: bool = False,
 ) -> Artefact:
     """Return the cached result of a stage, or compute and store it."""
-    versions = {name: version(name) for name in libraries}
+    versions = {name: _version(name) for name in libraries}
     key = fingerprint(stage, list(inputs), code_fingerprint(code), versions)
     folder = settings.cache_dir / stage / key
 
@@ -130,14 +138,22 @@ def read_frame(path: Path) -> pl.DataFrame:
         raise FileNotFoundError(
             f"The cached data at {path} was deleted. Run the stage again to rebuild it."
         ) from error
+    except pl.exceptions.PolarsError as error:
+        raise OSError(
+            f"The cached data at {path} is damaged. Run the stage again with force=True."
+        ) from error
 
 
 def _read_meta(folder: Path) -> dict[str, Any] | None:
-    if not (folder / DATA_FILE).is_file():
-        return None
+    """Return an entry's metadata, or None if it is absent or damaged.
+
+    The size check catches truncated data without reading it, which keeps a cache hit fast.
+    """
     try:
-        return json.loads((folder / META_FILE).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        saved = json.loads((folder / META_FILE).read_text(encoding="utf-8"))
+        intact = saved["data_bytes"] == (folder / DATA_FILE).stat().st_size
+        return saved["meta"] if intact else None
+    except (OSError, ValueError, KeyError, TypeError):
         return None
 
 
@@ -158,7 +174,8 @@ def _write(folder: Path, frame: pl.DataFrame, meta: dict[str, Any]) -> None:
     partial = Path(tempfile.mkdtemp(prefix=".partial-", dir=root))
     try:
         frame.write_parquet(partial / DATA_FILE, compression="zstd", compression_level=1)
-        (partial / META_FILE).write_text(json.dumps(meta), encoding="utf-8")
+        saved = {"data_bytes": (partial / DATA_FILE).stat().st_size, "meta": meta}
+        (partial / META_FILE).write_text(json.dumps(saved), encoding="utf-8")
         if folder.exists():
             shutil.rmtree(folder)
         partial.replace(folder)

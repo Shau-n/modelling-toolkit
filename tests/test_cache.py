@@ -95,6 +95,39 @@ def test_damaged_entry_is_rebuilt(csv):
     assert LoadData(csv).frame.equals(first.frame)
 
 
+def test_truncated_data_is_rebuilt(csv):
+    first = LoadData(csv)
+    path = settings.cache_dir / "load" / first.fingerprint / "data.parquet"
+    path.write_bytes(path.read_bytes()[:500])
+    assert LoadData(csv).frame.equals(first.frame)
+
+
+def test_data_damaged_in_place_gives_a_clear_error(csv):
+    first = LoadData(csv)
+    path = settings.cache_dir / "load" / first.fingerprint / "data.parquet"
+    path.write_bytes(bytes(path.stat().st_size))
+    with pytest.raises(OSError, match="force=True"):
+        _ = LoadData(csv).frame
+
+
+@pytest.mark.parametrize(
+    ("suffix", "library"), [("xlsx", "fastexcel"), ("dta", "pyreadstat"), ("csv", "polars")]
+)
+def test_upgrading_the_parser_misses(tmp_path, monkeypatch, suffix, library):
+    path = tmp_path / f"data.{suffix}"
+    frame = pl.DataFrame({"x": [1.0, 2.0]})
+    if suffix == "xlsx":
+        frame.write_excel(path)
+    elif suffix == "csv":
+        frame.write_csv(path)
+    else:
+        pytest.importorskip("pyreadstat").write_dta(frame.to_pandas(), str(path))
+    first = LoadData(path)
+    original = cache.version
+    monkeypatch.setattr(cache, "version", lambda n: "999" if n == library else original(n))
+    assert LoadData(path).fingerprint != first.fingerprint
+
+
 def test_unwritable_cache_does_not_stop_the_run(csv, tmp_path, monkeypatch):
     blocked = tmp_path / "a_file"
     blocked.write_text("")
@@ -125,4 +158,4 @@ def test_housekeeping(csv):
 def test_metadata_is_valid_json(csv):
     data = LoadData(csv, "ClaimNb")
     folder = settings.cache_dir / "load" / data.fingerprint
-    assert json.loads((folder / "meta.json").read_text())["n_rows"] == 4000
+    assert json.loads((folder / "meta.json").read_text())["meta"]["n_rows"] == 4000

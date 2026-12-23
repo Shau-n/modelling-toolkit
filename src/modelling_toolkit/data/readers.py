@@ -2,7 +2,8 @@
 
 To support another format, write a function that takes ``(path, sheet)`` and returns a polars
 frame, then register it with ``@reader(".ext")``. Set ``typed=False`` if the format stores plain
-text, so that column types are worked out afterwards.
+text, so that column types are worked out afterwards. Set ``library`` if another package does the
+parsing, so that upgrading it refreshes the cache.
 """
 
 from __future__ import annotations
@@ -23,17 +24,18 @@ DELIMITERS = ",;\t|"
 class Reader:
     read: Callable[[Path, str | None], pl.DataFrame]
     typed: bool
+    library: str | None = None  # the package that parses the file, if it is not polars
 
 
 READERS: dict[str, Reader] = {}
 
 
-def reader(*suffixes: str, typed: bool = True):
+def reader(*suffixes: str, typed: bool = True, library: str | None = None):
     """Register a reader for one or more file extensions."""
 
     def register(function: Callable[[Path, str | None], pl.DataFrame]):
         for suffix in suffixes:
-            READERS[suffix] = Reader(function, typed)
+            READERS[suffix] = Reader(function, typed, library)
         return function
 
     return register
@@ -98,7 +100,7 @@ def read_ipc(path: Path, sheet: str | None) -> pl.DataFrame:
     return pl.read_ipc(io.BytesIO(path.read_bytes()))  # leaves no file open on Windows
 
 
-@reader(".xlsx", ".xlsm", ".xls", ".xlsb", typed=False)
+@reader(".xlsx", ".xlsm", ".xls", ".xlsb", typed=False, library="fastexcel")
 def read_excel(path: Path, sheet: str | None) -> pl.DataFrame:
     return pl.read_excel(path, sheet_name=sheet, infer_schema_length=None)
 
@@ -113,7 +115,7 @@ def read_ndjson(path: Path, sheet: str | None) -> pl.DataFrame:
     return pl.read_ndjson(path, infer_schema_length=None)
 
 
-@reader(".sas7bdat", ".xpt", ".sav", ".dta")
+@reader(".sas7bdat", ".xpt", ".sav", ".dta", library="pyreadstat")
 def read_statistical(path: Path, sheet: str | None) -> pl.DataFrame:
     try:
         import pyreadstat
