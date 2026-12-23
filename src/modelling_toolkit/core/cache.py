@@ -1,0 +1,198 @@
+"""Content-addressed cache for stage outputs.
+
+Every artefact lives in ``<cache_dir>/<stage>/<key>/``. The key is a hash of everything that can
+change the result: the input's fingerprint, the options, the source code of the relevant
+subpackages and the versions of the libraries used. There is therefore no invalidation logic:
+if something changed, the key changed.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import hashlib
+import io
+import json
+import os
+import shutil
+import tempfile
+import time
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+from functools import lru_cache
+from importlib.metadata import version
+from pathlib import Path
+from typing import Any
+
+import polars as pl
+
+from modelling_toolkit.core.settings import announce, settings
+
+META_FILE = "meta.json"
+DATA_FILE = "data.parquet"
+_PACKAGE_ROOT = Path(__file__).resolve().parent.parent
+
+
+# --- Fingerprints -------------------------------------------------------------------------------
+
+
+def fingerprint(*parts: Any) -> str:
+    """Hash JSON-serialisable parts into a short, stable key."""
+    payload = json.dumps(parts, sort_keys=True, default=str).encode()
+    return hashlib.blake2b(payload, digest_size=12).hexdigest()
+
+
+def fingerprint_frame(frame: pl.DataFrame) -> str:
+    """Hash a frame's contents, column names and types."""
+    buffer = io.BytesIO()
+    frame.rechunk().write_ipc(buffer)
+    return hashlib.blake2b(buffer.getbuffer(), digest_size=12).hexdigest()
+
+
+def fingerprint_file(path: Path, *, force: bool = False) -> str:
+    """Hash a file's contents, skipping the read if its size and modified time are unchanged.
+
+    An edit that preserves both size and modified time goes unnoticed; ``force`` re-hashes.
+    """
+    path = path.resolve()
+    stat = path.stat()
+    stamp = [stat.st_size, stat.st_mtime_ns]
+    memo = settings.cache_dir / "sources" / f"{fingerprint(str(path))}.json"
+    if not force:
+        with contextlib.suppress(OSError, ValueError, KeyError, TypeError):
+            saved = json.loads(memo.read_text(encoding="utf-8"))
+            if saved["stamp"] == stamp:
+                return saved["digest"]
+    with path.open("rb") as handle:
+        digest = hashlib.file_digest(handle, lambda: hashlib.blake2b(digest_size=12)).hexdigest()
+    with contextlib.suppress(OSError):
+        _prepare_root()
+        memo.parent.mkdir(exist_ok=True)
+        partial = memo.with_suffix(f".{os.getpid()}.tmp")
+        partial.write_text(json.dumps({"stamp": stamp, "digest": digest}), encoding="utf-8")
+        partial.replace(memo)
+    return digest
+
+
+@lru_cache
+def code_fingerprint(subpackages: tuple[str, ...]) -> str:
+    """Hash the source of the given subpackages, so that editing them invalidates their output."""
+    files = sorted(file for name in subpackages for file in (_PACKAGE_ROOT / name).rglob("*.py"))
+    return fingerprint([hashlib.blake2b(file.read_bytes()).hexdigest() for file in files])
+
+
+# --- Storage ------------------------------------------------------------------------------------
+
+
+@dataclass
+class Artefact:
+    """A stage result: metadata now, and the frame either in memory or on disk."""
+
+    key: str
+    meta: dict[str, Any]
+    path: Path | None
+    frame: pl.DataFrame | None
+    hit: bool
+
+
+def run_stage(
+    stage: str,
+    inputs: Iterable[Any],
+    compute: Callable[[], tuple[pl.DataFrame, dict[str, Any]]],
+    *,
+    code: tuple[str, ...],
+    libraries: tuple[str, ...] = ("polars", "numpy"),
+    force: bool = False,
+) -> Artefact:
+    """Return the cached result of a stage, or compute and store it."""
+    versions = {name: version(name) for name in libraries}
+    key = fingerprint(stage, list(inputs), code_fingerprint(code), versions)
+    folder = settings.cache_dir / stage / key
+
+    if not force and (meta := _read_meta(folder)) is not None:
+        return Artefact(key, meta, folder / DATA_FILE, None, hit=True)
+
+    frame, meta = compute()
+    # A round trip makes a fresh result identical to a cached one (tuples become lists, and so on).
+    meta = json.loads(json.dumps(meta, default=str))
+    try:
+        _write(folder, frame, meta)
+    except OSError as error:
+        announce(f"Could not write to the cache, continuing without it: {error}")
+        return Artefact(key, meta, None, frame, hit=False)
+    return Artefact(key, meta, folder / DATA_FILE, frame, hit=False)
+
+
+def read_frame(path: Path) -> pl.DataFrame:
+    """Read a cached frame fully into memory, so that no file stays open (Windows locks those)."""
+    try:
+        return pl.read_parquet(io.BytesIO(path.read_bytes()))
+    except FileNotFoundError as error:
+        raise FileNotFoundError(
+            f"The cached data at {path} was deleted. Run the stage again to rebuild it."
+        ) from error
+
+
+def _read_meta(folder: Path) -> dict[str, Any] | None:
+    if not (folder / DATA_FILE).is_file():
+        return None
+    try:
+        return json.loads((folder / META_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def _prepare_root() -> Path:
+    """Create the cache folder with its own .gitignore, because it holds copies of the data."""
+    root = settings.cache_dir
+    root.mkdir(parents=True, exist_ok=True)
+    ignore = root / ".gitignore"
+    if not ignore.exists():
+        ignore.write_text("*\n", encoding="utf-8")
+    return root
+
+
+def _write(folder: Path, frame: pl.DataFrame, meta: dict[str, Any]) -> None:
+    """Write to a temporary folder and rename it, so an interrupted run leaves no partial entry."""
+    root = _prepare_root()
+    folder.parent.mkdir(exist_ok=True)
+    partial = Path(tempfile.mkdtemp(prefix=".partial-", dir=root))
+    try:
+        frame.write_parquet(partial / DATA_FILE, compression="zstd", compression_level=1)
+        (partial / META_FILE).write_text(json.dumps(meta), encoding="utf-8")
+        if folder.exists():
+            shutil.rmtree(folder)
+        partial.replace(folder)
+    finally:
+        shutil.rmtree(partial, ignore_errors=True)
+
+
+# --- Housekeeping -------------------------------------------------------------------------------
+
+
+def _entries(stage: str | None) -> list[Path]:
+    pattern = f"{stage or '*'}/*/{META_FILE}"
+    return [meta.parent for meta in settings.cache_dir.glob(pattern)]
+
+
+def cache_info() -> pl.DataFrame:
+    """List cached artefacts with their size and age, largest first."""
+    rows = [
+        {
+            "stage": entry.parent.name,
+            "key": entry.name,
+            "megabytes": sum(file.stat().st_size for file in entry.iterdir()) / 1e6,
+            "age_days": (time.time() - (entry / META_FILE).stat().st_mtime) / 86400,
+        }
+        for entry in _entries(None)
+    ]
+    schema = {"stage": pl.String, "key": pl.String, "megabytes": pl.Float64, "age_days": pl.Float64}
+    return pl.DataFrame(rows, schema=schema).sort("megabytes", descending=True)
+
+
+def clear_cache(stage: str | None = None, *, older_than_days: float = 0) -> int:
+    """Delete cached artefacts, optionally for one stage or above an age. Returns the count."""
+    cutoff = time.time() - older_than_days * 86400
+    stale = [e for e in _entries(stage) if (e / META_FILE).stat().st_mtime <= cutoff]
+    for entry in stale:
+        shutil.rmtree(entry)
+    return len(stale)
