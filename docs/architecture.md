@@ -41,11 +41,15 @@ change anywhere flows through to everything after it.
    Source code and library versions are included through its `code` and `libraries` arguments.
 4. **Results are lazy.** A cache hit reads only a small JSON file. The table is read when
    `Dataset.frame` is first used.
+5. **Damaged entries are rebuilt.** A hit checks the metadata and the size of the data file. Damage
+   that keeps the size the same is only found on reading, which raises an error that says to use
+   `force=True`.
 
 ## Extending it
 
 **A file format:** add a function to `data/readers.py` and decorate it with `@reader(".ext")`.
-Use `typed=False` if the format stores plain text.
+Use `typed=False` if the format stores plain text, and `library=` if a package other than polars
+does the parsing, so that upgrading it refreshes the cache.
 
 **A naming convention** (say, your own name for exposure): edit the patterns at the top of
 `data/roles.py`.
