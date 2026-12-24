@@ -1,0 +1,264 @@
+import numpy as np
+import polars as pl
+import pytest
+from sklearn.linear_model import PoissonRegressor
+
+from modelling_toolkit import (
+    CleanData,
+    EvaluateModel,
+    FitModel,
+    LoadData,
+    LoadModel,
+    SplitData,
+    settings,
+)
+from modelling_toolkit.models import engines, glm
+from modelling_toolkit.models.objectives import infer_objective
+
+ENGINES = ["glm", "xgboost"]
+FAST = {"glm": {}, "xgboost": {"n_estimators": 60, "learning_rate": 0.1}}
+
+
+def simulate(objective: str, n: int = 6000) -> tuple[pl.DataFrame, np.ndarray]:
+    """Data with a known mean that bends in ``age`` and differs by ``region``."""
+    rng = np.random.default_rng(3)
+    age = rng.uniform(18, 80, n)
+    region = rng.choice(["A", "B", "C"], n, p=[0.5, 0.3, 0.2])
+    effect = 0.8 * np.abs(age - 45) / 35 + np.select([region == "B", region == "C"], [0.5, -0.5])
+    exposure = rng.uniform(0.2, 1, n)
+    mean = {"gaussian": 100 * effect, "binary": 1 / (1 + np.exp(-(3 * effect - 1)))}.get(
+        objective, 0.3 * np.exp(effect)
+    )
+    if objective == "poisson":
+        target = rng.poisson(mean * exposure)
+    elif objective == "gamma":
+        mean = mean * 5000
+        target = rng.gamma(2, mean / 2)
+    elif objective == "tweedie":
+        claims = rng.poisson(mean)
+        target = np.array([rng.gamma(2, 500, k).sum() for k in claims])
+        mean = mean * 1000
+    elif objective == "gaussian":
+        target = rng.normal(mean, 20)
+    else:
+        target = np.where(rng.random(n) < mean, "yes", "no")
+    data = {"y": target, "age": age, "region": region}
+    if objective == "poisson":
+        data["exposure"] = exposure
+    return pl.DataFrame(data), mean
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("objective", ["poisson", "gamma", "tweedie", "gaussian", "binary"])
+def test_recovers_the_true_mean_for_every_objective(engine, objective):
+    frame, truth = simulate(objective)
+    model = FitModel(LoadData(frame, "y"), engine, params=FAST[engine])
+    assert model.objective.name == objective
+    rate = model.predict(frame, per_unit=True).to_numpy()
+    assert np.corrcoef(rate, truth)[0, 1] > (0.98 if engine == "glm" else 0.9)
+    assert model.metrics["actual_vs_expected"] == pytest.approx(1, abs=0.01)
+    assert model.metrics["deviance_explained"] > 0
+
+
+def test_glm_matches_scikit_learn(policies):
+    """An independent solver on the same design must give the same predictions."""
+    frame = policies.with_columns(pl.col("Density").fill_null(100.0))
+    data = LoadData(frame, "ClaimNb", exclude="Country")
+    model = FitModel(data, "glm", params={"gradient_tol": 1e-9})
+    design = [
+        glm._hats(frame[name].to_numpy().astype(float), glm._knots(frame[name].to_numpy(), q))
+        for name, q in (("DrivAge", glm.KNOT_QUANTILES), ("Density", glm.KNOT_QUANTILES))
+    ]
+    design += [
+        (frame["Region"] == level).to_numpy()[:, None] for level in ("North", "South", "East")
+    ]
+    weight = frame["Exposure"].to_numpy()
+    reference = PoissonRegressor(alpha=model.meta["info"]["alpha"], tol=1e-9, max_iter=5000)
+    x = np.column_stack(design).astype(float)
+    reference.fit(x, frame["ClaimNb"].to_numpy() / weight, sample_weight=weight)
+    ours = model.predict(frame, per_unit=True).to_numpy()
+    assert ours == pytest.approx(reference.predict(x), rel=1e-4)
+
+
+def test_glm_relativities_match_one_way_rates_without_the_prior():
+    frame, _ = simulate("poisson")
+    data = LoadData(frame.drop("age"), "y")
+    terms = FitModel(data, "glm", params={"prior_sd": 1e4, "gradient_tol": 1e-10}).terms
+    totals = frame.group_by("region").agg(pl.col("y").sum() / pl.col("exposure").sum())
+    rates = dict(totals.rows())
+    for level, relativity in terms.select("level", "relativity").rows():
+        assert relativity == pytest.approx(rates[level] / rates["A"], rel=1e-4)
+    assert terms["exposure_share"].sum() == pytest.approx(1)
+
+
+def test_prior_pulls_thin_levels_towards_the_average():
+    rng = np.random.default_rng(0)
+    region = np.array(["big"] * 5000 + ["other"] * 5000 + ["tiny"] * 5)
+    y = np.append(rng.poisson(0.2, 10_000), [2, 2, 2, 2, 2])
+    data = LoadData(pl.DataFrame({"y": y, "region": region, "x": rng.normal(size=10_005)}), "y")
+    terms = FitModel(data, "glm", params={"prior_sd": 0.3}).terms
+    tiny = terms.filter(pl.col("level") == "tiny")["relativity"][0]
+    assert 1 < tiny < 3, "the raw relativity is 10"
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_scores_imperfect_new_data(engine, policies, monkeypatch, capsys):
+    train, test, _ = SplitData(CleanData(LoadData(policies, "ClaimNb")))
+    model = FitModel(train, engine, params=FAST[engine])
+    raw = policies.filter(pl.col("IDpol").is_in(test.frame["IDpol"].implode()))
+    expected = model.predict(test)
+    assert model.predict(raw).to_numpy() == pytest.approx(expected.to_numpy()), "raw = cleaned"
+    assert model.predict(raw.to_pandas()).to_numpy() == pytest.approx(expected.to_numpy())
+    assert (
+        model.predict(raw.select(reversed(raw.columns))).to_list() == model.predict(raw).to_list()
+    )
+
+    monkeypatch.setattr(settings, "verbose", True)
+    awkward = raw.drop("Density", "ClaimNb").with_columns(
+        Region=pl.lit("Atlantis"),
+        DrivAge=pl.when(pl.col("DrivAge") > 80).then(pl.lit("old")).otherwise(
+            pl.col("DrivAge").cast(pl.String)
+        ),
+    )  # fmt: skip
+    scored = model.predict(awkward)
+    messages = capsys.readouterr().out
+    assert scored.is_finite().all() and (scored > 0).all()
+    for part in ("absent, so treated as missing: Density", "levels not seen", "not numbers"):
+        assert part in messages
+
+    unit = model.predict(raw.drop("Exposure"))
+    assert "1 was assumed" in capsys.readouterr().out
+    assert unit.to_list() == model.predict(raw, per_unit=True).to_list()
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_models_reload_and_travel(engine, policies, tmp_path, monkeypatch):
+    data = CleanData(LoadData(policies, "ClaimNb"))
+    first = FitModel(data, engine, params=FAST[engine])
+    assert FitModel(data, engine, params=FAST[engine], seed=1).fingerprint != first.fingerprint
+    monkeypatch.setattr(type(engines.ENGINES[engine]), "fit", None)
+    again = FitModel(data, engine, params=FAST[engine])
+    travelled = LoadModel(first.save(tmp_path / "out" / "claims.model"))
+    for copy in (again, travelled):
+        assert repr(copy) == repr(first)
+        assert copy.terms.equals(first.terms)
+        assert copy.predict(policies).to_list() == first.predict(policies).to_list()
+
+
+def test_early_stopping_is_reproducible_and_stops(policies):
+    data = CleanData(LoadData(policies, "ClaimNb"))
+    first = FitModel(data)
+    assert first.meta["info"]["trees"] < 1000
+    assert (
+        FitModel(data, force=True).predict(policies).to_list() == first.predict(policies).to_list()
+    )
+
+
+@pytest.mark.parametrize("column", ["accident_year", "policy_id"])
+def test_early_stopping_respects_time_and_groups(column):
+    rng = np.random.default_rng(0)
+    values = {
+        "accident_year": rng.integers(2015, 2024, 3000),
+        "policy_id": rng.integers(0, 999, 3000),
+    }
+    x = rng.normal(size=3000)
+    data = LoadData(
+        pl.DataFrame({column: values[column], "x": x, "y": x + rng.normal(size=3000)}), "y"
+    )
+    from modelling_toolkit.models.fit import _validation_rows
+
+    train, _, _ = SplitData(data)
+    rows = _validation_rows(train, train.frame, 42)
+    inside, outside = (set(train.frame[column].filter(pl.Series(r))) for r in (rows, ~rows))
+    assert not inside & outside
+    assert 0.05 < rows.mean() < 0.3
+    if column == "accident_year":
+        assert min(inside) > max(outside)
+
+
+def test_severity_uses_the_claim_count_as_exposure():
+    rng = np.random.default_rng(0)
+    count = rng.integers(1, 4, 3000)
+    kind = rng.choice(["a", "b"], 3000)
+    cost = rng.gamma(2.0 * count, np.where(kind == "a", 500, 1000))
+    data = LoadData(
+        pl.DataFrame({"cost": cost, "claims": count, "kind": kind}), "cost", exposure="claims"
+    )
+    model = FitModel(data, "glm")
+    assert model.objective.name == "gamma"
+    rates = model.predict(pl.DataFrame({"kind": ["a", "b"]}), per_unit=True)
+    assert rates.to_list() == pytest.approx([1000, 2000], rel=0.05)
+
+
+@pytest.mark.parametrize(
+    ("values", "exposure", "expected"),
+    [
+        ([0, 1, 0, 1], False, "binary"),
+        ([0, 1, 0, 1], True, "poisson"),
+        ([0, 1, 2, 0], False, "poisson"),
+        ([-1.0, 2.0, 3.0], False, "gaussian"),
+        ([0.0] * 9 + [1234.5, 99.5], False, "tweedie"),
+        ([0] * 9 + [12345, 678], False, "tweedie"),
+        ([1.5] * 9 + [900.0, 2.5], False, "gamma"),
+        ([10.0, 11.0, 12.0], False, "gaussian"),
+        ([True, False], False, "binary"),
+        ([1, 2, 1, 2], False, "binary"),
+        ([-1, 1, 1], False, "binary"),
+        ([1, 2, 1, 2], True, "binary"),
+        ([0, 2, 0, 2], True, "poisson"),
+        ([0] * 30 + [1] * 10 + [2] * 5, False, "poisson"),
+        ([1, 2, 3, 4] * 10, True, "gaussian"),
+    ],
+)
+def test_objective_inference(values, exposure, expected):
+    assert infer_objective(pl.Series("y", values), exposure)[0] == expected
+
+
+@pytest.mark.parametrize("values", [[1, 2, 3], [0, 1, 2], [-1, 0, 1], [1.0, 2.0, 5.0]])
+def test_possible_class_codes_need_a_decision(values):
+    target = pl.Series("grade", values * 20)
+    with pytest.raises(ValueError, match="grade has 3 whole-number values.*Pass objective="):
+        infer_objective(target, False)
+    x = np.random.default_rng(0).normal(size=60)
+    data = LoadData(pl.DataFrame({"grade": target, "x": x}), "grade")
+    assert FitModel(data, "glm", objective="gaussian").objective.name == "gaussian"
+
+
+def test_many_evenly_common_codes_need_a_decision_but_amounts_do_not():
+    texture = list(range(1, 12))  # 11 classes, as in OpenML 40499
+    letters = list(range(26))
+    for classes in (texture, letters):
+        with pytest.raises(ValueError, match="could be classes"):
+            infer_objective(pl.Series("y", classes * 100), False)
+    ages = np.random.default_rng(0).normal(45, 6, 5000).round().astype(int)
+    assert len(set(ages)) > 11
+    assert infer_objective(pl.Series("y", ages), False)[0] == "gaussian"
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("codes", [(1, 2), (-1, 1), (4.0, 7.0)])
+def test_numeric_class_codes_match_a_yes_no_target(engine, codes, tmp_path):
+    frame, _ = simulate("binary")
+    reference = FitModel(LoadData(frame, "y"), engine, params=FAST[engine])
+    low, high = codes
+    coded = frame.with_columns(y=pl.when(pl.col("y") == "yes").then(high).otherwise(low))
+    model = FitModel(LoadData(coded, "y"), engine, params=FAST[engine])
+    assert model.objective.name == "binary"
+    assert any(f"is '{high:g}'" in note for note in model.meta["notes"])
+    assert model.predict(frame).to_list() == pytest.approx(reference.predict(frame).to_list())
+    evaluation = EvaluateModel(LoadModel(model.save(tmp_path / "m")), LoadData(coded, "y"))
+    assert evaluation.metrics["actual_vs_expected"] == pytest.approx(1, abs=0.01)
+
+
+def test_clear_errors(policies):
+    data = LoadData(policies, "ClaimNb")
+    with pytest.raises(ValueError, match="No engine"):
+        FitModel(data, "magic")
+    with pytest.raises(ValueError, match="no target"):
+        FitModel(LoadData(policies))
+    with pytest.raises(ValueError, match="needs a positive target"):
+        FitModel(data, "glm", objective="gamma")
+    with pytest.raises(ValueError, match="holdout"):
+        FitModel(SplitData(data)[2])
+    with pytest.raises(ValueError, match="3 classes"):
+        FitModel(LoadData(policies, "Region"))
