@@ -16,6 +16,7 @@ from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.core.settings import announce
 from modelling_toolkit.models.encoding import Encoding, encode
 from modelling_toolkit.models.engines import find_engine
+from modelling_toolkit.models.features import Feature, add_features
 from modelling_toolkit.models.objectives import Objective, as_numbers
 
 CODE = ("core", "data", "models")
@@ -44,6 +45,11 @@ class Model:
     @property
     def features(self) -> list[str]:
         return self.encoding.features
+
+    @property
+    def added_features(self) -> list[str]:
+        """Features made by ``params={"features": ...}``, which also accepts this list."""
+        return [Feature.from_dict(item).name for item in self.meta.get("added", [])]
 
     @property
     def metrics(self) -> dict[str, float | None]:
@@ -80,7 +86,8 @@ class Model:
 
     def score(self, frame: pl.DataFrame, per_unit: bool = False) -> tuple[pl.Series, list[str]]:
         """``predict`` for a table, without the cache. Returns the notes, not announcing them."""
-        inputs, notes = encode(frame, self.encoding)
+        added = [Feature.from_dict(item) for item in self.meta.get("added", [])]
+        inputs, notes = encode(add_features(frame, added), self.encoding)
         rate = find_engine(self.engine).predict(self._state, inputs, self.encoding, self.objective)
         expected = pl.Series("expected", rate * self.meta["scale"] * self.meta["balance"])
         if per_unit or self.exposure is None:

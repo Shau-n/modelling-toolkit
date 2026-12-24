@@ -91,6 +91,7 @@ Every decision can be overridden. `help(LoadData)` lists the options for a step.
 | --- | --- |
 | [Data](docs/data.md) | Settle which columns to use, refresh the data, or add your own features |
 | [Models](docs/models.md) | Choose an engine, read a comparison, or change settings |
+| [Features](docs/features.md) | Find ratios, group comparisons and target averages that improve a model |
 | [Developing](docs/developing.md) | Change or extend the toolkit |
 | [`motor_pricing.py`](examples/motor_pricing.py) | See frequency and severity models combined into a price |
 | [`bank_marketing.py`](examples/bank_marketing.py) | See how one leaked column makes a poor model look excellent |

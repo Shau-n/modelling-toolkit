@@ -75,7 +75,7 @@ def learn_encoding(frame: pl.DataFrame, features: list[str]) -> tuple[Encoding, 
                 "missing": column.null_count() > 0 or counts.height > MAX_LEVELS,
             }
         else:
-            values = _as_float(column)
+            values = as_float(column)
             median = values.median()
             numeric[name] = {
                 "median": 0.0 if median is None else median,
@@ -101,7 +101,7 @@ def encode(frame: pl.DataFrame, encoding: Encoding) -> tuple[Inputs, list[str]]:
         if name in absent:
             numeric[name] = np.full(n_rows, np.nan)
             continue
-        values = _as_float(frame[name])
+        values = as_float(frame[name])
         if lost := values.null_count() - frame[name].null_count():
             notes.append(f"{name}: {lost:,} values are not numbers, so treated as missing.")
         notes += _outside_range(values, learned)
@@ -152,7 +152,7 @@ def _is_categorical(dtype: pl.DataType) -> bool:
     return dtype in (pl.String, pl.Categorical, pl.Enum)
 
 
-def _as_float(column: pl.Series) -> pl.Series:
+def as_float(column: pl.Series) -> pl.Series:
     if column.dtype in (pl.Date, pl.Datetime):
         return column.cast(pl.Datetime("us")).dt.epoch("us").cast(pl.Float64) / 86_400e6
     if column.dtype.is_temporal():
