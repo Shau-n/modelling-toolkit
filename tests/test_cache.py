@@ -1,5 +1,7 @@
+import datetime as dt
 import json
 import os
+from decimal import Decimal
 
 import polars as pl
 import pytest
@@ -153,6 +155,57 @@ def test_housekeeping(csv):
     assert clear_cache("clean") == 1
     assert clear_cache() == 1
     assert cache_info().is_empty()
+
+
+def test_interrupted_writes_are_listed_and_cleared(csv):
+    LoadData(csv)
+    remains = settings.cache_dir / ".partial-abc"
+    remains.mkdir()
+    (remains / "data.parquet").write_bytes(b"x" * 100)
+    assert "(interrupted)" in cache_info()["stage"].to_list()
+    assert clear_cache("load") == 1
+    assert remains.exists()
+    assert clear_cache() == 1
+    assert not remains.exists()
+
+
+def test_equal_frames_have_equal_fingerprints(csv):
+    """Including after a trip through Parquet, which changes the bytes stored beneath nulls."""
+    fresh = CleanData(LoadData(csv, "ClaimNb"))
+    reloaded = CleanData(LoadData(csv, "ClaimNb"))
+    frame = fresh.frame
+    assert frame["Density"].null_count() and frame["Region"].dtype == pl.Categorical
+    extra = pl.col("DrivAge") * 2
+    first, second = (d.with_frame(d.frame.with_columns(twice=extra)) for d in (fresh, reloaded))
+    assert first.fingerprint == second.fingerprint
+
+    digest = cache.fingerprint_frame(frame)
+    assert cache.fingerprint_frame(pl.concat([frame.head(9), frame.slice(9)])) == digest
+    moved_null = frame.with_columns(pl.col("Density").shift(1))
+    for other in (moved_null, frame.rename({"Region": "Area"}), frame.reverse(), frame.head(9)):
+        assert cache.fingerprint_frame(other) != digest
+
+
+def test_every_column_type_has_a_fingerprint():
+    start = dt.datetime(2024, 1, 1)
+    frame = pl.DataFrame(
+        {
+            "flag": [True, None], "day": [start.date(), None],
+            "small": pl.Series([1, None], dtype=pl.Int8),
+            "stamp": [start, None], "gap": [dt.timedelta(1), None], "text": ["é", None],
+            "money": [Decimal("1.50"), None], "list": [[1, 2], None], "bytes": [b"a", None],
+            "level": pl.Series(["a", None], dtype=pl.Enum(["a", "b"])), "nothing": [None, None],
+        }
+    )  # fmt: skip
+    digests = {cache.fingerprint_frame(frame.select(name)) for name in frame.columns}
+    assert len(digests) == len(frame.columns)
+    for name in frame.columns[:-1]:
+        assert cache.fingerprint_frame(frame.select(name).reverse()) not in digests
+
+
+def test_text_boundaries_matter():
+    first, second = pl.DataFrame({"x": ["ab", "c"]}), pl.DataFrame({"x": ["a", "bc"]})
+    assert cache.fingerprint_frame(first) != cache.fingerprint_frame(second)
 
 
 def test_metadata_is_valid_json(csv):

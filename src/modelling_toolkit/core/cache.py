@@ -16,7 +16,7 @@ import os
 import shutil
 import tempfile
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from functools import lru_cache
 from importlib.metadata import PackageNotFoundError, version
@@ -30,6 +30,7 @@ from modelling_toolkit.core.settings import announce, settings
 META_FILE = "meta.json"
 DATA_FILE = "data.parquet"
 BLOB_FILE = "blob.bin"
+PARTIAL_PREFIX = ".partial-"
 LIBRARIES = ("polars", "numpy")
 _PACKAGE_ROOT = Path(__file__).resolve().parent.parent
 
@@ -44,10 +45,33 @@ def fingerprint(*parts: Any) -> str:
 
 
 def fingerprint_frame(frame: pl.DataFrame) -> str:
-    """Hash a frame's contents, column names and types."""
-    buffer = io.BytesIO()
-    frame.rechunk().write_ipc(buffer)
-    return hashlib.blake2b(buffer.getbuffer(), digest_size=12).hexdigest()
+    """Hash a frame's contents, column names and types.
+
+    Equal frames hash alike however they were made. Hashing a file format or the memory layout
+    would not guarantee that: null flags may be stored or left out, the bytes beneath nulls are
+    arbitrary, and categorical codes depend on the order in which the categories were met.
+    """
+    digest = hashlib.blake2b(digest_size=12)
+    for column in frame.get_columns():
+        digest.update(fingerprint(column.name, str(column.dtype), len(column)).encode())
+        for part in _canonical_bytes(column):
+            digest.update(part)
+    return digest.hexdigest()
+
+
+def _canonical_bytes(column: pl.Series) -> Iterator[bytes]:
+    dtype = column.dtype
+    if dtype.is_nested() or dtype in (pl.Binary, pl.Object):
+        yield repr(column.to_list()).encode()
+        return
+    yield column.is_null().to_numpy().tobytes()
+    if dtype.is_float() or dtype.is_integer() or dtype.is_temporal() or dtype == pl.Boolean:
+        numbers = column.to_physical()
+        yield numbers.fill_null(pl.Series([0]).cast(numbers.dtype)[0]).to_numpy().tobytes()
+        return
+    text = column.cast(pl.String).fill_null("")
+    yield text.str.len_bytes().to_numpy().tobytes()
+    yield text.str.join("")[0].encode()
 
 
 def fingerprint_file(path: Path, *, force: bool = False) -> str:
@@ -185,7 +209,7 @@ def _write(folder: Path, frame: pl.DataFrame, meta: dict[str, Any], blob: bytes)
     """Write to a temporary folder and rename it, so an interrupted run leaves no partial entry."""
     root = _prepare_root()
     folder.parent.mkdir(exist_ok=True)
-    partial = Path(tempfile.mkdtemp(prefix=".partial-", dir=root))
+    partial = Path(tempfile.mkdtemp(prefix=PARTIAL_PREFIX, dir=root))
     try:
         frame.write_parquet(partial / DATA_FILE, compression="zstd", compression_level=1)
         if blob:
@@ -211,25 +235,40 @@ def _entries(stage: str | None) -> list[Path]:
     return [meta.parent for meta in settings.cache_dir.glob(pattern)]
 
 
+def _interrupted() -> list[Path]:
+    """Folders left behind by a process that was killed while writing."""
+    return list(settings.cache_dir.glob(f"{PARTIAL_PREFIX}*"))
+
+
 def cache_info() -> pl.DataFrame:
-    """List cached artefacts with their size and age, largest first."""
+    """List cached artefacts with their size and age, largest first.
+
+    Remains of interrupted writes are listed under the stage "(interrupted)".
+    """
     rows = [
         {
-            "stage": entry.parent.name,
+            "stage": stage,
             "key": entry.name,
             "megabytes": sum(file.stat().st_size for file in entry.iterdir()) / 1e6,
-            "age_days": (time.time() - (entry / META_FILE).stat().st_mtime) / 86400,
+            "age_days": (time.time() - entry.stat().st_mtime) / 86400,
         }
-        for entry in _entries(None)
+        for stage, entry in [
+            *((entry.parent.name, entry) for entry in _entries(None)),
+            *(("(interrupted)", entry) for entry in _interrupted()),
+        ]
     ]
     schema = {"stage": pl.String, "key": pl.String, "megabytes": pl.Float64, "age_days": pl.Float64}
     return pl.DataFrame(rows, schema=schema).sort("megabytes", descending=True)
 
 
 def clear_cache(stage: str | None = None, *, older_than_days: float = 0) -> int:
-    """Delete cached artefacts, optionally for one stage or above an age. Returns the count."""
+    """Delete cached artefacts, optionally for one stage or above an age. Returns the count.
+
+    Clearing every stage also removes the remains of interrupted writes.
+    """
     cutoff = time.time() - older_than_days * 86400
-    stale = [e for e in _entries(stage) if (e / META_FILE).stat().st_mtime <= cutoff]
+    candidates = _entries(stage) + (_interrupted() if stage is None else [])
+    stale = [entry for entry in candidates if entry.stat().st_mtime <= cutoff]
     for entry in stale:
         shutil.rmtree(entry)
     return len(stale)
