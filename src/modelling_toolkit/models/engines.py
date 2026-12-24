@@ -30,7 +30,9 @@ class Task:
     target: np.ndarray
     weight: np.ndarray
     objective: Objective
-    validation: Callable[[], np.ndarray]  # marks rows for early stopping, if an engine wants it
+    # Marks rows for early stopping, if an engine wants them. Folds 0 to 4 are different rows,
+    # unless the data has dates, when it is always the latest.
+    validation: Callable[..., np.ndarray]
     params: dict[str, Any]
     seed: int
 

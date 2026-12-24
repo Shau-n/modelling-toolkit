@@ -19,7 +19,7 @@ def _profile_column(column: pl.Series) -> dict[str, Any]:
     values = column.drop_nulls()
     top = None
     if len(values) and not dtype.is_nested():
-        top = values.value_counts(sort=True)[column.name][0]
+        top = values.alias("value").value_counts(sort=True)["value"][0]
     return {
         "column": column.name,
         "dtype": str(dtype.base_type()),

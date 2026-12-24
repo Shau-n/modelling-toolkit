@@ -12,7 +12,7 @@ from pathlib import Path
 
 import numpy as np
 
-from modelling_toolkit.models.boosting import MAX_TREES, PATIENCE, importance_table
+from modelling_toolkit.models.boosting import MAX_TREES, PATIENCE, Boosting, importance_table
 from modelling_toolkit.models.encoding import Encoding, Inputs
 from modelling_toolkit.models.engines import Fitted, Task, engine, require
 from modelling_toolkit.models.objectives import Objective
@@ -34,10 +34,10 @@ _ALMOST_GAMMA = 1.99
 
 
 @engine("catboost")
-class CatBoost:
+class CatBoost(Boosting):
     library = "catboost"
 
-    def fit(self, task: Task) -> Fitted:
+    def fit_once(self, task: Task) -> Fitted:
         cb = require(self.library)
         given = {_OTHER_NAMES.get(name, name): value for name, value in task.params.items()}
         params = {
@@ -69,7 +69,7 @@ class CatBoost:
         info = {"trees": trees, **info, "params": params}
         return Fitted(_pack(model, start), importance_table(task.encoding, gains), info)
 
-    def predict(
+    def predict_once(
         self, state: bytes, inputs: Inputs, encoding: Encoding, objective: Objective
     ) -> np.ndarray:
         cb = require(self.library)

@@ -59,7 +59,7 @@ Every decision is printed, and every one can be overridden.
 | `SplitData` | 60/20/20. By time if there is a time column, otherwise by repeated identifier, otherwise at random and balanced on the target. | `test`, `holdout`, `method`, `seed` |
 | `FitModel` | Infers the objective from the target: Poisson, gamma, Tweedie, Gaussian or binary. Models the rate per unit of exposure. | `objective`, `tweedie_power` |
 | | GLM: curves through quantile knots for numbers, and a light ridge prior that acts as credibility for thin levels. | `prior_sd` and `knot_quantiles` in `params` |
-| | XGBoost, LightGBM and CatBoost: pick the number of trees by early stopping, then refit on all the training data. | any of the library's settings in `params` |
+| | XGBoost, LightGBM and CatBoost: average five fits. Each picks its number of trees by early stopping on a different fifth of the data (the latest rows if there are dates), then refits on all of it. | any of the library's settings in `params`, and `fits`: 1 is 2 to 5 times faster, for quick looks |
 | `CompareModels` | Five folds, by time, customer or at random as in `SplitData`. Always adds a model with no factors, called `mean`. Ranks by the deviance of the objective. | `folds`, `method`, `objective` |
 
 ## Refreshing the data
@@ -99,8 +99,8 @@ broker_id = { use = "undecided", type = "number", why = "an identifier with only
 
 ```
 xgboost: explains 8.3%, A/E 0.999
-glm: explains 5.3%, A/E 1.000, 3.0 points behind (2.8 to 3.2)
-mean: explains 0.0%, A/E 1.000, 8.3 points behind (7.9 to 8.6)
+glm: explains 5.3%, A/E 1.000, 3.1 points behind (2.9 to 3.3)
+mean: explains 0.0%, A/E 1.000, 8.3 points behind (8.0 to 8.7)
 xgboost is clearly the best of these.
 ```
 
@@ -124,14 +124,15 @@ xgboost is clearly the best of these.
 
 | Engine | Deviance explained | Time for 5 folds |
 | --- | --- | --- |
-| `lightgbm` | 8.5% | 56 s |
-| `xgboost` | 8.3% | 39 s |
-| `catboost` | 8.1% | 197 s |
-| `glm` | 5.3% | 10 s |
+| `lightgbm` | 8.5% | 110 s |
+| `xgboost` | 8.3% | 84 s |
+| `catboost` | 8.2% | 15 min |
+| `glm` | 5.3% | 8 s |
 
 The boosting engines are usually close, and the order changes with the data. Start with `glm` and
 `xgboost`. Try `catboost` on smaller data or categories with many levels, and `lightgbm` on larger
-data. Its trees can overfit a few thousand rows.
+data. For a quick look, `{"quick": ("catboost", {"fits": 1})}` fits once instead of five times, which
+is 2 to 5 times faster but leaves predictions more dependent on the seed.
 
 ## Things worth knowing
 

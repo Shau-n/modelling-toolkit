@@ -1,7 +1,8 @@
 """Gradient boosted trees, fitted with XGBoost.
 
 The number of trees comes from early stopping on part of the training data. The model is then
-refitted on all of it. Missing values and categories are handled natively, without imputation.
+refitted on all of it, and several such fits are averaged (see ``boosting.py``). Missing values and
+categories are handled natively, without imputation.
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ import polars as pl
 from modelling_toolkit.models.boosting import (
     MAX_TREES,
     PATIENCE,
+    Boosting,
     importance_table,
     smallest_leaf,
 )
@@ -20,7 +22,7 @@ from modelling_toolkit.models.engines import Fitted, Task, engine
 from modelling_toolkit.models.objectives import Objective
 
 DEFAULTS = {
-    "learning_rate": 0.05,
+    "learning_rate": 0.1,
     "max_depth": 5,
     "subsample": 0.8,
     "colsample_bytree": 0.8,
@@ -29,10 +31,10 @@ DEFAULTS = {
 
 
 @engine("xgboost")
-class XGBoost:
+class XGBoost(Boosting):
     library = "xgboost"
 
-    def fit(self, task: Task) -> Fitted:
+    def fit_once(self, task: Task) -> Fitted:
         import xgboost as xgb
 
         params = {
@@ -60,7 +62,7 @@ class XGBoost:
         info = {"trees": trees, **info, "params": params}
         return Fitted(bytes(booster.save_raw("ubj")), _importance(booster, task.encoding), info)
 
-    def predict(
+    def predict_once(
         self, state: bytes, inputs: Inputs, encoding: Encoding, objective: Objective
     ) -> np.ndarray:
         import xgboost as xgb

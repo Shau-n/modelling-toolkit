@@ -65,13 +65,13 @@ def learn_encoding(frame: pl.DataFrame, features: list[str]) -> tuple[Encoding, 
         elif column.drop_nulls().n_unique() + (column.null_count() > 0) < 2:
             notes.append(f"{name}: left out, because it does not vary in the training data.")
         elif _is_categorical(column.dtype):
-            counts = column.drop_nulls().cast(pl.String).value_counts().sort(
-                ["count", name], descending=[True, False]
+            counts = column.drop_nulls().cast(pl.String).alias("level").value_counts().sort(
+                ["count", "level"], descending=[True, False]
             )  # fmt: skip
             if counts.height > MAX_LEVELS:
                 notes.append(f"{name}: only the {MAX_LEVELS:,} most common levels are used.")
             categorical[name] = {
-                "levels": counts[name].head(MAX_LEVELS).to_list(),
+                "levels": counts["level"].head(MAX_LEVELS).to_list(),
                 "missing": column.null_count() > 0 or counts.height > MAX_LEVELS,
             }
         else:

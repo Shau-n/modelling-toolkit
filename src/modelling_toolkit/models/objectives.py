@@ -123,6 +123,7 @@ def _could_be_codes(values: pl.Series, distinct: int) -> bool:
     """
     if distinct > _MOST_CODES:
         return False
+    values = values.alias("value")  # a column called "count" would clash with the result
     sizes = values.value_counts()["count"]
     if distinct <= _FEW_CODES:
         repeated = len(values) >= _CODE_REPEATS * distinct

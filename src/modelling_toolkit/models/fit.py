@@ -22,7 +22,8 @@ from modelling_toolkit.models.objectives import (
     positive_class,
 )
 
-VALIDATION_SHARE = 0.15
+VALIDATION_FOLDS = 5
+LATEST_SHARE = 0.15
 
 
 def FitModel(
@@ -48,7 +49,8 @@ def FitModel(
             inferred from the target.
         tweedie_power: the variance power of a tweedie objective.
         params: settings passed to the library, over the defaults. "glm" also takes ``prior_sd``
-            and ``knot_quantiles``. For the others, ``n_estimators`` turns off early stopping.
+            and ``knot_quantiles``. The others average ``fits`` models, 5 by default, and
+            ``n_estimators`` turns off early stopping and averaging.
         seed: the default is ``settings.seed``.
         force: ignore the cache.
     """
@@ -147,7 +149,7 @@ def fit_dataset(
         # relative to one another.
         weight=weight if objective.name == "poisson" else weight / weight.mean(),
         objective=objective,
-        validation=lambda: _validation_rows(train, frame, seed),
+        validation=lambda fold=0: _validation_rows(train, frame, seed, fold),
         params=params,
         seed=seed,
     )
@@ -188,16 +190,20 @@ def _scale(objective: Objective, rate: np.ndarray, weight: np.ndarray) -> float:
     return float(mean)
 
 
-def _validation_rows(train: Dataset, frame: pl.DataFrame, seed: int) -> np.ndarray:
-    """Rows for early stopping, chosen the way ``SplitData`` would choose them."""
+def _validation_rows(train: Dataset, frame: pl.DataFrame, seed: int, fold: int = 0) -> np.ndarray:
+    """Rows for early stopping, chosen the way ``SplitData`` would choose them.
+
+    By time, these are the latest rows whatever the fold. Otherwise each fold is a different fifth.
+    """
     time, group = train.roles.time, train.roles.group
     if time is not None and frame[time].drop_nulls().n_unique() > 1:
-        return latest(frame[time], VALIDATION_SHARE)
-    cuts = (1 - VALIDATION_SHARE,)
+        return latest(frame[time], LATEST_SHARE)
+    cuts = tuple(np.arange(1, VALIDATION_FOLDS) / VALIDATION_FOLDS)
+    fold %= VALIDATION_FOLDS
     # A different seed from the main split, whose hashes would otherwise all fall on one side.
     seed += 1
     if group is not None:
-        rows = by_group(frame[group], cuts, seed) == 1
+        rows = by_group(frame[group], cuts, seed) == fold
         if 0 < rows.sum() < len(rows):
             return rows
-    return at_random(frame.height, frame[train.roles.target], cuts, seed) == 1
+    return at_random(frame.height, frame[train.roles.target], cuts, seed) == fold
