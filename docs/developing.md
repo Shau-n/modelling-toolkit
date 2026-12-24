@@ -139,7 +139,7 @@ the shortest working example. Keep reasons and measurements in "Design choices" 
 - **Interactions belong to the GLM engine,** not to the data. They are found inside each fit, so every
   fold of a comparison searches again, and they use the same knots as the main curves.
 - **The interaction search** was tested in two ways. On simulated data with no interactions, it
-  added a false pair in up to 7% of runs with 1,000 rows and 2% with 10,000. On 65 public datasets of up
+  added a false pair in up to 7% of runs with 1,000 rows and 2% with 10,000. On 67 public datasets of up
   to 6,000 rows, the GLM improved on 41 and got slightly worse on 3. A stricter limit of three
   standard errors gave no false pairs but missed more real ones. More than five pairs hardly helped.
 - **The decisions file is only written when asked,** and `LoadData` never changes it. It holds roles
