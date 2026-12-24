@@ -11,8 +11,10 @@ NAMES = ("poisson", "gamma", "tweedie", "gaussian", "binary")
 _POWERS = {"gaussian": 0.0, "poisson": 1.0, "gamma": 2.0}
 _LARGEST_TYPICAL_COUNT = 50
 _SKEWED = 1.0
-_MOST_CODES = 10
+_FEW_CODES = 10
+_MOST_CODES = 100
 _CODE_REPEATS = 5
+_EVEN_SHARE = 0.1  # the rarest class is at least this share of the most common
 
 
 @dataclass(frozen=True)
@@ -113,15 +115,21 @@ def infer_objective(target: pl.Series, has_exposure: bool) -> tuple[str, str]:
 
 
 def _could_be_codes(values: pl.Series, distinct: int) -> bool:
-    """A few repeated whole numbers, unless they start at 0 and 0 is the most common, as in counts.
+    """Whether whole numbers look like labels: a few that repeat, or more that are evenly common.
 
-    Expects whole numbers.
+    Counts are exempt when they start at 0 and 0 is the most common. Beyond a few values, amounts
+    are told apart by their tails, where values are rare.
     """
-    if distinct > _MOST_CODES or len(values) < _CODE_REPEATS * distinct:
+    if distinct > _MOST_CODES:
         return False
+    sizes = values.value_counts()["count"]
+    if distinct <= _FEW_CODES:
+        repeated = len(values) >= _CODE_REPEATS * distinct
+    else:
+        repeated = sizes.min() >= max(_CODE_REPEATS, _EVEN_SHARE * sizes.max())
     zeros = int((values == 0).sum())
     others = values.filter(values != 0).value_counts()["count"].max() or 0
-    return values.min() != 0 or zeros <= others
+    return repeated and (values.min() != 0 or zeros <= others)
 
 
 def positive_class(target: pl.Series) -> str | float | None:

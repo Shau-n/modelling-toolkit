@@ -224,6 +224,17 @@ def test_possible_class_codes_need_a_decision(values):
     assert FitModel(data, "glm", objective="gaussian").objective.name == "gaussian"
 
 
+def test_many_evenly_common_codes_need_a_decision_but_amounts_do_not():
+    texture = [2, 3, 4, 6, 7, 8, 9, 10, 12, 13, 14]  # the classes of OpenML 40499
+    letters = list(range(26))
+    for classes in (texture, letters):
+        with pytest.raises(ValueError, match="could be classes"):
+            infer_objective(pl.Series("y", classes * 100), False)
+    ages = np.random.default_rng(0).normal(45, 6, 5000).round().astype(int)
+    assert len(set(ages)) > 11
+    assert infer_objective(pl.Series("y", ages), False)[0] == "gaussian"
+
+
 @pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("codes", [(1, 2), (-1, 1), (4.0, 7.0)])
 def test_numeric_class_codes_match_a_yes_no_target(engine, codes, tmp_path):
