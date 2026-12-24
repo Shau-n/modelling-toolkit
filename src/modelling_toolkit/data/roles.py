@@ -136,7 +136,7 @@ def find_identifiers(
         elif (named or numbered) and varied or entity and distinct >= _MIN_ENTITIES:
             found[name] = Exclusion("key", f"named like an identifier, {distinct:,} values")
             (entities if entity else others)[name] = distinct
-        elif named and distinct > 1:
+        elif named and distinct > 2:  # two values make a flag, not an identifier
             found[name] = Exclusion(
                 "undecided", f"an identifier with only {distinct:,} values, which could be a factor"
             )

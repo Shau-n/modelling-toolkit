@@ -79,9 +79,10 @@ def test_quantities_that_sound_like_identifiers_stay():
     r = rng()
     frame = pl.DataFrame(
         {"claims_no": r.integers(0, 5, 5000), "price_index": r.integers(90, 130, 5000),
+            "ancurl.id": r.integers(0, 2, 5000),
          "y": r.normal(size=5000)}
     )  # fmt: skip
-    assert LoadData(frame, "y").features == ["claims_no", "price_index"]
+    assert LoadData(frame, "y").features == ["claims_no", "price_index", "ancurl.id"]
 
 
 def test_customers_are_grouped_above_policies():
