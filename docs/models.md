@@ -48,11 +48,14 @@ To look closer:
 Name each version. Each is cached by itself, so adding one only fits that one.
 
 ```python
-comparison = CompareModels(train, {
-    "shallow": ("xgboost", {"max_depth": 3}),
-    "deep": ("xgboost", {"max_depth": 8}),
-    "quick": ("xgboost", {"fits": 1}),  # 2 to 5 times faster, but depends more on the seed
-})
+comparison = CompareModels(
+    train,
+    {
+        "shallow": ("xgboost", {"max_depth": 3}),
+        "deep": ("xgboost", {"max_depth": 8}),
+        "quick": ("xgboost", {"fits": 1}),  # 2 to 5 times faster, but depends more on the seed
+    },
+)
 engine, params = comparison.specifications[comparison.best]
 model = FitModel(train, engine, params=params)
 ```

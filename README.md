@@ -63,9 +63,7 @@ Running it again is quick, because each step is reloaded unless its data, option
 `BuildModel` calls these in order. Call them yourself when you want to change something in between:
 
 ```python
-from modelling_toolkit import (
-    LoadData, CleanData, SplitData, CompareModels, FitModel, EvaluateModel
-)
+from modelling_toolkit import LoadData, CleanData, SplitData, CompareModels, FitModel, EvaluateModel
 
 data = LoadData("motor.csv", target="Claims", exclude="Cost")
 train, test, holdout = SplitData(CleanData(data))
