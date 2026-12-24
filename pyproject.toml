@@ -18,7 +18,7 @@ dependencies = [
 legacy = ["pandas>=2.2", "pyreadstat>=1.2"]
 
 [dependency-groups]
-dev = ["pandas>=2.2", "pyarrow>=17", "pyreadstat>=1.2", "pytest>=8", "ruff>=0.8", "xlsxwriter>=3.2"]
+dev = ["hypothesis>=6.150", "pandas>=2.2", "pyarrow>=17", "pyreadstat>=1.2", "pytest>=9.1", "ruff>=0.8", "xlsxwriter>=3.2"]
 
 [build-system]
 requires = ["hatchling"]
@@ -27,7 +27,8 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/modelling_toolkit"]
 
-[tool.pytest.ini_options]
+[tool.pytest]
+strict = true
 testpaths = ["tests"]
 
 [tool.ruff]

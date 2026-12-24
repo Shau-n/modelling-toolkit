@@ -117,3 +117,6 @@ uv sync
 uv run pytest
 uv run ruff check . && uv run ruff format .
 ```
+
+Every pull request runs the same commands on Linux (Python 3.12 and 3.14) and Windows (3.14), using
+the versions in `uv.lock`. The workflow is `.github/workflows/checks.yml`.
