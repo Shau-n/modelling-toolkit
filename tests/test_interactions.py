@@ -168,6 +168,20 @@ def test_pairs_are_chosen_again_in_each_fold(monkeypatch):
     assert comparison.best == "glm"
 
 
+def test_a_level_can_be_missing_from_the_rows_a_fold_learns_from():
+    """Allstate claims have many flags that are the same on all but a few rows."""
+    frame = simulate("gamma", n=4500)
+    row = pl.int_range(pl.len())
+    flags = {f"flag {i}": pl.when(row == 7 * i).then(pl.lit("yes")).otherwise(pl.lit("no"))
+             for i in range(40)}  # fmt: skip
+    spikes = {f"spike {i}": pl.when(row == 11 * i).then(1.0).otherwise(0.0) for i in range(5)}
+    data = LoadData(frame.with_columns(**flags, **spikes), "y")
+    assert len(data.features) == 50
+    model = FitModel(data, "glm")
+    assert model.metrics["actual_vs_expected"] == pytest.approx(1, abs=0.01)
+    assert model.metrics["deviance_explained"] > 0.2
+
+
 def test_a_surface_passes_through_its_table():
     first = Axis.numeric("x", [0.0, 1.0, 3.0], missing=True)
     second = Axis.categorical("c", ["a", "b"], missing=False)
