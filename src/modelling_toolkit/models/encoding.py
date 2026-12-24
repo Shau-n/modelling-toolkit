@@ -15,13 +15,16 @@ import polars as pl
 from modelling_toolkit.data.clean import MISSING_SUFFIX, as_text, tidy_values
 
 MAX_LEVELS = 1000
+# New rows from the same source go past the training range now and then. Speak up only when so many
+# would rarely do so by chance.
+_SURPRISING = 0.001
 
 
 @dataclass(frozen=True)
 class Encoding:
     """What was learned about each feature.
 
-    numeric: median and whether values were missing.
+    numeric: median, whether values were missing, range, and number of values.
     categorical: levels, most common first, and whether values were missing.
     """
 
@@ -77,6 +80,9 @@ def learn_encoding(frame: pl.DataFrame, features: list[str]) -> tuple[Encoding, 
             numeric[name] = {
                 "median": 0.0 if median is None else median,
                 "missing": values.null_count() > 0,
+                "low": values.min(),
+                "high": values.max(),
+                "count": len(values) - values.null_count(),
             }
     if not numeric and not categorical:
         raise ValueError("There are no usable features.")
@@ -91,13 +97,14 @@ def encode(frame: pl.DataFrame, encoding: Encoding) -> tuple[Inputs, list[str]]:
     n_rows = frame.height
 
     numeric = {}
-    for name in encoding.numeric:
+    for name, learned in encoding.numeric.items():
         if name in absent:
             numeric[name] = np.full(n_rows, np.nan)
             continue
         values = _as_float(frame[name])
         if lost := values.null_count() - frame[name].null_count():
             notes.append(f"{name}: {lost:,} values are not numbers, so treated as missing.")
+        notes += _outside_range(values, learned)
         numeric[name] = values.to_numpy().astype(float)
 
     codes = {}
@@ -114,6 +121,31 @@ def encode(frame: pl.DataFrame, encoding: Encoding) -> tuple[Inputs, list[str]]:
             notes.append(f"{name}: {unseen:,} rows have levels not seen in training.")
         codes[name] = found.to_numpy()
     return Inputs(numeric, codes, n_rows), notes
+
+
+def _outside_range(values: pl.Series, learned: dict[str, Any]) -> list[str]:
+    """Say if more values are beyond either end of the training data than chance would explain.
+
+    If new and training rows came from the same source, the ``k`` largest of them all would be new
+    with a probability of about ``share ** k``, where ``share`` is the share of rows that are new.
+    """
+    if learned.get("low") is None:  # nothing but gaps, or a model saved before this was recorded
+        return []
+    known = len(values) - values.null_count()
+    share = known / (known + learned["count"])
+    notes = []
+    for beyond, side, end in (
+        (values < learned["low"], "below", learned["low"]),
+        (values > learned["high"], "above", learned["high"]),
+    ):
+        rows = int(beyond.sum())
+        if rows and share**rows < _SURPRISING:
+            notes.append(
+                f"{values.name}: {rows:,} rows are {side} {end:g}, the "
+                f"{'lowest' if side == 'below' else 'highest'} value in training, and are treated "
+                "like it."
+            )
+    return notes
 
 
 def _is_categorical(dtype: pl.DataType) -> bool:
