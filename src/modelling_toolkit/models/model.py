@@ -117,7 +117,7 @@ class Model:
             f"Model {self.engine} ({self.objective.name}): {self.target}{per}, "
             f"{len(self.features)} features, {meta['n_rows']:,} rows",
             f"  {settings}",
-            f"  training: {format_metrics(self.metrics)}",
+            f"  on its own training rows: {format_metrics(self.metrics)}",
         ]
         return "\n".join([*lines, *(f"  note: {note}" for note in meta["notes"])])
 
@@ -140,4 +140,10 @@ def LoadModel(path: str | Path) -> Model:
 
 
 def format_metrics(metrics: dict[str, float | None]) -> str:
-    return ", ".join(f"{name}={value:.4g}" for name, value in metrics.items() if value is not None)
+    """The three statistics to read first. The ``metrics`` attribute has them all."""
+    shown = {
+        "explains {:.1%}": metrics["deviance_explained"],
+        "A/E {:.3f}": metrics["actual_vs_expected"],
+        "normalised Gini {:.3f}": metrics["gini_normalised"],
+    }
+    return ", ".join(text.format(value) for text, value in shown.items() if value is not None)

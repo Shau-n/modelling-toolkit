@@ -10,28 +10,20 @@ Results are printed, and charts go to examples/output/.
 import polars as pl
 from example_data import bank_marketing, save_chart
 
-from modelling_toolkit import (
-    CleanData,
-    CompareModels,
-    EvaluateModel,
-    FitModel,
-    LoadData,
-    SplitData,
-)
+from modelling_toolkit import BuildModel
 
 calls = bank_marketing()
 summary = []
 
 
 def run(label, frame, **known):
-    """Load, split, compare and test, with whatever is known about the columns."""
+    """Build a model with whatever is known about the columns, and note how it did."""
     print(f"\n=== {label} ===")
-    train, test, _ = SplitData(CleanData(LoadData(frame, "subscribed", name="bank", **known)))
-    comparison = CompareModels(train, ["glm", "xgboost"])
-    results = EvaluateModel(FitModel(train, comparison.best), test)
-    scores = {name: results.metrics[name] for name in ("deviance_explained", "actual_vs_expected")}
-    summary.append({"version": label, "model": comparison.best, **scores})
-    return results
+    build = BuildModel(frame, "subscribed", name="bank", **known)
+    metrics = build.results.metrics
+    scores = {name: metrics[name] for name in ("deviance_explained", "actual_vs_expected")}
+    summary.append({"version": label, "model": build.comparison.best, **scores})
+    return build.results
 
 
 # %% 1. No help. Read the "strongest alone" line: how long the call lasted comes first

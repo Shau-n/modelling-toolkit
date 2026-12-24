@@ -1,0 +1,95 @@
+# Data
+
+How the toolkit decides what each column is for, and how to change its mind. These options work in
+both `LoadData` and `BuildModel`.
+
+## Loading
+
+It reads CSV, TSV, Excel, Parquet, Feather and JSON files, and polars or pandas frames. For SAS, SPSS
+and Stata files, install with `pip install -e ".[legacy]"`.
+
+| To | Use |
+| --- | --- |
+| Choose the exposure, date or customer column, or have none | `exposure="Years"`, `time=None`, `group="customer_id"` |
+| Leave a column out, or insist on it | `exclude="Cost"`, `keep="broker_id"` |
+| Choose an Excel sheet | `sheet="2024"` |
+| Treat other text as missing | `null_values=["n/a", "-1"]` |
+| Read 01/02/2024 as 2 January | `day_first=False` |
+
+**For claim severity,** use the total cost as the target and the claim count as the exposure:
+`LoadData(claims, target="Cost", exposure="Claims")`.
+
+To see the result, use `data.profile` (one row for each column), `data.features` and `data.frame`.
+
+## Which columns are left out
+
+- **Identifiers, near-unique text and columns with one value** are left out. They stay in the data.
+- **Exact copies of the target** are left out: recodings, strictly monotone transforms, and columns
+  that are empty or zero exactly when there was no event.
+
+You are asked, with "Decision needed", about two kinds of column:
+
+- **One that predicts the target very well alone** (association or AUC of 0.90 or more). It is
+  **used** until you answer. It may be a leak or an honest predictor, such as last year's premium.
+  Only you know whether it was available in time.
+- **An identifier with few values,** such as `broker_id`. It is **left out** until you answer. If you
+  keep it, it is used as a category and never as a number.
+
+Weaker leaks are not asked about. `train.strongest` ranks every feature by how well it predicts
+alone, so read the top of it.
+
+## Refreshing the data
+
+Save what each column is for, so that the next extract is treated the same way:
+
+```python
+data = LoadData("motor_2024.csv", target="Claims")
+data.save_decisions("motor.toml")
+
+data = LoadData("motor_2025.csv", decisions="motor.toml")
+```
+
+The file is short. Edit it, and keep it with your code:
+
+```toml
+target = "Claims"
+exposure = "Exposure"
+
+[columns]
+IDpol = { use = "exclude", type = "number", why = "a different value on every row, so it is a key" }
+DrivAge = { use = "feature", type = "number" }
+broker_id = { use = "undecided", type = "number", why = "an identifier with only 200 values, which could be a factor" }
+```
+
+To settle a question, change the use to `keep` or `exclude`. Only new columns are judged afresh, and
+new, missing or retyped columns are reported.
+
+## Adding your own features
+
+```python
+clean = CleanData(data)
+clean = clean.with_frame(clean.frame.with_columns(young=pl.col("DrivAge") < 25))
+```
+
+Columns keep their purpose, and the new ones are checked for leaks. Use only fixed rules here. Anything
+learned from the data, such as an average by region, would let test rows influence the model.
+
+## Splitting
+
+- **By date,** the test set is later than training and the holdout is the latest. The same customer
+  can then be in more than one set.
+- **By customer,** all rows of a customer stay in one set.
+- To choose, use `SplitData(clean, method="random", test=0.2, holdout=0.2)`. The method can be
+  `time`, `group` or `random`.
+
+## The cache
+
+Results are kept in `.modelling_cache/`, in the folder you start Python from. It holds copies of your
+data, and git ignores it.
+
+- **To move it,** set `settings.cache_dir` or the `MODELLING_TOOLKIT_CACHE` environment variable.
+- **To see or empty it,** use `cache_info()` and `clear_cache()`. Nothing is deleted automatically.
+- **To redo a step,** pass `force=True`. You need this if a file was edited without changing its size
+  or modified time.
+- **Windows and Linux** share data but keep separate models, because boosting libraries choose
+  random rows differently on each.
