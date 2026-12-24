@@ -3,7 +3,7 @@
 A share of the library's own time would mislead, because a GLM on this data takes a fraction of a
 second. Slower code in a library, or more fits by an engine, does not count.
 
-The limits are loose, so that a busy machine does not fail them. They catch row-by-row Python, not a
+The limits are loose, so that a busy machine does not fail them. They catch slow row-by-row Python, not a
 slowdown of a few per cent.
 """
 
