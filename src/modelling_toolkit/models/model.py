@@ -11,7 +11,7 @@ from typing import Any
 import numpy as np
 import polars as pl
 
-from modelling_toolkit.core.cache import Artefact, read_frame, run_stage
+from modelling_toolkit.core.cache import Artefact, read_frame, run_stage, this_system
 from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.core.settings import announce
 from modelling_toolkit.models.encoding import Encoding, encode
@@ -129,7 +129,14 @@ def LoadModel(path: str | Path) -> Model:
         if header["version"] != FILE_VERSION:
             raise ValueError(f"{path} uses model file version {header['version']}, not supported.")
         terms = pl.read_parquet(io.BytesIO(archive.read("terms.parquet")))
-        return Model(header["fingerprint"], header["meta"], terms, archive.read("state.bin"))
+        model = Model(header["fingerprint"], header["meta"], terms, archive.read("state.bin"))
+    fitted_on = model.meta.get("system")
+    if fitted_on not in (None, this_system()):
+        announce(
+            f"{Path(path).name} was fitted on {fitted_on}. It predicts the same here, but fitting "
+            f"it again on {this_system()} may give a slightly different model."
+        )
+    return model
 
 
 def format_metrics(metrics: dict[str, float | None]) -> str:

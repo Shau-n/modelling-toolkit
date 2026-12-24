@@ -53,7 +53,8 @@ Imports go one way: `evaluation` uses `models`, which uses `data`, which uses `c
 2. **Every inference is announced and can be overridden.** When the data cannot settle a question,
    ask with a note that starts "Decision needed", and say which arguments answer it.
 3. **Everything that affects a result is in its key.** Pass new options to `run_stage` as inputs.
-   Source code and library versions are included through its `code` and `libraries` arguments.
+   Source code and library versions are included through its `code` and `libraries` arguments. Pass
+   `per_system=True` if a library's random numbers differ between Windows and Linux.
 4. **Results are lazy.** A cache hit reads only a small JSON file. The table is read when
    `Dataset.frame` is first used.
 5. **Damaged entries are rebuilt.** A hit checks the metadata and the size of the data file. Damage

@@ -175,10 +175,16 @@ is deleted automatically.
 A file is only re-read if its size or modified time changed. An edit that preserves both needs
 `force=True`.
 
+**Windows and Linux:** boosting libraries choose random rows and columns differently on each system,
+so the same seed gives a slightly different model. Fits and comparisons are therefore cached for each
+system, and say which one they came from. Loaded, cleaned and split data is the same on both, so it is
+shared.
+
 ## Models outside the cache
 
 `model.save("motor.model")` writes one file, and `LoadModel("motor.model")` reads it on any machine.
 It contains no pickled code, so loading one does not run anything.
+It predicts the same on Windows and Linux.
 
 ## Finding your way around
 

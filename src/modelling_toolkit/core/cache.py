@@ -13,6 +13,7 @@ import hashlib
 import io
 import json
 import os
+import platform
 import shutil
 import tempfile
 import time
@@ -101,9 +102,21 @@ def fingerprint_file(path: Path, *, force: bool = False) -> str:
 
 @lru_cache
 def code_fingerprint(subpackages: tuple[str, ...]) -> str:
-    """Hash the source of the given subpackages, so that editing them invalidates their output."""
-    files = sorted(file for name in subpackages for file in (_PACKAGE_ROOT / name).rglob("*.py"))
-    return fingerprint([hashlib.blake2b(file.read_bytes()).hexdigest() for file in files])
+    """Hash the source of the given subpackages, so that editing them invalidates their output.
+
+    Line endings are ignored, because Git often changes them on Windows.
+    """
+    files = [file for name in subpackages for file in (_PACKAGE_ROOT / name).rglob("*.py")]
+    sources = [
+        file.read_bytes().replace(b"\r\n", b"\n") for file in sorted(files, key=Path.as_posix)
+    ]
+    return fingerprint([hashlib.blake2b(source).hexdigest() for source in sources])
+
+
+def this_system() -> str:
+    """The operating system: Windows, Linux or macOS."""
+    name = platform.system()
+    return "macOS" if name == "Darwin" else name
 
 
 def _version(library: str) -> str | None:
@@ -140,14 +153,18 @@ def run_stage(
     *,
     code: tuple[str, ...],
     libraries: tuple[str, ...] = LIBRARIES,
+    per_system: bool = False,
     force: bool = False,
 ) -> Artefact:
     """Return the cached result of a stage, or compute and store it.
 
     ``compute`` returns a frame and a metadata dictionary, and optionally some bytes.
+    ``per_system`` keeps a result for each operating system, for libraries whose random numbers
+    differ between them.
     """
     versions = {name: _version(name) for name in libraries}
-    key = fingerprint(stage, list(inputs), code_fingerprint(code), versions)
+    system = [this_system()] if per_system else []
+    key = fingerprint(stage, list(inputs), code_fingerprint(code), versions, *system)
     folder = settings.cache_dir / stage / key
 
     if not force and (meta := _read_meta(folder)) is not None:
