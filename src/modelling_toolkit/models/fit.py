@@ -7,7 +7,7 @@ from typing import Any
 import numpy as np
 import polars as pl
 
-from modelling_toolkit.core.cache import run_stage
+from modelling_toolkit.core.cache import run_stage, this_system
 from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.core.settings import announce, settings
 from modelling_toolkit.data.split import at_random, by_group, latest
@@ -69,7 +69,9 @@ def FitModel(
 
     inputs = [train.fingerprint, engine, objective, tweedie_power, params, seed]
     libraries = ("polars", "numpy", wrapper.library)
-    artefact = run_stage("fit", inputs, compute, code=CODE, libraries=libraries, force=force)
+    artefact = run_stage(
+        "fit", inputs, compute, code=CODE, libraries=libraries, per_system=True, force=force
+    )
     model = Model.from_artefact(artefact)
     announce(f"{'Reloaded from cache' if artefact.hit else 'Fitted'}: {model!r}")
     return model
@@ -157,6 +159,7 @@ def fit_dataset(
 
     meta = {
         "engine": engine,
+        "system": this_system(),
         "objective": objective.name,
         "power": objective.power,
         "target": target_name,

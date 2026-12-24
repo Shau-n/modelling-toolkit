@@ -9,7 +9,7 @@ from typing import Any
 import numpy as np
 import polars as pl
 
-from modelling_toolkit.core.cache import read_frame, run_stage
+from modelling_toolkit.core.cache import read_frame, run_stage, this_system
 from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.core.settings import announce, settings
 from modelling_toolkit.evaluation.bins import equal_bins, range_label
@@ -78,14 +78,16 @@ def CompareModels(
 
         artefact = run_stage(
             "crossfit", [*shared, engine, params], compute, code=CODE,
-            libraries=("polars", "numpy", find_engine(engine).library), force=force,
+            libraries=("polars", "numpy", find_engine(engine).library),
+            per_system=True, force=force,
         )  # fmt: skip
         verb = "Reloaded from cache" if artefact.hit else "Cross-validated"
         announce(f"{verb}: {name}, {base.meta['folds']} folds")
         predictions[name] = _frame_of(artefact)["expected"]
 
     frame = _frame_of(base).with_columns(**{_column(n): v for n, v in predictions.items()})
-    comparison = Comparison(frame.filter(pl.col("fold") > 0), list(predictions), base.meta)
+    meta = {**base.meta, "system": this_system()}
+    comparison = Comparison(frame.filter(pl.col("fold") > 0), list(predictions), meta)
     announce(repr(comparison))
     return comparison
 
@@ -234,7 +236,8 @@ class Comparison:
         source = f" by {meta['column']}" if meta["column"] else " at random"
         lines = [
             f"Comparison on {meta['name']!r}: {self.objective.name} deviance, "
-            f"{self.frame.height:,} rows, {meta['folds']} folds{source}"
+            f"{self.frame.height:,} rows, {meta['folds']} folds{source}, "
+            f"fitted on {meta['system']}"
         ]
         lines += [_line(row) for row in self.table.iter_rows(named=True)]
         lines.append(f"  {self._conclusion(self.table)}")
