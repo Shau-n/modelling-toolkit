@@ -168,7 +168,8 @@ change a default on purpose, those tests fail until you approve the new results:
 uv run python tests/reference_models.py --update
 ```
 
-This prints a table of old and new results. Put it in the pull request with the reason for the change.
+This needs Linux or WSL, because XGBoost gives different results on Windows from the same seed. It
+prints a table of old and new results. Put it in the pull request with the reason for the change.
 
 Every pull request runs the same commands on Linux (Python 3.12 and 3.14) and Windows (3.14), using
 the versions in `uv.lock`. The workflow is `.github/workflows/checks.yml`.

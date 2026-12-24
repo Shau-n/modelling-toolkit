@@ -17,6 +17,21 @@ def test_every_approved_result_is_still_checked():
     assert list(reference.read_approved()) == reference.MODELS, f"Run: {reference.UPDATE}"
 
 
+def test_only_sampled_results_may_differ_away_from_linux(monkeypatch):
+    monkeypatch.setattr(reference, "ON_LINUX", False)
+    approved = reference.read_approved()
+    for name, allowed in (("lapse, xgboost", True), ("lapse, glm", False)):
+        found = copy.deepcopy(approved[name])
+        found["test"]["deviance"] *= 1.01
+        assert (reference.differences(name, approved[name], found) == []) is allowed
+        found = copy.deepcopy(approved[name])
+        found["data"]["test rows"] += 1
+        assert reference.differences(name, approved[name], found)
+    found = copy.deepcopy(approved["lapse, xgboost"])
+    found["settings"]["params"]["max_depth"] += 1
+    assert reference.differences("lapse, xgboost", approved["lapse, xgboost"], found)
+
+
 def test_summary_shows_what_moved():
     approved = reference.read_approved()
     name = "claim frequency, glm"

@@ -3,6 +3,10 @@
 The data is simulated, so nothing is downloaded. ``test_reference_models.py`` compares each fit with
 ``reference_models.json``. To approve a deliberate change, run this file with ``--update``. It
 rewrites the results and prints a summary for the pull request.
+
+XGBoost shuffles with the C++ standard library, so the same seed samples differently on Windows and
+Linux, and results differ far beyond rounding. The approved ones come from Linux. Elsewhere, only
+the GLM is compared in full. Other engines are compared on their data, features and settings.
 """
 
 from __future__ import annotations
@@ -10,6 +14,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import sys
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -32,6 +37,8 @@ UPDATE = "uv run python tests/reference_models.py --update"
 # Relative differences to ignore. Rounding differs a little between machines.
 TOLERANCES = {"glm": 1e-6}
 DEFAULT_TOLERANCE = 1e-4
+SAME_EVERYWHERE = {"glm"}
+ON_LINUX = sys.platform == "linux"
 _DIGITS = 8
 _ROWS_SHOWN = 8
 
@@ -157,12 +164,20 @@ def differences(name: str, approved: Any, found: Any) -> list[str]:
     """What moved by more than rounding, one line each."""
     engine = name.split(", ")[1]
     tolerance = TOLERANCES.get(engine, DEFAULT_TOLERANCE)
+    if not ON_LINUX and engine not in SAME_EVERYWHERE:
+        approved, found = _chosen(approved), _chosen(found)
     before, after = _flat(approved), _flat(found)
     return [
         f"{key}: {before.get(key, 'absent')} → {after.get(key, 'absent')}"
         for key in dict.fromkeys([*before, *after])
         if key not in before or key not in after or not _close(before[key], after[key], tolerance)
     ]
+
+
+def _chosen(result: dict[str, Any]) -> dict[str, Any]:
+    """The part of a result that is decided before fitting."""
+    params = result.get("settings", {}).get("params")
+    return {"data": result.get("data"), "settings": {"params": params}}
 
 
 def _flat(value: Any, path: str = "") -> dict[str, Any]:
@@ -228,6 +243,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--update", action="store_true", help="approve the current results")
     options = parser.parse_args()
+    if options.update and not ON_LINUX:
+        parser.error("Approved results come from Linux. Run this there, or in WSL.")
     settings.verbose = False
     with tempfile.TemporaryDirectory() as folder:
         settings.cache_dir = Path(folder)
