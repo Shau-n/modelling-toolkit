@@ -11,6 +11,8 @@ NAMES = ("poisson", "gamma", "tweedie", "gaussian", "binary")
 _POWERS = {"gaussian": 0.0, "poisson": 1.0, "gamma": 2.0}
 _LARGEST_TYPICAL_COUNT = 50
 _SKEWED = 1.0
+_MOST_CODES = 10
+_CODE_REPEATS = 5
 
 
 @dataclass(frozen=True)
@@ -77,17 +79,30 @@ class Objective:
 
 
 def infer_objective(target: pl.Series, has_exposure: bool) -> tuple[str, str]:
-    """Choose an objective from the target's values. Returns its name and the reason."""
+    """Choose an objective from the target's values. Returns its name and the reason.
+
+    Raises an error when the values could equally be class codes, ratings or counts, because a
+    wrong guess would give a plausible model of the wrong thing.
+    """
     if not target.dtype.is_numeric():
         return "binary", "the target has two classes"
     values = target.cast(pl.Float64)
-    if not has_exposure and set(values.unique()) == {0.0, 1.0}:
-        return "binary", "the target is 0 or 1"
-    if values.min() < 0:
+    distinct = values.n_unique()
+    lowest = values.min()
+    if distinct == 2 and not (has_exposure and lowest == 0):
+        return "binary", "the target has two values"
+    whole = bool((values % 1 == 0).all())
+    if whole and not has_exposure and _could_be_codes(values, distinct):
+        raise ValueError(
+            f"{target.name} has {distinct} whole-number values from {lowest:g} to "
+            f"{values.max():g}, which could be classes, ratings or counts. Pass objective="
+            "'gaussian' for a rating or amount, or 'poisson' for a count. More than two classes "
+            "are not supported."
+        )
+    if lowest < 0:
         return "gaussian", "the target can be negative"
     positive = values.filter(values > 0)
     has_zeros = len(positive) < len(values)
-    whole = bool((values % 1 == 0).all())
     if whole and has_zeros and (positive.mean() or 0) <= _LARGEST_TYPICAL_COUNT:
         return "poisson", "the target is a count"
     if (values.skew() or 0) <= _SKEWED:
@@ -97,11 +112,31 @@ def infer_objective(target: pl.Series, has_exposure: bool) -> tuple[str, str]:
     return "gamma", "the target is positive and skewed"
 
 
-def positive_class(target: pl.Series) -> str | None:
-    """The class a binary model predicts: the last in sorted order, such as 'yes' over 'no'."""
-    if target.dtype.is_numeric() or target.dtype == pl.Boolean:
+def _could_be_codes(values: pl.Series, distinct: int) -> bool:
+    """A few repeated whole numbers, unless they start at 0 and 0 is the most common, as in counts.
+
+    Expects whole numbers.
+    """
+    if distinct > _MOST_CODES or len(values) < _CODE_REPEATS * distinct:
+        return False
+    zeros = int((values == 0).sum())
+    others = values.filter(values != 0).value_counts()["count"].max() or 0
+    return values.min() != 0 or zeros <= others
+
+
+def positive_class(target: pl.Series) -> str | float | None:
+    """The class a binary model predicts: the last in order, such as 'yes' over 'no' or 2 over 1.
+
+    None means that the target is already 0 or 1.
+    """
+    if target.dtype == pl.Boolean:
         return None
-    classes = sorted(target.cast(pl.String).unique())
+    if target.dtype.is_numeric():
+        classes = target.cast(pl.Float64).unique().sort().to_list()
+        if set(classes) <= {0.0, 1.0}:
+            return None
+    else:
+        classes = sorted(target.cast(pl.String).unique())
     if len(classes) != 2:
         raise ValueError(
             f"{target.name} has {len(classes)} classes. Only numeric and two-class targets are "
@@ -110,8 +145,10 @@ def positive_class(target: pl.Series) -> str | None:
     return classes[-1]
 
 
-def as_numbers(target: pl.Series, positive: str | None) -> pl.Series:
+def as_numbers(target: pl.Series, positive: str | float | None) -> pl.Series:
     """The target as numbers, with the positive class as 1."""
-    if positive is not None:
+    if isinstance(positive, str):
         target = target.cast(pl.String) == positive
+    elif positive is not None:
+        target = target.cast(pl.Float64) == positive
     return target.cast(pl.Float64)

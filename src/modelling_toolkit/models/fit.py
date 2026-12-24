@@ -84,19 +84,20 @@ def _fit(
         raise ValueError("There are no rows with a target (and a positive exposure).")
 
     notes = []
-    positive = positive_class(frame[target_name])
-    if positive is not None:
-        notes.append(f"Predicts the probability that {target_name} is {positive!r}.")
     name = chosen
     if chosen == "auto":
         name, reason = infer_objective(frame[target_name], exposure_name is not None)
         notes.append(f"Objective {name}, because {reason}.")
     objective = Objective.named(name, tweedie_power)
+    positive = None
+    if objective.name == "binary" or not frame[target_name].dtype.is_numeric():
+        positive = positive_class(frame[target_name])
+    if positive is not None:
+        label = positive if isinstance(positive, str) else f"{positive:g}"
+        notes.append(f"Predicts the probability that {target_name} is {label!r}.")
 
     target = as_numbers(frame[target_name], positive).to_numpy()
     objective.check(target)
-    if objective.name == "binary" and not np.isin(target, (0, 1)).all():
-        raise ValueError(f"A binary model needs {target_name} to be 0 or 1.")
     if target.min() == target.max() and exposure_name is None:
         raise ValueError(f"{target_name} is the same on every row, so there is nothing to model.")
 

@@ -3,7 +3,15 @@ import polars as pl
 import pytest
 from sklearn.linear_model import PoissonRegressor
 
-from modelling_toolkit import CleanData, FitModel, LoadData, LoadModel, SplitData, settings
+from modelling_toolkit import (
+    CleanData,
+    EvaluateModel,
+    FitModel,
+    LoadData,
+    LoadModel,
+    SplitData,
+    settings,
+)
 from modelling_toolkit.models import engines, glm
 from modelling_toolkit.models.objectives import infer_objective
 
@@ -189,15 +197,46 @@ def test_severity_uses_the_claim_count_as_exposure():
         ([0, 1, 0, 1], True, "poisson"),
         ([0, 1, 2, 0], False, "poisson"),
         ([-1.0, 2.0, 3.0], False, "gaussian"),
-        ([0.0] * 9 + [1234.5], False, "tweedie"),
-        ([0] * 9 + [12345], False, "tweedie"),
-        ([1.5] * 9 + [900.0], False, "gamma"),
+        ([0.0] * 9 + [1234.5, 99.5], False, "tweedie"),
+        ([0] * 9 + [12345, 678], False, "tweedie"),
+        ([1.5] * 9 + [900.0, 2.5], False, "gamma"),
         ([10.0, 11.0, 12.0], False, "gaussian"),
         ([True, False], False, "binary"),
+        ([1, 2, 1, 2], False, "binary"),
+        ([-1, 1, 1], False, "binary"),
+        ([1, 2, 1, 2], True, "binary"),
+        ([0, 2, 0, 2], True, "poisson"),
+        ([0] * 30 + [1] * 10 + [2] * 5, False, "poisson"),
+        ([1, 2, 3, 4] * 10, True, "gaussian"),
     ],
 )
 def test_objective_inference(values, exposure, expected):
     assert infer_objective(pl.Series("y", values), exposure)[0] == expected
+
+
+@pytest.mark.parametrize("values", [[1, 2, 3], [0, 1, 2], [-1, 0, 1], [1.0, 2.0, 5.0]])
+def test_possible_class_codes_need_a_decision(values):
+    target = pl.Series("grade", values * 20)
+    with pytest.raises(ValueError, match="grade has 3 whole-number values.*Pass objective="):
+        infer_objective(target, False)
+    x = np.random.default_rng(0).normal(size=60)
+    data = LoadData(pl.DataFrame({"grade": target, "x": x}), "grade")
+    assert FitModel(data, "glm", objective="gaussian").objective.name == "gaussian"
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("codes", [(1, 2), (-1, 1), (4.0, 7.0)])
+def test_numeric_class_codes_match_a_yes_no_target(engine, codes, tmp_path):
+    frame, _ = simulate("binary")
+    reference = FitModel(LoadData(frame, "y"), engine, params=FAST[engine])
+    low, high = codes
+    coded = frame.with_columns(y=pl.when(pl.col("y") == "yes").then(high).otherwise(low))
+    model = FitModel(LoadData(coded, "y"), engine, params=FAST[engine])
+    assert model.objective.name == "binary"
+    assert any(f"is '{high:g}'" in note for note in model.meta["notes"])
+    assert model.predict(frame).to_list() == pytest.approx(reference.predict(frame).to_list())
+    evaluation = EvaluateModel(LoadModel(model.save(tmp_path / "m")), LoadData(coded, "y"))
+    assert evaluation.metrics["actual_vs_expected"] == pytest.approx(1, abs=0.01)
 
 
 def test_clear_errors(policies):

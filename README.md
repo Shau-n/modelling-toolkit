@@ -64,6 +64,9 @@ Things worth knowing:
   more are excluded; those from 0.90 are kept and pointed out.
 - **`CleanData` does not impute.** Medians are learned from training data when a GLM is fitted, so
   that test and holdout rows cannot influence them. XGBoost handles missing values itself.
+- **Two-valued targets are binary,** whatever the codes, and the higher or later one is predicted.
+  A target with a few repeated whole numbers, such as 1 to 5, stops with a request for `objective=`,
+  because it could be classes, ratings or counts.
 - **For claim severity,** use the total cost as the target and the claim count as the exposure:
   `LoadData(claims, target="Cost", exposure="ClaimNb")`.
 - **The holdout is guarded.** `EvaluateModel(model, holdout)` needs `final=True`, and each use is
