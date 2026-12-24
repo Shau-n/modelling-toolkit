@@ -1,27 +1,97 @@
-"""What the boosting engines share, so that a comparison is between libraries and not settings."""
+"""What the boosting engines share, so that a comparison is between libraries and not settings.
+
+Each model is an average of several fits. A single fit depends on which rows decide when to stop
+and which are sampled for each tree, and averaging removes much of that luck.
+"""
 
 from __future__ import annotations
 
+import json
 from collections.abc import Sequence
+from dataclasses import replace
 
 import numpy as np
 import polars as pl
 
-from modelling_toolkit.models.encoding import Encoding
-from modelling_toolkit.models.engines import Task
+from modelling_toolkit.models.encoding import Encoding, Inputs
+from modelling_toolkit.models.engines import Fitted, Task
+from modelling_toolkit.models.objectives import Objective
 
+FITS = 5
 MAX_TREES = 3000
 PATIENCE = 50
+_AVERAGED = b"averaged "
+
+
+class Boosting:
+    """Fits a library several times and averages the predictions.
+
+    Each fit has its own seed and, unless the data has dates, its own fifth of the rows for early
+    stopping. A library provides ``fit_once`` and ``predict_once``.
+    """
+
+    def fit(self, task: Task) -> Fitted:
+        params = dict(task.params)
+        fits = params.pop("fits", 1 if "n_estimators" in params else FITS)
+        if not isinstance(fits, int) or fits < 1:
+            raise ValueError(f"fits must be a whole number of at least 1, not {fits!r}.")
+        parts = [
+            self.fit_once(
+                replace(
+                    task, params=params, seed=task.seed + i,
+                    validation=lambda fold=i: task.validation(fold),
+                )
+            )
+            for i in range(fits)
+        ]  # fmt: skip
+        first = parts[0]
+        if fits == 1:
+            return first
+        info = {**first.info, "fits": fits}
+        for name in ("trees", "validation_loss"):
+            if name in info:
+                info[name] = float(np.mean([part.info[name] for part in parts]))
+        terms = pl.concat(part.terms for part in parts).group_by("feature", maintain_order=True)
+        terms = terms.agg(pl.col("importance").mean()).sort("importance", descending=True)
+        return Fitted(_join([part.state for part in parts]), terms, info)
+
+    def predict(
+        self, state: bytes, inputs: Inputs, encoding: Encoding, objective: Objective
+    ) -> np.ndarray:
+        parts = [self.predict_once(s, inputs, encoding, objective) for s in _separate(state)]
+        return np.mean(parts, axis=0)
+
+    def fit_once(self, task: Task) -> Fitted:
+        raise NotImplementedError
+
+    def predict_once(
+        self, state: bytes, inputs: Inputs, encoding: Encoding, objective: Objective
+    ) -> np.ndarray:
+        raise NotImplementedError
+
+
+def _join(states: list[bytes]) -> bytes:
+    sizes = json.dumps([len(state) for state in states]).encode()
+    return _AVERAGED + sizes + b"\n" + b"".join(states)
+
+
+def _separate(state: bytes) -> list[bytes]:
+    if not state.startswith(_AVERAGED):
+        return [state]
+    header, body = state.removeprefix(_AVERAGED).split(b"\n", 1)
+    ends = np.cumsum(json.loads(header)).tolist()
+    return [body[start:end] for start, end in zip([0, *ends], ends, strict=False)]
 
 
 def smallest_leaf(task: Task) -> float:
-    """Ask each leaf for about 10 claims' (or rows') worth of information, or less if data is thin.
+    """The least information a leaf may hold, in units of the second derivative of the loss.
 
-    This is measured in units of the second derivative of the loss.
+    For counts this is about 10 claims, or fewer if there are under 1,000. Otherwise it is 1, the
+    libraries' own default.
     """
-    mean = np.average(task.target, weights=task.weight)
-    per_row = {"poisson": mean, "binary": mean * (1 - mean)}.get(task.objective.name, 1.0)
-    return float(np.clip(per_row * task.weight.sum() / 100, 1, 10))
+    if task.objective.name != "poisson":
+        return 1.0
+    return float(np.clip(np.sum(task.target * task.weight) / 100, 1, 10))
 
 
 def importance_table(encoding: Encoding, gains: Sequence[float]) -> pl.DataFrame:

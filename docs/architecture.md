@@ -95,6 +95,13 @@ balancing, caching, saving and evaluation are done for you. `models/xgb.py` is a
 - **CatBoost has no gamma loss,** so a tweedie with a power of 1.99 stands in. It also starts from the
   average, which is stored with the model.
 - **CatBoost and LightGBM are optional,** because CatBoost brings pandas and plotly with it.
+- **Five fits are averaged.** One boosted fit depends on which rows stop it and which each tree samples.
+  On French motor data, a new seed moved the typical price by 5 to 6% for a single fit and by 2% for
+  an average of five. The settings were chosen on 68 public datasets and then checked on 54 others.
+  On 45 general ones, XGBoost improved on 30 and got worse on 10. On 9 sets of motor claims, the
+  scores hardly changed.
+- **Tried and left out.** Deeper or shallower trees, and an equal blend of the GLM with XGBoost, lost
+  on more of the 68 datasets than they won. The blend helped counts slightly and hurt the rest.
 - **Rebalancing.** Models with a log link are scaled so that total expected equals total actual on
   the training data. Boosting and non-canonical GLMs do not guarantee this by themselves.
 - **Scaled targets.** Gamma, Tweedie and Gaussian targets are divided by a typical size before

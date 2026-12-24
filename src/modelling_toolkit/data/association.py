@@ -110,7 +110,7 @@ class TargetViews:
         if target.dtype.is_numeric():
             return cls(target.cast(pl.Float64).to_numpy().reshape(-1, 1), event)
         text = target.cast(pl.String)
-        classes = text.value_counts(sort=True)[target.name].head(_MAX_CLASSES)
+        classes = text.alias("value").value_counts(sort=True)["value"].head(_MAX_CLASSES)
         return cls(np.column_stack([(text == value).to_numpy() for value in classes]) * 1.0, None)
 
 

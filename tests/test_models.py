@@ -177,6 +177,30 @@ def test_catboost_stays_sensible_on_rare_counts():
     assert metrics["deviance_explained"] > -0.05
 
 
+@pytest.mark.parametrize("engine", ENGINES[1:])
+def test_fits_with_different_seeds_are_averaged(engine, tmp_path):
+    frame, _ = simulate("gaussian", 1000)
+    data = LoadData(frame, "y")
+    both = FitModel(data, engine, params={"n_estimators": 20, "fits": 2}, seed=1)
+    alone = [FitModel(data, engine, params={"n_estimators": 20}, seed=s) for s in (1, 2)]
+    expected = np.mean([model.predict(frame).to_numpy() for model in alone], axis=0)
+    assert both.predict(frame).to_numpy() == pytest.approx(expected)
+    assert alone[0].predict(frame).to_list() != alone[1].predict(frame).to_list()
+    assert both.terms["importance"].sum() == pytest.approx(1)
+    travelled = LoadModel(both.save(tmp_path / "m"))
+    assert travelled.predict(frame).to_list() == both.predict(frame).to_list()
+
+
+def test_boosting_averages_five_fits_unless_trees_are_fixed():
+    frame, _ = simulate("gaussian", 1000)
+    data = LoadData(frame, "y")
+    assert FitModel(data).meta["info"]["fits"] == 5
+    assert "fits" not in FitModel(data, params={"n_estimators": 5}).meta["info"]
+    for wrong in (0, 2.5):
+        with pytest.raises(ValueError, match="fits must be"):
+            FitModel(data, params={"fits": wrong})
+
+
 def test_missing_optional_library_says_how_to_install_it(monkeypatch):
     monkeypatch.setitem(sys.modules, "lightgbm", None)
     with pytest.raises(ImportError, match="--extra boosting"):
@@ -206,12 +230,27 @@ def test_early_stopping_respects_time_and_groups(column):
     from modelling_toolkit.models.fit import _validation_rows
 
     train, _, _ = SplitData(data)
-    rows = _validation_rows(train, train.frame, 42)
+    folds = [_validation_rows(train, train.frame, 42, fold) for fold in range(5)]
+    rows = folds[0]
+    if column == "accident_year":
+        assert all((fold == rows).all() for fold in folds), "always the latest rows"
+    else:
+        assert (np.sum(folds, axis=0) == 1).all(), "each row is in one fold"
     inside, outside = (set(train.frame[column].filter(pl.Series(r))) for r in (rows, ~rows))
     assert not inside & outside
     assert 0.05 < rows.mean() < 0.3
     if column == "accident_year":
         assert min(inside) > max(outside)
+
+
+@pytest.mark.parametrize("target", ["count", "y"])
+def test_a_column_may_be_called_count(target):
+    rng = np.random.default_rng(0)
+    values = {"y": rng.integers(0, 300, 600), "x": rng.normal(size=600)}
+    frame = pl.DataFrame({**values, "kind": rng.choice(["a", "b"], 600)})
+    frame = frame.rename({"y": "count"} if target == "count" else {"kind": "count"})
+    model = FitModel(CleanData(LoadData(frame, target)), "glm")
+    assert model.predict(frame).is_finite().all()
 
 
 def test_severity_uses_the_claim_count_as_exposure():

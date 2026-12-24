@@ -11,6 +11,7 @@ import numpy as np
 from modelling_toolkit.models.boosting import (
     MAX_TREES,
     PATIENCE,
+    Boosting,
     importance_table,
     smallest_leaf,
 )
@@ -19,7 +20,7 @@ from modelling_toolkit.models.engines import Fitted, Task, engine, require
 from modelling_toolkit.models.objectives import Objective
 
 DEFAULTS = {
-    "learning_rate": 0.05,
+    "learning_rate": 0.1,
     "num_leaves": 31,
     "subsample": 0.8,
     "subsample_freq": 1,
@@ -32,10 +33,10 @@ DEFAULTS = {
 
 
 @engine("lightgbm")
-class LightGBM:
+class LightGBM(Boosting):
     library = "lightgbm"
 
-    def fit(self, task: Task) -> Fitted:
+    def fit_once(self, task: Task) -> Fitted:
         lgb = require(self.library)
         params = {
             **DEFAULTS,
@@ -64,7 +65,7 @@ class LightGBM:
         state = booster.model_to_string().encode()
         return Fitted(state, importance_table(task.encoding, gains), info)
 
-    def predict(
+    def predict_once(
         self, state: bytes, inputs: Inputs, encoding: Encoding, objective: Objective
     ) -> np.ndarray:
         booster = require(self.library).Booster(model_str=state.decode())
