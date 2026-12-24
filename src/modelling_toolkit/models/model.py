@@ -62,11 +62,11 @@ class Model:
         """
         if not isinstance(data, Dataset):
             frame = data if isinstance(data, pl.DataFrame) else pl.from_pandas(data)
-            expected, notes = self._predict(frame, per_unit)
+            expected, notes = self.score(frame, per_unit)
         else:
 
             def compute() -> tuple[pl.DataFrame, dict[str, Any]]:
-                values, notes = self._predict(data.frame, per_unit)
+                values, notes = self.score(data.frame, per_unit)
                 return values.to_frame(), {"notes": notes}
 
             libraries = ("polars", "numpy", find_engine(self.engine).library)
@@ -78,7 +78,8 @@ class Model:
             announce(f"Scoring: {note}")
         return expected
 
-    def _predict(self, frame: pl.DataFrame, per_unit: bool) -> tuple[pl.Series, list[str]]:
+    def score(self, frame: pl.DataFrame, per_unit: bool = False) -> tuple[pl.Series, list[str]]:
+        """``predict`` for a table, without the cache. Returns the notes, not announcing them."""
         inputs, notes = encode(frame, self.encoding)
         rate = find_engine(self.engine).predict(self._state, inputs, self.encoding, self.objective)
         expected = pl.Series("expected", rate * self.meta["scale"] * self.meta["balance"])

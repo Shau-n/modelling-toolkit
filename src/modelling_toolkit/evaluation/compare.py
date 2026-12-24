@@ -1,0 +1,384 @@
+"""CompareModels: which model predicts unseen rows best, and whether the difference is real."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from functools import cached_property
+from typing import Any
+
+import numpy as np
+import polars as pl
+
+from modelling_toolkit.core.cache import read_frame, run_stage
+from modelling_toolkit.core.dataset import Dataset
+from modelling_toolkit.core.settings import announce, settings
+from modelling_toolkit.evaluation.bins import equal_bins, range_label
+from modelling_toolkit.models.crossfit import Folds, make_folds, predict_unseen
+from modelling_toolkit.models.engines import find_engine
+from modelling_toolkit.models.fit import resolve_objective, usable_rows
+from modelling_toolkit.models.metrics import summarise
+from modelling_toolkit.models.model import CODE
+from modelling_toolkit.models.objectives import Objective, as_numbers
+
+BASELINE = "mean"
+_Z = 1.96
+_MOST_FOLDS = 20
+
+Specification = str | tuple[str, dict[str, Any]]
+
+
+def CompareModels(
+    train: Dataset,
+    models: Sequence[str] | Mapping[str, Specification] = ("glm", "xgboost"),
+    *,
+    folds: int = 5,
+    method: str = "auto",
+    objective: str = "auto",
+    tweedie_power: float = 1.5,
+    seed: int | None = None,
+    force: bool = False,
+) -> Comparison:
+    """Compare models by cross-validation on the training set, or reload the results.
+
+    Every model is fitted on the same folds and judged by the deviance of the same objective, on
+    rows it was not fitted on. A model with no factors is always included. Each model is cached by
+    itself, so adding one only fits that one.
+
+    Args:
+        train: the training set from ``SplitData``. The test and holdout sets are not needed.
+        models: engine names, or a dictionary of your own names, each with an engine or an
+            ``(engine, params)`` pair, such as ``{"deep": ("xgboost", {"max_depth": 8})}``.
+        folds: how many times each model is fitted.
+        method: "auto", "time", "group" or "random", as in ``SplitData``.
+        objective: shared by all models. The default is inferred from the target.
+        tweedie_power: the variance power of a tweedie objective.
+        seed: the default is ``settings.seed``.
+        force: ignore the cache.
+    """
+    specifications = _specify(models)
+    if train.roles.target is None:
+        raise ValueError("The data has no target. Pass target= to LoadData.")
+    if train.stage in ("test", "holdout"):
+        raise ValueError(f"This is the {train.stage} set. Compare models on the training set.")
+    if not 2 <= folds <= _MOST_FOLDS:
+        raise ValueError(f"folds must be between 2 and {_MOST_FOLDS}.")
+    seed = settings.seed if seed is None else seed
+    shared = [train.fingerprint, folds, method, objective, tweedie_power, seed]
+    prepared = _Prepared(train, folds, method, objective, tweedie_power, seed)
+
+    base = run_stage("folds", shared, prepared.describe, code=CODE, force=force)
+    predictions = {}
+    for name, (engine, params) in specifications.items():
+
+        def compute(engine=engine, params=params) -> tuple[pl.DataFrame, dict[str, Any]]:
+            expected = predict_unseen(
+                prepared.frame, train, prepared.folds, engine, prepared.objective, params, seed
+            )
+            return pl.DataFrame({"expected": expected}), {}
+
+        artefact = run_stage(
+            "crossfit", [*shared, engine, params], compute, code=CODE,
+            libraries=("polars", "numpy", find_engine(engine).library), force=force,
+        )  # fmt: skip
+        verb = "Reloaded from cache" if artefact.hit else "Cross-validated"
+        announce(f"{verb}: {name}, {base.meta['folds']} folds")
+        predictions[name] = _frame_of(artefact)["expected"]
+
+    frame = _frame_of(base).with_columns(**{_column(n): v for n, v in predictions.items()})
+    comparison = Comparison(frame.filter(pl.col("fold") > 0), list(predictions), base.meta)
+    announce(repr(comparison))
+    return comparison
+
+
+class Comparison:
+    """Predictions by several models for the same unseen rows, and ways to compare them.
+
+    ``frame`` has one row per scored row: ``row`` (its position in the training rows that have a
+    target), ``fold``, ``seen``, ``group``, ``actual``, ``weight`` and ``expected: <model>`` for
+    each model.
+    """
+
+    def __init__(self, frame: pl.DataFrame, models: list[str], meta: dict[str, Any]) -> None:
+        self.frame = frame
+        self.models = models
+        self.meta = meta
+        self.objective = Objective(meta["objective"], meta["power"])
+
+    @cached_property
+    def table(self) -> pl.DataFrame:
+        """One row per model, best first.
+
+        ``explained`` is the share of the no-factor model's deviance that is removed. ``behind`` is
+        how much less a model explains than the best one, with an approximate 95% interval. The
+        interval treats all rows of a customer as one observation.
+        """
+        return self._summarise(self.frame)
+
+    @cached_property
+    def best(self) -> str:
+        """The model with the lowest deviance, which may not be clearly better than the next."""
+        return self.table["model"][0]
+
+    def by_seen(self) -> pl.DataFrame:
+        """``table`` for customers in the training data, and for customers new to the model.
+
+        A model can do well on known customers by recognising them, which is no help in pricing
+        new ones. Folds by customer or at random have no known customers.
+        """
+        return self._by("seen")
+
+    def by_fold(self) -> pl.DataFrame:
+        """``table`` for each fold. When folds go by time, later folds are later periods."""
+        return self._by("fold")
+
+    def double_lift(
+        self, first: str | None = None, second: str | None = None, bins: int = 10
+    ) -> pl.DataFrame:
+        """Actual rates where two models disagree, in bins of equal exposure.
+
+        Rows are sorted by the first model's prediction relative to the second's. The better model
+        is the one that stays closer to actual in the end bins. The default is the best two models.
+        """
+        first, second = self._pair(first, second)
+        frame, weight = self.frame, self.frame["weight"]
+        one, two = frame[_column(first)], frame[_column(second)]
+        disagreement = one / two if self.objective.link == "log" else (one - two) / weight
+        table = pl.DataFrame({
+            "order": equal_bins(disagreement, weight, bins), "value": disagreement,
+            "weight": weight, "actual": frame["actual"], "one": one, "two": two,
+        })  # fmt: skip
+        rate = pl.col("actual", "one", "two").sum() / pl.col("weight").sum()
+        ends = pl.struct(low=pl.col("value").min(), high=pl.col("value").max())
+        label = "ratio" if self.objective.link == "log" else "difference"
+        return (
+            table.group_by("order")
+            .agg(ends.map_elements(range_label, pl.String).alias(label), pl.len().alias("rows"),
+                 pl.col("weight").sum().alias("exposure"), rate)
+            .sort("order").drop("order")
+            .with_row_index("bin", 1).with_columns(pl.col("bin").cast(pl.String))
+            .rename({"actual": "actual_rate", "one": f"{first}_rate", "two": f"{second}_rate"})
+        )  # fmt: skip
+
+    def plot_double_lift(self, first: str | None = None, second: str | None = None, bins: int = 10):
+        """Chart ``double_lift``. Returns the matplotlib figure."""
+        from modelling_toolkit.evaluation.plots import plot_double_lift
+
+        first, second = self._pair(first, second)
+        exposure = self.meta["exposure"]
+        target = self.meta["target"]
+        return plot_double_lift(
+            self.double_lift(first, second, bins), first, second,
+            title=f"{target} where {first} and {second} disagree",
+            subtitle=f"{self.meta['name']}, rows not used in fitting",
+            rate_label=f"{target} per {exposure}" if exposure else f"Mean {target}",
+        )  # fmt: skip
+
+    def _pair(self, first: str | None, second: str | None) -> tuple[str, str]:
+        ranked = self.table["model"].to_list()
+        first = first or next(n for n in ranked if n != second)
+        second = second or next(n for n in ranked if n != first)
+        for name in (first, second):
+            if name not in self.models:
+                raise ValueError(f"No model called {name!r}. Available: {', '.join(self.models)}.")
+        if first == second:
+            raise ValueError("Choose two different models.")
+        return first, second
+
+    def _by(self, column: str) -> pl.DataFrame:
+        parts = self.frame.partition_by(column, maintain_order=True)
+        parts.sort(key=lambda part: part[column][0], reverse=column == "seen")
+        return pl.concat(
+            self._summarise(part).select(
+                pl.lit(part[column][0]).alias(column), pl.lit(part.height).alias("rows"), pl.all()
+            )
+            for part in parts
+        )
+
+    def _summarise(self, frame: pl.DataFrame) -> pl.DataFrame:
+        weight = frame["weight"].to_numpy()
+        actual = frame["actual"].to_numpy() / weight
+        rates = {name: frame[_column(name)].to_numpy() / weight for name in self.models}
+        losses = {
+            name: self.objective.unit_deviance(actual, rate) * weight
+            for name, rate in rates.items()
+        }
+        totals = {name: float(loss.sum()) for name, loss in losses.items()}
+        # Ties go to the model with no factors, then to the order given.
+        ranked = sorted(self.models, key=lambda name: (totals[name], name != BASELINE))
+        baseline, best = totals[BASELINE], losses[ranked[0]]
+        rows = []
+        for name in ranked:
+            metrics = summarise(self.objective, actual, rates[name], weight, 1.0)
+            excess = losses[name] - best
+            behind = float(excess.sum()) / baseline if baseline else 0.0
+            margin = _Z * _spread(excess, weight, frame["group"]) / baseline if baseline else 0.0
+            is_best = name == ranked[0]
+            rows.append({
+                "model": name,
+                "deviance": metrics["deviance"],
+                "explained": 1 - totals[name] / baseline if baseline else None,
+                "actual_vs_expected": metrics["actual_vs_expected"],
+                "gini_normalised": metrics["gini_normalised"],
+                "behind": 0.0 if is_best else behind,
+                "behind_low": None if is_best else behind - margin,
+                "behind_high": None if is_best else behind + margin,
+                "verdict": "best" if is_best
+                else "clearly worse" if behind - margin > 0 else "no clear difference",
+            })  # fmt: skip
+        schema = {"model": pl.String, "verdict": pl.String}
+        order = list(rows[0])
+        return pl.DataFrame(rows, {name: schema.get(name, pl.Float64) for name in order})
+
+    def __repr__(self) -> str:
+        meta = self.meta
+        source = f" by {meta['column']}" if meta["column"] else " at random"
+        lines = [
+            f"Comparison on {meta['name']!r}: {self.objective.name} deviance, "
+            f"{self.frame.height:,} rows, {meta['folds']} folds{source}"
+        ]
+        lines += [_line(row) for row in self.table.iter_rows(named=True)]
+        lines.append(f"  {self._conclusion(self.table)}")
+        if self.frame["seen"].any():
+            lines += self._seen_lines()
+        return "\n".join([*lines, *(f"  note: {note}" for note in meta["notes"])])
+
+    def _seen_lines(self) -> list[str]:
+        table = self.by_seen()
+        lines = []
+        for seen, label in ((True, "in training"), (False, "not in training")):
+            part = table.filter(pl.col("seen") == seen)
+            if part.height:
+                shares = ", ".join(
+                    f"{row['model']} {_percent(row['explained'])}"
+                    for row in part.iter_rows(named=True)
+                    if row["model"] != BASELINE
+                )
+                lines.append(f"  {self.meta['group']} {label}: {shares} explained")
+        new = table.filter(~pl.col("seen"))
+        if new.height and new["model"][0] != self.best:
+            lines.append(
+                f"  {self.best} is best overall, but not for a {self.meta['group']} that is not in "
+                f"training. There, {new['model'][0]} is best. See by_seen()."
+            )
+        return lines
+
+    def _conclusion(self, table: pl.DataFrame) -> str:
+        best = table["model"][0]
+        level = table.filter(pl.col("verdict") == "no clear difference")["model"].to_list()
+        if best == BASELINE or BASELINE in level:
+            return "No model is clearly better than using no factors."
+        if level:
+            return f"No clear difference between {best} and {', '.join(level)}."
+        return f"{best} is clearly the best of these."
+
+
+class _Prepared:
+    """The rows, folds and objective, worked out only if something is not in the cache."""
+
+    def __init__(
+        self, data: Dataset, count: int, method: str, chosen: str, power: float, seed: int
+    ) -> None:
+        self._data, self._count, self._method = data, count, method
+        self._chosen, self._power, self._seed = chosen, power, seed
+
+    @cached_property
+    def _resolved(self) -> tuple[pl.DataFrame, Objective, list[str]]:
+        roles = self._data.roles
+        frame = usable_rows(self._data)
+        objective, positive, notes = resolve_objective(
+            frame[roles.target], roles.exposure is not None, self._chosen, self._power
+        )
+        # Classes become 0 and 1 here, because one fold might not contain both.
+        if objective.name == "binary":
+            frame = frame.with_columns(as_numbers(frame[roles.target], positive))
+        return frame, objective, notes
+
+    @property
+    def frame(self) -> pl.DataFrame:
+        return self._resolved[0]
+
+    @property
+    def objective(self) -> Objective:
+        return self._resolved[1]
+
+    @cached_property
+    def folds(self) -> Folds:
+        return make_folds(self.frame, self._data, self._count, self._method, self._seed)
+
+    def describe(self) -> tuple[pl.DataFrame, dict[str, Any]]:
+        roles, frame, folds = self._data.roles, self.frame, self.folds
+        notes = list(self._resolved[2])
+        if folds.count < self._count:
+            notes.append(f"Only {folds.count} of the {self._count} folds could be filled.")
+        exposure = roles.exposure if self.objective.per_unit else None
+        customers = pl.lit(None, pl.String) if roles.group is None else pl.col(roles.group)
+        table = frame.select(
+            row=pl.int_range(pl.len()),
+            fold=pl.Series(folds.scored + 1),
+            seen=pl.Series(folds.seen),
+            group=customers.cast(pl.String),
+            actual=pl.col(roles.target).cast(pl.Float64),
+            weight=pl.lit(1.0) if exposure is None else pl.col(exposure).cast(pl.Float64),
+        )
+        meta = {
+            "name": self._data.name, "target": roles.target, "exposure": exposure,
+            "group": roles.group, "method": folds.method, "column": folds.column,
+            "folds": folds.count, "objective": self.objective.name,
+            "power": self.objective.power, "notes": notes,
+        }  # fmt: skip
+        return table, meta
+
+
+def _specify(models: Sequence[str] | Mapping[str, Specification]) -> dict[str, tuple[str, dict]]:
+    if isinstance(models, str):
+        models = [models]
+    if not isinstance(models, Mapping):
+        models = {name: name for name in models}
+    chosen = {
+        name: (item, {}) if isinstance(item, str) else (item[0], dict(item[1]))
+        for name, item in models.items()
+    }
+    if chosen.get(BASELINE, (BASELINE, {})) != (BASELINE, {}):
+        raise ValueError(f"The name {BASELINE!r} is kept for the model with no factors.")
+    for engine, _ in chosen.values():
+        find_engine(engine)
+    return {BASELINE: (BASELINE, {}), **chosen}
+
+
+def _spread(excess: np.ndarray, weight: np.ndarray, groups: pl.Series) -> float:
+    """Standard error of the total of ``excess``, treating each customer as one observation.
+
+    The average is a ratio of two totals, so each row counts by its distance from that average.
+    """
+    residual = excess - weight * excess.sum() / weight.sum()
+    if groups.null_count() < len(groups):
+        table = pl.DataFrame({"group": groups, "residual": residual})
+        alone = table.filter(pl.col("group").is_null())["residual"]
+        together = table.drop_nulls("group").group_by("group").agg(pl.col("residual").sum())
+        residual = np.concatenate([alone.to_numpy(), together["residual"].to_numpy()])
+    count = len(residual)
+    if count < 2:
+        return float("inf")
+    return float(np.sqrt(count / (count - 1) * np.sum(residual**2)))
+
+
+def _frame_of(artefact) -> pl.DataFrame:
+    return artefact.frame if artefact.frame is not None else read_frame(artefact.path)
+
+
+def _column(model: str) -> str:
+    return f"expected: {model}"
+
+
+def _percent(value: float | None) -> str:
+    return "n/a" if value is None else f"{value:.1%}"
+
+
+def _line(row: dict[str, Any]) -> str:
+    text = f"  {row['model']}: explains {_percent(row['explained'])}"
+    if row["actual_vs_expected"] is not None:
+        text += f", A/E {row['actual_vs_expected']:.3f}"
+    if row["behind_low"] is not None:
+        low, high = 100 * row["behind_low"], 100 * row["behind_high"]
+        text += f", {100 * row['behind']:.1f} points behind ({low:.1f} to {high:.1f})"
+    return text

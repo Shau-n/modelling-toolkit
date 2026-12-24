@@ -43,7 +43,7 @@ def FitModel(
 
     Args:
         train: the training set from ``SplitData``.
-        engine: "xgboost" or "glm".
+        engine: "xgboost", "glm", or "mean" for a model with no factors.
         objective: "poisson", "gamma", "tweedie", "gaussian" or "binary". The default is
             inferred from the target.
         tweedie_power: the variance power of a tweedie objective.
@@ -63,7 +63,9 @@ def FitModel(
     params = params or {}
 
     def compute() -> tuple[pl.DataFrame, dict[str, Any], bytes]:
-        return _fit(train, engine, objective, tweedie_power, params, seed)
+        return fit_dataset(
+            train, engine, objective, tweedie_power=tweedie_power, params=params, seed=seed
+        )
 
     inputs = [train.fingerprint, engine, objective, tweedie_power, params, seed]
     libraries = ("polars", "numpy", wrapper.library)
@@ -73,28 +75,50 @@ def FitModel(
     return model
 
 
-def _fit(
-    train: Dataset, engine: str, chosen: str, tweedie_power: float, params: dict, seed: int
-) -> tuple[pl.DataFrame, dict[str, Any], bytes]:
-    target_name, exposure_name = train.roles.target, train.roles.exposure
-    frame = train.frame.filter(pl.col(target_name).is_not_null())
-    if exposure_name is not None:
-        frame = frame.filter(pl.col(exposure_name) > 0)
+def usable_rows(data: Dataset) -> pl.DataFrame:
+    """Rows with a target and, if there is an exposure column, a positive exposure."""
+    frame = data.frame.filter(pl.col(data.roles.target).is_not_null())
+    if data.roles.exposure is not None:
+        frame = frame.filter(pl.col(data.roles.exposure) > 0)
     if frame.is_empty():
         raise ValueError("There are no rows with a target (and a positive exposure).")
+    return frame
 
+
+def resolve_objective(
+    target: pl.Series, has_exposure: bool, chosen: str, tweedie_power: float
+) -> tuple[Objective, str | float | None, list[str]]:
+    """The objective, the class to predict (None if the target is already 0 or 1), and notes."""
     notes = []
     name = chosen
     if chosen == "auto":
-        name, reason = infer_objective(frame[target_name], exposure_name is not None)
+        name, reason = infer_objective(target, has_exposure)
         notes.append(f"Objective {name}, because {reason}.")
     objective = Objective.named(name, tweedie_power)
     positive = None
-    if objective.name == "binary" or not frame[target_name].dtype.is_numeric():
-        positive = positive_class(frame[target_name])
+    if objective.name == "binary" or not target.dtype.is_numeric():
+        positive = positive_class(target)
     if positive is not None:
         label = positive if isinstance(positive, str) else f"{positive:g}"
-        notes.append(f"Predicts the probability that {target_name} is {label!r}.")
+        notes.append(f"Predicts the probability that {target.name} is {label!r}.")
+    return objective, positive, notes
+
+
+def fit_dataset(
+    train: Dataset,
+    engine: str,
+    chosen: str,
+    *,
+    tweedie_power: float = 1.5,
+    params: dict[str, Any],
+    seed: int,
+) -> tuple[pl.DataFrame, dict[str, Any], bytes]:
+    """Fit without the cache. Returns a model's terms, metadata and state."""
+    target_name, exposure_name = train.roles.target, train.roles.exposure
+    frame = usable_rows(train)
+    objective, positive, notes = resolve_objective(
+        frame[target_name], exposure_name is not None, chosen, tweedie_power
+    )
 
     target = as_numbers(frame[target_name], positive).to_numpy()
     objective.check(target)

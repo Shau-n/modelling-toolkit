@@ -2,8 +2,8 @@
 
 Fast, cached statistical modelling in Python, with defaults that suit actuarial and business data.
 
-**Status:** loading, cleaning, splitting, GLM and XGBoost fitting, and evaluation work. Model
-comparison and more engines come next; see the [roadmap](#roadmap).
+**Status:** loading, cleaning, splitting, GLM and XGBoost fitting, comparison and evaluation work.
+Saved decisions and more engines come next; see the [roadmap](#roadmap).
 
 ## Quick start
 
@@ -16,13 +16,17 @@ uv sync            # or: pip install -e .
 ```
 
 ```python
-from modelling_toolkit import LoadData, CleanData, SplitData, FitModel, EvaluateModel
+from modelling_toolkit import LoadData, CleanData, SplitData
+from modelling_toolkit import CompareModels, FitModel, EvaluateModel
 
 raw = LoadData("motor.csv", target="ClaimNb")
 clean = CleanData(raw)
 train, test, holdout = SplitData(clean)
 
-model = FitModel(train, "xgboost")  # or "glm"
+comparison = CompareModels(train, ["glm", "xgboost"])  # cross-validated, on training rows only
+comparison.plot_double_lift().savefig("double_lift.png")
+
+model = FitModel(train, comparison.best)  # or name one: "glm", "xgboost"
 results = EvaluateModel(model, test)
 
 results.metrics  # A/E, deviance explained, Gini and more
@@ -54,8 +58,36 @@ Every decision is printed, and every one can be overridden.
 | `FitModel` | Infers the objective from the target: Poisson, gamma, Tweedie, Gaussian or binary. Models the rate per unit of exposure. | `objective`, `tweedie_power` |
 | | GLM: curves through quantile knots for numbers, and a light ridge prior that acts as credibility for thin levels. | `prior_sd` and `knot_quantiles` in `params` |
 | | XGBoost: picks the number of trees by early stopping, then refits on all the training data. | any XGBoost setting in `params` |
+| `CompareModels` | Five folds, by time, customer or at random as in `SplitData`. Always adds a model with no factors, called `mean`. Ranks by the deviance of the objective. | `folds`, `method`, `objective` |
 
-Things worth knowing:
+## Choosing a model
+
+`CompareModels` prints a verdict, such as this one for 406,808 French motor policies:
+
+```
+xgboost: explains 8.3%, A/E 0.999
+glm: explains 5.3%, A/E 1.000, 3.0 points behind (2.8 to 3.2)
+mean: explains 0.0%, A/E 1.000, 8.3 points behind (7.9 to 8.6)
+xgboost is clearly the best of these.
+```
+
+- **"Explains" is the share of the no-factor model's deviance that is removed,** on rows the model
+  was not fitted on.
+- **The range is an approximate 95% interval for the gap to the best model.** If it includes zero,
+  the verdict is "no clear difference", and the simpler model is a reasonable choice. It counts each
+  customer once, however many rows they have. It does not cover the variation from refitting on
+  different data, so treat a narrow win with caution.
+- **If there are dates, each fold trains on the past and scores the next period.** If customers also
+  repeat, each fold leaves some out of training, and `by_seen()` separates known customers from new
+  ones. A model that only wins on known customers may be recognising them.
+- **`by_fold()` shows whether a win is consistent,** and `double_lift()` shows which of two models is
+  right where they disagree.
+- **To compare settings,** name each version:
+  `CompareModels(train, {"shallow": ("xgboost", {"max_depth": 3}), "deep": ("xgboost", {"max_depth": 8})})`.
+  Each is cached by itself, so adding one only fits that one.
+- **Use the test set to check the model you chose,** and the holdout for one last check.
+
+## Things worth knowing
 
 - **Name the target.** It is not guessed, and without it there is no leakage check.
 - **Excluded columns stay in the data.** They are only left out of `features`.
@@ -109,7 +141,7 @@ It contains no pickled code, so loading one does not run anything.
 | `src/modelling_toolkit/core/` | Settings, the cache and the `Dataset` object |
 | `src/modelling_toolkit/data/` | The load, clean and split stages, and what they infer |
 | `src/modelling_toolkit/models/` | Objectives, feature encoding, the engines and the `Model` object |
-| `src/modelling_toolkit/evaluation/` | Actual vs expected, lift and plots |
+| `src/modelling_toolkit/evaluation/` | Model comparison, actual vs expected, lift and plots |
 | `tests/` | One file per area |
 | [`docs/architecture.md`](docs/architecture.md) | How it fits together, and how to extend it |
 
@@ -117,8 +149,8 @@ It contains no pickled code, so loading one does not run anything.
 
 1. **Data layer and cache** (done)
 2. **`FitModel` for a GLM and XGBoost,** with saving, scoring and evaluation (done)
-3. Model comparison, LightGBM, CatBoost and tuning
-4. Benchmarks, continuous integration on Windows and Linux, and a worked example
+3. Model comparison (done), saved decisions, CatBoost and LightGBM
+4. Benchmarks, continuous integration on Windows and Linux, and worked examples, then optional tuning
 
 ## Development
 

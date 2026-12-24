@@ -76,4 +76,4 @@ def find_engine(name: str) -> Engine:
     return ENGINES[name]
 
 
-from modelling_toolkit.models import glm, xgb  # noqa: E402, F401
+from modelling_toolkit.models import glm, mean, xgb  # noqa: E402, F401

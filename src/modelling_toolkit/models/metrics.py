@@ -6,6 +6,8 @@ import numpy as np
 
 from modelling_toolkit.models.objectives import Objective
 
+_TIE = 1e-12
+
 
 def summarise(
     objective: Objective,
@@ -42,7 +44,12 @@ def gini_index(actual: np.ndarray, score: np.ndarray, weight: np.ndarray) -> flo
     total = float(actual @ weight)
     if total <= 0:
         return None
-    _, group = np.unique(score, return_inverse=True)
+    order = np.argsort(score, kind="stable")
+    ranked = score[order]
+    # Multiplying and dividing by exposure leaves rounding noise, which must not break ties.
+    steps = np.diff(ranked) > _TIE * np.abs(ranked[1:])
+    group = np.empty(len(score), dtype=np.int64)
+    group[order] = np.concatenate([[0], np.cumsum(steps)])
     share = np.bincount(group, weights=weight) / weight.sum()
     losses = np.bincount(group, weights=weight * actual) / total
     lorenz = np.cumsum(losses)
