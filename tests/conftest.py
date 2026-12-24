@@ -1,14 +1,59 @@
+from types import SimpleNamespace
+
 import numpy as np
 import polars as pl
 import pytest
+import torch
+import xgboost
 
 from modelling_toolkit import settings
+from modelling_toolkit.models import kumo
 
 
 @pytest.fixture(autouse=True)
 def isolated_cache(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "cache_dir", tmp_path / "cache")
     monkeypatch.setattr(settings, "verbose", False)
+
+
+class StandInNetwork:
+    """Takes the place of Kumo's pretrained weights, which are too large to download for tests.
+
+    It has the same interface and learns from the same sample, but with a few boosted trees.
+    """
+
+    def __init__(self, task: str) -> None:
+        self.classes = task == "classification"
+
+    def fit(self, x, y, num_estimators, generator) -> None:
+        labels = y.categorical.code if self.classes else y.numerical
+        if self.classes:
+            names = y.categorical.categories[0].tolist()
+            labels = np.array(names, dtype=float)[labels.numpy().ravel()]
+        settings = {"objective": "binary:logistic"} if self.classes else {}
+        data = xgboost.DMatrix(self._columns(x), np.asarray(labels, dtype=float).ravel())
+        self.trees = xgboost.train({"max_depth": 3, "eta": 0.1, **settings}, data, 60)
+
+    def _columns(self, table) -> np.ndarray:
+        columns = [column.numpy() for column in table.numerical.T]
+        if table.categorical.numel():
+            for code, names in zip(
+                table.categorical.code.T, table.categorical.categories, strict=True
+            ):
+                names = np.array([*names.tolist(), np.nan], dtype=float)
+                columns.append(names[code.numpy()])
+        return np.column_stack(columns)
+
+    def predict(self, x) -> SimpleNamespace:
+        found = torch.from_numpy(self.trees.predict(xgboost.DMatrix(self._columns(x))))
+        parts = [1 - found, found] if self.classes else [found, found]
+        return SimpleNamespace(numerical=torch.stack(parts, -1))
+
+
+@pytest.fixture(autouse=True)
+def no_downloads(monkeypatch):
+    monkeypatch.setattr(kumo, "_network", lambda task, size: StandInNetwork(task))
+    kumo._prepare.cache_clear()
 
 
 @pytest.fixture

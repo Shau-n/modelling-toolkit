@@ -27,6 +27,7 @@ class Task:
 
     inputs: Inputs
     encoding: Encoding
+    target_name: str
     target: np.ndarray
     weight: np.ndarray
     objective: Objective
@@ -80,15 +81,16 @@ def find_engine(name: str) -> Engine:
     return ENGINES[name]
 
 
-def require(library: str) -> ModuleType:
+def require(module: str) -> ModuleType:
     """Import an optional library, or say how to install it."""
     try:
-        return importlib.import_module(library)
+        return importlib.import_module(module)
     except ImportError as error:
+        extra = "neural" if module in ("sdm", "tabm", "torch") else "boosting"
         raise ImportError(
-            f"The {library} engine needs {library}. Install it with: "
-            'uv sync --extra boosting, or pip install -e ".[boosting]"'
+            f"This engine needs {module}. Install it with: "
+            f'uv sync --extra {extra}, or pip install -e ".[{extra}]"'
         ) from error
 
 
-from modelling_toolkit.models import cat, glm, lgbm, mean, xgb  # noqa: E402, F401
+from modelling_toolkit.models import bayes, cat, ebm, glm, kumo, lgbm, mean, networks, xgb  # noqa: E402, F401

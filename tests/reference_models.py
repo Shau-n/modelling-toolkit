@@ -121,8 +121,10 @@ CASES = {
     "lapse": lambda: LoadData(policies(), "lapsed"),
     "profit": lambda: LoadData(sales(), "profit"),
 }
-# Every engine is covered, including new ones. The mean model has nothing to go wrong.
-MODELS = [f"{case}, {engine}" for case in CASES for engine in ENGINES if engine != "mean"]
+# Every engine is covered, including new ones, except the mean model, which has nothing to go wrong,
+# and neural networks, whose rounding differs between processors and grows as they train.
+LEFT_OUT = {"mean", "neural_network", "tabm", "kumo"}
+MODELS = [f"{case}, {engine}" for case in CASES for engine in ENGINES if engine not in LEFT_OUT]
 
 
 def fit(name: str) -> dict[str, Any]:

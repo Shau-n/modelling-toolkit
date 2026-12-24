@@ -17,6 +17,7 @@ import lightgbm
 import numpy as np
 import polars as pl
 import xgboost
+from interpret.glassbox import ExplainableBoostingRegressor
 
 from modelling_toolkit import CleanData, FitModel, LoadData, SplitData
 from modelling_toolkit.models.engines import ENGINES
@@ -29,8 +30,13 @@ LIBRARY_CALLS = {
     "xgboost": [(xgboost, "train"), (xgboost.QuantileDMatrix, "__init__")],
     "lightgbm": [(lightgbm, "train")],
     "catboost": [(catboost.CatBoost, "fit"), (catboost.Pool, "__init__")],
+    "ebm": [(ExplainableBoostingRegressor, "fit")],
+    "bayesian_network": [],
     "mean": [],
 }
+# Their fits are nearly all PyTorch, and too slow to repeat here.
+NOT_TIMED = {"neural_network", "tabm", "kumo"}
+PARAMS = {"glm": {}, "mean": {}, "bayesian_network": {}, "ebm": {"fits": 1, "max_rounds": 10}}
 
 
 def seconds(action: Callable[[], Any]) -> float:
@@ -76,11 +82,11 @@ def test_toolkit_adds_little_time(tmp_path, monkeypatch):
         return wrapper
 
     added = {}
-    for engine in ENGINES:
+    for engine in ENGINES.keys() - NOT_TIMED:
         assert engine in LIBRARY_CALLS, f"Add {engine} to LIBRARY_CALLS"
         for owner, name in LIBRARY_CALLS[engine]:
             monkeypatch.setattr(owner, name, timed(getattr(owner, name)))
-        params = {} if engine in ("glm", "mean") else {"n_estimators": 10}
+        params = PARAMS.get(engine, {"n_estimators": 10})
         runs = []
         for _ in range(REPEATS):
             in_library = 0.0

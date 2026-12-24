@@ -57,7 +57,8 @@ change anywhere flows through to everything after it.
 | `models/encoding.py` | What is learned about features, and matching new data to it |
 | `models/engines.py` | The interface for modelling libraries |
 | `models/glm.py`, `xgb.py`, `lgbm.py`, `cat.py`, `mean.py` | The engines. `mean` has no factors |
-| `models/boosting.py` | What the boosting engines share |
+| `models/ebm.py`, `kumo.py`, `networks.py`, `bayes.py` | EBM, Kumo Tabular, TabM and the plain neural network, and the Bayesian network |
+| `models/boosting.py` | What the boosting engines share, and averaging of fits |
 | `models/fit.py`, `models/model.py` | `FitModel`, and the `Model` it returns |
 | `models/metrics.py` | Gini, deviance and other summary statistics |
 | `models/crossfit.py` | Folds, and predictions for rows a model was not fitted on |
@@ -97,7 +98,9 @@ does the parsing, so that upgrading it refreshes the cache.
 **A modelling library:** write a class with `library`, `fit` and `predict`, decorate it with
 `@engine("name")`, and import it at the bottom of `models/engines.py`. Encoding, exposure, scaling,
 balancing, caching, saving and evaluation are done for you. `models/xgb.py` is an example. Then run
-`uv run python tests/reference_models.py --update` to record its first approved results.
+`uv run python tests/reference_models.py --update` to record its first approved results. An engine that
+is slow to score can set `checked_rows`, and one that matches the total itself `matches_total`, as
+`models/kumo.py` does.
 
 **A stage:** write a `compute` function that returns a frame and a metadata dictionary, then call
 `run_stage`. `data/clean.py` is the shortest example.
@@ -129,6 +132,24 @@ the shortest working example. Keep reasons and measurements in "Design choices" 
   scores hardly changed.
 - **Tried and left out.** Deeper or shallower trees, and an equal blend of the GLM with XGBoost, lost
   on more of the 68 datasets than they won. The blend helped counts slightly and hurt the rest.
+- **Why these newer models.** Chosen in December 2026:
+  - *Kumo Tabular* led the TabArena and BeyondArena benchmarks, and is one of the few leaders whose
+    weights allow commercial use. TabPFN 2.5 and later, TabFM, LimiX-2 and EXAONE do not without a
+    paid licence. It beat TabICLv2, the main open alternative, on all 9 datasets we tried.
+  - *TabM* is among the strongest networks trained from scratch, and those hold up better than
+    pretrained ones on large data and data split by time. It can be trained on any loss.
+  - *EBM* came close to boosting on French motor claims in a 2026 study with 50 splits (Risks 14(12),
+    291). In that study, the actuarial networks CANN and LocalGLMnet gained less than half as much.
+- **Claims and exposure in Kumo.** It has no weights and no claims distribution, and other tests of
+  pretrained models on claims did poorly for that reason. Instead, up to half its sample is
+  drawn in proportion to claims, and the rest in proportion to exposure. The odds of a new row
+  belonging to the first group, scaled for the size of each, are its claim rate relative to the average. On 60,002 French policies this explained
+  4.8% of deviance from 3,000 rows, against 2.7% when it predicted the claim rate directly.
+- **Kumo's weights are not used in tests.** They are too large to download each time, so a small
+  stand-in with the same interface takes their place.
+- **PyTorch for the CPU.** `uv` takes it from PyTorch's own index, because the build on PyPI for Linux
+  brings 5 GB of graphics card libraries. With `pip` on Linux, add
+  `--extra-index-url https://download.pytorch.org/whl/cpu`.
 - **Rebalancing.** Models with a log link are scaled so that total expected equals total actual on
   the training data. Boosting and non-canonical GLMs do not guarantee this by themselves.
 - **Scaled targets.** Gamma, Tweedie and Gaussian targets are divided by a typical size before

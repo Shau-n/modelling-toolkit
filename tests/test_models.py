@@ -14,7 +14,7 @@ from modelling_toolkit import (
     SplitData,
     settings,
 )
-from modelling_toolkit.models import engines, glm
+from modelling_toolkit.models import ebm, engines, glm
 from modelling_toolkit.models.encoding import encode, learn_encoding
 from modelling_toolkit.models.objectives import infer_objective
 
@@ -24,8 +24,14 @@ FAST = {
     # Its default of 31 leaves overfits samples this small when the number of trees is fixed.
     "lightgbm": {"n_estimators": 60, "learning_rate": 0.1, "num_leaves": 10},
     "catboost": {"n_estimators": 60, "learning_rate": 0.1},
+    "ebm": {"fits": 1},
+    "bayesian_network": {},
+    "neural_network": {"epochs": 12},
+    "tabm": {"epochs": 12, "k": 4, "d_block": 64},
+    "kumo": {"rows": 4000},
 }
 ENGINES = list(FAST)
+BOOSTING = ["xgboost", "lightgbm", "catboost"]
 
 
 def simulate(objective: str, n: int = 6000) -> tuple[pl.DataFrame, np.ndarray]:
@@ -64,8 +70,12 @@ def test_recovers_the_true_mean_for_every_objective(engine, objective):
     model = FitModel(LoadData(frame, "y"), engine, params=FAST[engine])
     assert model.objective.name == objective
     rate = model.predict(frame, per_unit=True).to_numpy()
-    assert np.corrcoef(rate, truth)[0, 1] > (0.98 if engine == "glm" else 0.9)
-    assert model.metrics["actual_vs_expected"] == pytest.approx(1, abs=0.01)
+    # Kumo's stand-in is rough, and sees a sample
+    needed = {"glm": 0.98, "kumo": 0.8}.get(engine, 0.9)
+    assert np.corrcoef(rate, truth)[0, 1] > needed
+    assert model.metrics["actual_vs_expected"] == pytest.approx(
+        1, abs=0.1 if engine == "kumo" else 0.01
+    )
     assert model.metrics["deviance_explained"] > 0
 
 
@@ -177,7 +187,7 @@ def test_catboost_stays_sensible_on_rare_counts():
     assert metrics["deviance_explained"] > -0.05
 
 
-@pytest.mark.parametrize("engine", ENGINES[1:])
+@pytest.mark.parametrize("engine", BOOSTING)
 def test_fits_with_different_seeds_are_averaged(engine, tmp_path):
     frame, _ = simulate("gaussian", 1000)
     data = LoadData(frame, "y")
@@ -380,3 +390,82 @@ def test_new_rows_from_the_same_source_rarely_warn():
 
 def test_missing_values_are_not_outside_the_range(on_policies, policies):
     assert range_notes(on_policies, policies.with_columns(DrivAge=pl.lit(None, pl.Int64))) == []
+
+
+# --- Bayesian network, EBM and pretrained model ---------------------------------------------------
+
+
+@pytest.fixture
+def chain():
+    """``cause`` drives ``link``, which drives the target. ``noise`` does nothing."""
+    rng = np.random.default_rng(0)
+    cause = rng.choice(["a", "b"], 8000)
+    link = np.where(rng.random(8000) < 0.9, cause, "c")
+    y = rng.random(8000) < np.select([link == "a", link == "b"], [0.1, 0.4], 0.8)
+    noise = rng.choice(["x", "y", "z"], 8000)
+    frame = {"y": y.astype(int), "cause": cause, "link": link, "noise": noise}
+    return pl.DataFrame(frame)
+
+
+def test_bayesian_network_matches_the_true_chances(chain):
+    model = FitModel(LoadData(chain, "y"), "bayesian_network")
+    assert "noise" not in model.features or "noise" not in model.terms["feature"]
+    found = chain.with_columns(p=model.predict(chain)).group_by("link").agg(pl.col("p").mean())
+    assert dict(found.rows()) == pytest.approx({"a": 0.1, "b": 0.4, "c": 0.8}, abs=0.03)
+
+
+def test_bayesian_network_uses_the_edges_it_is_given(chain, monkeypatch, capsys):
+    data = LoadData(chain, "y")
+    edges = [("cause", "link"), ("link", "y"), ("when", "y")]  # there is no column called when
+    model = FitModel(data, "bayesian_network", params={"edges": edges})
+    assert model.terms.select("feature", "depends_on").rows() == [("link", "cause")]
+    monkeypatch.setattr(settings, "verbose", True)
+    alone = FitModel(data, "bayesian_network", params={"edges": [("cause", "link")]})
+    assert "No edge touches y" in capsys.readouterr().out
+    assert alone.predict(chain).to_numpy() == pytest.approx(chain["y"].mean(), rel=1e-6)
+
+
+def test_ebm_predicts_as_its_own_library_does(policies, monkeypatch):
+    """The toolkit scores from a table of numbers, without a pickled model."""
+    fitted = []
+    original = ebm._state
+    monkeypatch.setattr(ebm, "_state", lambda m, n: fitted.append(m) or original(m, n))
+    data = LoadData(policies, "ClaimNb")
+    model = FitModel(data, "ebm")
+    inputs, _ = encode(policies, model.encoding)
+    ours = model.predict(policies, per_unit=True).to_numpy() / model.meta["balance"]
+    assert ours == pytest.approx(fitted[0].predict(ebm._array(inputs)))
+    curve = model.terms.filter(pl.col("feature") == "Region")
+    assert set(curve["level"].drop_nulls()) == {"North", "South", "East"}
+    assert curve["exposure_share"].sum() == pytest.approx(1)
+
+
+def test_kumo_learns_the_claim_rate_for_each_unit_of_exposure():
+    """Policies with little exposure are common in one region, so counting policies misleads."""
+    rng = np.random.default_rng(0)
+    short = rng.random(40_000) < 0.5
+    exposure = np.where(short, 0.1, 1.0)
+    region = np.where(short, "short", "long")
+    claims = rng.poisson(np.where(short, 0.2, 0.05) * exposure)
+    frame = pl.DataFrame(
+        {"claims": claims, "exposure": exposure, "region": region, "x": rng.random(40_000)}
+    )
+    data = LoadData(frame, "claims", exposure="exposure")
+    model = FitModel(data, "kumo", params={"rows": 20_000})
+    rates = frame.with_columns(rate=model.predict(frame, per_unit=True))
+    means = dict(rates.group_by("region").agg(pl.col("rate").mean()).rows())
+    assert means["short"] / means["long"] == pytest.approx(4, rel=0.2)
+
+
+def test_neural_networks_repeat_and_stop_early(policies):
+    data = SplitData(CleanData(LoadData(policies, "ClaimNb")))[0]
+    first, again = (FitModel(data, "neural_network", force=True) for _ in range(2))
+    assert first.predict(policies).to_list() == again.predict(policies).to_list()
+    assert 0 < first.meta["info"]["epochs"] < 200
+    assert first.terms["importance"].sum() == pytest.approx(1)
+
+
+@pytest.mark.parametrize("engine", ["bayesian_network", "neural_network", "kumo"])
+def test_unknown_settings_are_refused(engine, policies):
+    with pytest.raises(ValueError, match="Unknown settings"):
+        FitModel(LoadData(policies, "ClaimNb"), engine, params={"max_depth": 3})

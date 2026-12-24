@@ -68,7 +68,7 @@ def test_ae_tables_add_up(evaluation, column):
         assert table["exposure"].min() > 0.6 * table["exposure"].max()
 
 
-@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("engine", sorted(ENGINES.keys() - {"kumo"}))  # it remembers its sample
 def test_ae_is_exactly_one_on_training_data(engine):
     """A property of the models, so no stored answer is needed.
 
@@ -85,8 +85,8 @@ def test_ae_is_exactly_one_on_training_data(engine):
         {"claims": claims, "exposure": exposure, "region": region, "vehicle": vehicle}
     )
     data = LoadData(frame, "claims", exposure="exposure")
-    exact = {"prior_sd": 1e5, "gradient_tol": 1e-10}
-    model = FitModel(data, engine, params=exact if engine == "glm" else {})
+    params = {"glm": {"prior_sd": 1e5, "gradient_tol": 1e-10}, "tabm": {"epochs": 2, "k": 2}}
+    model = FitModel(data, engine, params=params.get(engine, {}))
     evaluation = EvaluateModel(model, data)
     assert evaluation.metrics["actual_vs_expected"] == pytest.approx(1, abs=1e-9)
     if engine == "glm":

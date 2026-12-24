@@ -21,7 +21,16 @@ from modelling_toolkit.evaluation import compare
 from modelling_toolkit.models import fit, model
 
 FOLDER = Path(__file__).parent / "saved_models"
-ENGINES = ("glm", "xgboost", "lightgbm", "catboost")
+PARAMS = {
+    "glm": {},
+    "xgboost": {"n_estimators": 20},
+    "lightgbm": {"n_estimators": 20},
+    "catboost": {"n_estimators": 20},
+    "ebm": {"fits": 1, "interactions": 1, "max_bins": 32},
+    "bayesian_network": {},
+    "neural_network": {"epochs": 3, "d_block": 16, "d_embedding": 4},
+}
+ENGINES = tuple(PARAMS)
 
 
 def claims(rows: int = 2000) -> pl.DataFrame:
@@ -100,8 +109,7 @@ def make() -> None:
     rows.write_json(FOLDER / "rows.json")
     predictions = {}
     for engine in ENGINES:
-        params = {} if engine == "glm" else {"n_estimators": 20}
-        fitted = FitModel(data, engine, params=params)
+        fitted = FitModel(data, engine, params=PARAMS[engine])
         fitted.save(FOLDER / f"{engine}.model")
         predictions[engine] = fitted.predict(rows).to_list()
     (FOLDER / "predictions.json").write_text(json.dumps(predictions), encoding="utf-8")

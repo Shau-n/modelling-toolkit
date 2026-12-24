@@ -30,9 +30,11 @@ class Boosting:
     stopping. A library provides ``fit_once`` and ``predict_once``.
     """
 
+    rounds = "n_estimators"  # the setting that fixes the length of training
+
     def fit(self, task: Task) -> Fitted:
         params = dict(task.params)
-        fits = params.pop("fits", 1 if "n_estimators" in params else FITS)
+        fits = params.pop("fits", 1 if self.rounds in params else FITS)
         if not isinstance(fits, int) or fits < 1:
             raise ValueError(f"fits must be a whole number of at least 1, not {fits!r}.")
         parts = [
@@ -48,7 +50,7 @@ class Boosting:
         if fits == 1:
             return first
         info = {**first.info, "fits": fits}
-        for name in ("trees", "validation_loss"):
+        for name in ("trees", "epochs", "validation_loss"):
             if name in info:
                 info[name] = float(np.mean([part.info[name] for part in parts]))
         terms = pl.concat(part.terms for part in parts).group_by("feature", maintain_order=True)
