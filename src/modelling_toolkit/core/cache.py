@@ -123,7 +123,7 @@ def run_stage(
     # A round trip makes a fresh result identical to a cached one (tuples become lists, and so on).
     meta = json.loads(json.dumps(meta, default=str))
     try:
-        _write(folder, frame, meta)
+        _write(folder, frame, meta, force=force)
     except OSError as error:
         announce(f"Could not write to the cache, continuing without it: {error}")
         return Artefact(key, meta, None, frame, hit=False)
@@ -167,8 +167,12 @@ def _prepare_root() -> Path:
     return root
 
 
-def _write(folder: Path, frame: pl.DataFrame, meta: dict[str, Any]) -> None:
-    """Write to a temporary folder and rename it, so an interrupted run leaves no partial entry."""
+def _write(folder: Path, frame: pl.DataFrame, meta: dict[str, Any], *, force: bool) -> None:
+    """Write to a temporary folder and rename it, so an interrupted run leaves no partial entry.
+
+    If a simultaneous run has stored the same entry first, that one is kept: another process may
+    be about to read it.
+    """
     root = _prepare_root()
     folder.parent.mkdir(exist_ok=True)
     partial = Path(tempfile.mkdtemp(prefix=".partial-", dir=root))
@@ -176,9 +180,14 @@ def _write(folder: Path, frame: pl.DataFrame, meta: dict[str, Any]) -> None:
         frame.write_parquet(partial / DATA_FILE, compression="zstd", compression_level=1)
         saved = {"data_bytes": (partial / DATA_FILE).stat().st_size, "meta": meta}
         (partial / META_FILE).write_text(json.dumps(saved), encoding="utf-8")
-        if folder.exists():
-            shutil.rmtree(folder)
-        partial.replace(folder)
+        try:
+            partial.replace(folder)  # fails if the entry exists
+        except OSError:
+            if not force and _read_meta(folder) is not None:
+                return
+            if folder.exists():
+                shutil.rmtree(folder)
+            partial.replace(folder)
     finally:
         shutil.rmtree(partial, ignore_errors=True)
 

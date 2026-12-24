@@ -10,6 +10,7 @@ import pytest
 
 from modelling_toolkit import LoadData, cache_info, settings
 from modelling_toolkit.core.settings import CACHE_ENV_VAR
+from modelling_toolkit.data import readers
 
 # Runs the whole pipeline in a separate process and prints a digest of each part's values.
 PIPELINE = """
@@ -59,10 +60,30 @@ def run_python(code, *args):
 def test_killed_run_leaves_nothing_that_can_be_loaded(csv, policies, method):
     killed = run_python(KILLED_AT.format(method=method), csv)
     assert killed.returncode == 3, killed.stderr
-    assert cache_info().is_empty()
+    assert "load" not in cache_info()["stage"]
     data = LoadData(csv, "ClaimNb")
     assert data.frame["ClaimNb"].to_list() == policies["ClaimNb"].to_list()
-    assert cache_info()["stage"].to_list() == ["load"]
+    assert cache_info()["stage"].to_list().count("load") == 1
+
+
+def test_entry_stored_by_a_faster_run_is_left_in_place(csv, monkeypatch):
+    """Replacing it would pull the file away from a process that is about to read it."""
+    original = readers.READERS[".csv"]
+    stored = []
+
+    def slow_read(path, sheet):
+        monkeypatch.setitem(readers.READERS, ".csv", original)
+        faster = LoadData(path, "ClaimNb")
+        stored.append(settings.cache_dir / "load" / faster.fingerprint / "data.parquet")
+        os.utime(stored[0], (1, 1))
+        return original.read(path, sheet)
+
+    monkeypatch.setitem(readers.READERS, ".csv", readers.Reader(slow_read, typed=False))
+    slower = LoadData(csv, "ClaimNb")
+    assert stored[0].stat().st_mtime == 1
+    assert slower.frame.equals(LoadData(csv, "ClaimNb").frame)
+    LoadData(csv, "ClaimNb", force=True)
+    assert stored[0].stat().st_mtime > 1
 
 
 def test_simultaneous_runs_agree(csv):
