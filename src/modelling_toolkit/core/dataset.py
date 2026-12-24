@@ -180,15 +180,18 @@ class Dataset:
         return self.describe()
 
     def describe(self, since: Dataset | None = None) -> str:
-        """Summarise the dataset, leaving out exclusions and notes already in ``since``."""
+        """Summarise the dataset, leaving out roles, exclusions and notes already in ``since``."""
         roles = self.roles
+        named = {
+            role: getattr(roles, role)
+            for role in ("target", "exposure", "time", "group")
+            if getattr(roles, role) != (getattr(since.roles, role) if since else None)
+        }
         known = set(since.roles.excluded) if since else set()
         told = set(since.notes) if since else set()
         lines = [
-            f"Dataset {self.name!r} ({self.stage}): {self.n_rows:,} rows, "
-            f"{len(self.columns)} columns, {len(self.features)} features",
-            f"  target={roles.target}  exposure={roles.exposure}  "
-            f"time={roles.time}  group={roles.group}",
+            f"{self.name} ({self.stage}), {self.n_rows:,} rows, {len(self.features)} features",
+            *(f"  {role}: {column}" for role, column in named.items()),
         ]
         lines += [
             f"  excluded {name}: {item.reason}"

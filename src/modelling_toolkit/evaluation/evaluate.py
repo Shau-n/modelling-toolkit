@@ -159,7 +159,7 @@ class Evaluation:
         )
 
     def __repr__(self) -> str:
-        summary = f"Evaluation of {self.model.engine} on {self.name}: "
+        summary = f"Tested {self.model.engine} on {self.name}: "
         open_decisions = self.model.meta.get("open_decisions", [])
         return "\n  ".join([summary + format_metrics(self.metrics), *open_decisions])
 

@@ -1,6 +1,27 @@
-# Architecture
+# Developing
 
-## The idea
+## Commands
+
+```bash
+uv sync
+uv run pytest
+uv run ruff check . && uv run ruff format .
+```
+
+Every pull request runs these on Linux and Windows.
+
+**If you change a default on purpose,** the reference tests fail until you approve the new results:
+
+```bash
+uv run python tests/reference_models.py --update
+```
+
+This needs Linux or WSL, because XGBoost gives different results on Windows from the same seed. It
+prints a table of old and new results. Put it in the pull request with the reason for the change.
+
+**The audit** runs the toolkit on 104 public datasets. See [audit/README.md](../audit/README.md).
+
+## How it fits together
 
 Each public function is a **stage**. A stage takes a `Dataset`, returns one or more, and stores its
 result under a key made from everything that could change it.
@@ -11,6 +32,8 @@ file ──> LoadData ──> CleanData ──> SplitData ──> train ──> 
                                         │          └──> CompareModels      │
                                         └───────> test ──> EvaluateModel <─┘
 ```
+
+`BuildModel` calls these in order and adds nothing of its own.
 
 A `Dataset` is a polars table with two additions: **roles** (target, exposure, time, group,
 excluded) and a **fingerprint**. A stage's fingerprint includes its input's fingerprint, so a
@@ -41,8 +64,9 @@ change anywhere flows through to everything after it.
 | `evaluation/compare.py` | `CompareModels`, its intervals and double lift |
 | `evaluation/evaluate.py` | `EvaluateModel`, its tables and the holdout log |
 | `evaluation/bins.py`, `plots.py` | Bins of equal exposure, and charts |
+| `workflow.py` | `BuildModel` |
 
-Imports go one way: `evaluation` uses `models`, which uses `data`, which uses `core`. `core` does not import from `data`, except inside three `Dataset` methods.
+Imports go one way: `workflow` uses `evaluation`, which uses `models`, which uses `data`, which uses `core`. `core` does not import from `data`, except inside three `Dataset` methods.
 
 ## Rules to keep
 
@@ -77,6 +101,9 @@ balancing, caching, saving and evaluation are done for you. `models/xgb.py` is a
 
 **A stage:** write a `compute` function that returns a frame and a metadata dictionary, then call
 `run_stage`. `data/clean.py` is the shortest example.
+
+**A guide:** each topic has one file in `docs/`, and one row in the README's table of guides. Lead with
+the shortest working example. Keep reasons and measurements in "Design choices" below.
 
 ## Design choices
 

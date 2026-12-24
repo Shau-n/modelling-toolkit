@@ -87,7 +87,7 @@ def CompareModels(
 
     frame = _frame_of(base).with_columns(**{_column(n): v for n, v in predictions.items()})
     meta = {**base.meta, "system": this_system()}
-    comparison = Comparison(frame.filter(pl.col("fold") > 0), list(predictions), meta)
+    comparison = Comparison(frame.filter(pl.col("fold") > 0), specifications, meta)
     announce(repr(comparison))
     return comparison
 
@@ -100,9 +100,15 @@ class Comparison:
     each model.
     """
 
-    def __init__(self, frame: pl.DataFrame, models: list[str], meta: dict[str, Any]) -> None:
+    def __init__(
+        self,
+        frame: pl.DataFrame,
+        specifications: dict[str, tuple[str, dict[str, Any]]],
+        meta: dict[str, Any],
+    ) -> None:
         self.frame = frame
-        self.models = models
+        self.specifications = specifications  # the engine and params behind each name
+        self.models = list(specifications)
         self.meta = meta
         self.objective = Objective(meta["objective"], meta["power"])
 

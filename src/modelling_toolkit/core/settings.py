@@ -39,4 +39,4 @@ def announce(message: str) -> None:
     """Tell the user something, through logging and (when verbose) on screen."""
     log.info(message)
     if settings.verbose:
-        print(f"[modelling_toolkit] {message}")
+        print(message)
