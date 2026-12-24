@@ -34,6 +34,24 @@ These need an extra install. Without it, the toolkit is as small and quick as be
 CompareModels(train, ["glm", "xgboost", "ebm", "kumo"])
 ```
 
+On the same 406,808 French motor policies, cross-validated with the defaults. "Published" is the claim
+count in the public file. "Cleaner" leaves out claims with no recorded cost, which seem to create false
+patterns, so trust that column more.
+
+| Engine | Cleaner | Published | Time for 5 folds |
+| --- | --- | --- | --- |
+| `lightgbm` | 6.7% | 8.5% | 2 min |
+| `xgboost` | 6.5% | 8.3% | 1.5 min |
+| `ebm` | 6.1% | 7.5% | 6 min |
+| `kumo` | 6.1% | 7.2% | 8 to 11 min |
+| `neural_network` | 5.8% | 7.4% with one fit | 7 min |
+| `glm` | 4.9% | 5.3% | 8 s |
+| `bayesian_network` | 3.6% | 4.6% | under 20 s |
+
+`tabm` had not finished after 20 minutes with one fit, so keep it for smaller data. On 19 public datasets
+with 310 to 6,532 training rows, `kumo` beat `xgboost` on 17, `tabm` on 13, and `ebm` and
+`neural_network` on 12 each.
+
 All of them take exposure, and all five distributions. None needs a graphics card.
 
 - **EBM** adds up one curve for each feature, and a surface for the strongest pairs. `model.terms` lists
