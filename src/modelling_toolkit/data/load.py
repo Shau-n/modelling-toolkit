@@ -11,6 +11,7 @@ import polars as pl
 from modelling_toolkit.core.cache import LIBRARIES, fingerprint_file, fingerprint_frame, run_stage
 from modelling_toolkit.core.dataset import Dataset, Exclusion, Roles, stage_meta
 from modelling_toolkit.core.settings import announce
+from modelling_toolkit.data.decisions import Decisions, describe_differences, read_decisions
 from modelling_toolkit.data.parse import NULL_TOKENS, parse_text_columns
 from modelling_toolkit.data.profile import profile_frame
 from modelling_toolkit.data.readers import find_reader
@@ -34,6 +35,7 @@ def LoadData(
     group: str | None = AUTO,
     exclude: Sequence[str] = (),
     keep: Sequence[str] = (),
+    decisions: str | Path | None = None,
     sheet: str | None = None,
     null_values: Sequence[str] = (),
     day_first: bool = True,
@@ -53,6 +55,8 @@ def LoadData(
         exclude: columns that must not be used as features.
         keep: columns that must stay features, whatever the key and leakage checks say. A kept
             identifier is used as a category, never as a number.
+        decisions: a file written by ``save_decisions``. Its columns are used as it says, and only
+            new columns are judged. Differences are reported. The arguments above win over it.
         sheet: the Excel sheet to read. The default is the first.
         null_values: extra text values that mean missing, on top of blanks, NA, NULL and NaN.
         day_first: read 01/02/2024 as 1 February when a column's values allow both readings.
@@ -60,6 +64,7 @@ def LoadData(
         force: ignore the cache and read the source again.
     """
     exclude, keep = [_as_list(value) for value in (exclude, keep)]
+    saved = None if decisions is None else read_decisions(decisions)
     null_tokens = (*NULL_TOKENS, *_as_list(null_values))
 
     if isinstance(source, (str, Path)):
@@ -90,13 +95,17 @@ def LoadData(
         frame, notes = read()
         if frame.is_empty():
             raise ValueError(f"{label} has no rows.")
-        roles, role_notes = _assign_roles(frame, target, exposure, time, group, exclude, keep)
+        roles, role_notes = _assign_roles(
+            frame, target, exposure, time, group, exclude, keep, saved
+        )
         notes += role_notes
         if duplicates := int(frame.is_duplicated().sum()):
             notes.append(f"{duplicates:,} rows are exact copies of another row, and were kept.")
         return frame, stage_meta(frame, roles, notes, profile_frame(frame))
 
     options = [target, exposure, time, group, exclude, keep, sheet, null_tokens, day_first]
+    if saved is not None:
+        options.append(saved.to_dict())
     artefact = run_stage(
         "load", [origin, options], compute, code=CODE, libraries=libraries, force=force
     )
@@ -122,7 +131,27 @@ def _assign_roles(
     group: str | None,
     exclude: list[str],
     keep: list[str],
+    saved: Decisions | None,
 ) -> tuple[Roles, list[str]]:
+    differences: list[str] = []
+    settled: dict[str, Exclusion] = {}  # left out by the file
+    trusted: list[str] = []  # features according to the file, so not checked for identifiers
+    if saved is not None:
+        differences = describe_differences(saved, frame)
+        target = target or saved.roles.get("target")
+        exposure, time, group = (
+            saved.roles.get(role) if given == AUTO else given
+            for role, given in (("exposure", exposure), ("time", time), ("group", group))
+        )
+        given = {target, exposure, time, *exclude, *keep}
+        present = {name for name in frame.columns if name not in given}
+        keep = [*keep, *(name for name in saved.using("keep") if name in present)]
+        trusted = [name for name in saved.using("feature") if name in present]
+        settled = {
+            name: Exclusion("saved", saved.columns[name].get("why", "excluded by you"))
+            for name in saved.using("exclude")
+            if name in present
+        }
     chosen = [name for name in (target, exposure, time, group) if name not in (None, AUTO)]
     if unknown := [name for name in (*chosen, *exclude, *keep) if name not in frame.columns]:
         raise ValueError(f"Not in the data: {unknown}. Columns: {frame.columns}")
@@ -138,12 +167,20 @@ def _assign_roles(
         time, extra = infer_time(unassigned, target)
         notes += extra
 
-    reserved = {target, exposure, time, *exclude, *keep}
+    reserved = {target, exposure, time, *exclude, *keep, *settled, *trusted}
     candidates = [name for name in frame.columns if name not in reserved]
     identifiers, repeated, extra = find_identifiers(frame, candidates)
+    for name in saved.using("undecided") if saved else ():
+        if name in candidates and name not in identifiers:
+            why = saved.columns[name].get("why", "undecided in the file")
+            identifiers[name] = Exclusion("undecided", why)
+            extra.append(
+                f"Decision needed on {name}: it is left out for now. Set its use in the decisions "
+                'file to "keep" or "exclude".'
+            )
     if group == AUTO:
         group = repeated
-    elif group is not None and group not in reserved:
+    elif group is not None and group not in {*reserved} - {*trusted}:
         identifiers[group] = Exclusion("key", "chosen as the group")
         extra = [note for note in extra if not note.startswith(f"Decision needed on {group}:")]
     notes += extra
@@ -152,9 +189,15 @@ def _assign_roles(
     if target is None:
         notes.append("No target named, so there was no leakage check.")
     else:
-        candidates = [name for name in candidates if name not in identifiers]
+        candidates = [n for n in (*candidates, *trusted) if n not in identifiers]
         leaks = find_copies(frame, target, candidates)
+        differences += [
+            f"Changed since decisions were saved: {name} is now left out, because it "
+            f'{leaks[name].reason}. To use it anyway, set its use to "keep".'
+            for name in trusted
+            if name in leaks
+        ]
 
     excluded = {name: Exclusion("user", "excluded by you") for name in exclude}
     roles = Roles(target, exposure, time, group, excluded, tuple(keep))
-    return roles.excluding(identifiers | leaks), notes
+    return roles.excluding(settled | identifiers | leaks), [*differences, *notes]

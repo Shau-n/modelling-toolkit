@@ -159,7 +159,9 @@ class Evaluation:
         )
 
     def __repr__(self) -> str:
-        return f"Evaluation of {self.model.engine} on {self.name}: {format_metrics(self.metrics)}"
+        summary = f"Evaluation of {self.model.engine} on {self.name}: "
+        open_decisions = self.model.meta.get("open_decisions", [])
+        return "\n  ".join([summary + format_metrics(self.metrics), *open_decisions])
 
 
 def _add_ratios(totals: pl.DataFrame, model: Model) -> pl.DataFrame:

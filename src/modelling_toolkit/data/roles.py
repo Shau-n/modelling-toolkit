@@ -212,7 +212,7 @@ def ask_about(ranked: list[dict[str, Any]], target: str, settled: Iterable[str])
     ]
     if not doubtful:
         return []
-    listed = ", ".join(f"{row['column']} ({_describe(row)})" for row in doubtful[:_MOST_QUESTIONS])
+    listed = ", ".join(describe_strength(row) for row in doubtful[:_MOST_QUESTIONS])
     more = len(doubtful) - _MOST_QUESTIONS
     if more > 0:
         listed += f" and {more} more (see strongest)"
@@ -223,6 +223,7 @@ def ask_about(ranked: list[dict[str, Any]], target: str, settled: Iterable[str])
     ]
 
 
-def _describe(row: dict[str, Any]) -> str:
+def describe_strength(row: dict[str, Any]) -> str:
     scores = {"association": row["association"], "AUC": row["auc"]}
-    return ", ".join(f"{name} {value:.3f}" for name, value in scores.items() if value is not None)
+    known = [f"{name} {value:.3f}" for name, value in scores.items() if value is not None]
+    return f"{row['column']} ({', '.join(known)})"

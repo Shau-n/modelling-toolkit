@@ -28,6 +28,7 @@ change anywhere flows through to everything after it.
 | `data/roles.py` | Exposure, time, identifier and leakage rules, with their thresholds |
 | `data/association.py` | Exact copies of the target, and how strongly a column alone predicts it |
 | `data/load.py`, `clean.py`, `split.py` | The stages |
+| `data/decisions.py` | The decisions file, and how new data differs from it |
 | `data/derive.py` | `Dataset.with_frame` |
 | `models/objectives.py` | Target distributions, their deviance, and how one is inferred |
 | `models/encoding.py` | What is learned about features, and matching new data to it |
@@ -40,7 +41,7 @@ change anywhere flows through to everything after it.
 | `evaluation/evaluate.py` | `EvaluateModel`, its tables and the holdout log |
 | `evaluation/bins.py`, `plots.py` | Bins of equal exposure, and charts |
 
-Imports go one way: `evaluation` uses `models`, which uses `data`, which uses `core`. `core` does not import from `data`, except inside two `Dataset` methods.
+Imports go one way: `evaluation` uses `models`, which uses `data`, which uses `core`. `core` does not import from `data`, except inside three `Dataset` methods.
 
 ## Rules to keep
 
@@ -95,6 +96,8 @@ balancing, caching, saving and evaluation are done for you. `models/xgb.py` is a
   fitting, so defaults such as XGBoost's `min_child_weight` do not depend on currency or units.
 - **The GLM prior.** `alpha = dispersion / (prior_sd² × total weight)` makes the ridge penalty a
   normal prior on each effect. Its strength relative to the data falls as the data grows.
+- **The decisions file is only written when asked,** and `LoadData` never changes it. It holds roles
+  and coarse types, not thresholds or fitted values.
 - **Models are compared on identical rows.** One call makes the folds and fits every model on them,
   so data, target and folds cannot differ between models. The deviance decides, never Gini or total
   A/E, because a model can rank well and be badly calibrated, or the reverse.

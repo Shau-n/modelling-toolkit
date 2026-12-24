@@ -240,7 +240,8 @@ class Comparison:
         lines.append(f"  {self._conclusion(self.table)}")
         if self.frame["seen"].any():
             lines += self._seen_lines()
-        return "\n".join([*lines, *(f"  note: {note}" for note in meta["notes"])])
+        lines += [f"  note: {note}" for note in meta["notes"]]
+        return "\n".join([*lines, *(f"  {question}" for question in meta["open_decisions"])])
 
     def _seen_lines(self) -> list[str]:
         table = self.by_seen()
@@ -325,6 +326,7 @@ class _Prepared:
             "group": roles.group, "method": folds.method, "column": folds.column,
             "folds": folds.count, "objective": self.objective.name,
             "power": self.objective.power, "notes": notes,
+            "open_decisions": self._data.open_decisions,
         }  # fmt: skip
         return table, meta
 

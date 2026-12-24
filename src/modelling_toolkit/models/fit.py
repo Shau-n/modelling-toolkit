@@ -170,6 +170,7 @@ def fit_dataset(
         "n_rows": frame.height,
         "info": fitted.info,
         "notes": [*notes, *extra],
+        "open_decisions": train.open_decisions,
         "training_metrics": summarise(objective, rate, expected * balance, weight, mean),
     }
     return fitted.terms, meta, fitted.state

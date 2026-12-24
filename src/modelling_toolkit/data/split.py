@@ -14,7 +14,7 @@ from modelling_toolkit.core.cache import Artefact, fingerprint, read_frame, run_
 from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.core.settings import announce, settings
 from modelling_toolkit.data.clean import MISSING_SUFFIX
-from modelling_toolkit.data.roles import ask_about, rank_predictors
+from modelling_toolkit.data.roles import ask_about, describe_strength, rank_predictors
 
 CODE = ("core", "data")
 PARTS = ("train", "test", "holdout")
@@ -95,6 +95,8 @@ def SplitData(
     for line in meta["summary"]:
         announce(f"  {line['part']}: {line['rows']:,} rows{line['detail']}")
 
+    if strongest := meta.get("strongest"):
+        announce(f"  strongest alone: {', '.join(describe_strength(r) for r in strongest[:3])}")
     for question in meta.get("questions", []):
         announce(question)
 
