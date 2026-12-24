@@ -6,6 +6,7 @@ import pytest
 from sklearn import metrics as sk
 
 from modelling_toolkit import CleanData, EvaluateModel, FitModel, LoadData, SplitData, settings
+from modelling_toolkit.models.engines import ENGINES
 from modelling_toolkit.models.metrics import gini_index
 from modelling_toolkit.models.objectives import Objective
 
@@ -65,6 +66,34 @@ def test_ae_tables_add_up(evaluation, column):
     if column == "DrivAge":
         assert table.height == 10
         assert table["exposure"].min() > 0.6 * table["exposure"].max()
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_ae_is_exactly_one_on_training_data(engine):
+    """A property of the models, so no stored answer is needed.
+
+    A log link is balanced in total. An unpenalised Poisson GLM is also balanced for each level of
+    each factor, which checks the exposure, weights and grouping.
+    """
+    rng = np.random.default_rng(5)
+    n = 5000
+    region, vehicle = rng.choice(["A", "B", "C"], n), rng.choice(["hatch", "ute"], n)
+    exposure = rng.uniform(0.1, 1, n)
+    rate = 0.3 * np.where(region == "A", 2, 1) * np.where(vehicle == "ute", 1.5, 1)
+    claims = rng.poisson(rate * exposure)
+    frame = pl.DataFrame(
+        {"claims": claims, "exposure": exposure, "region": region, "vehicle": vehicle}
+    )
+    data = LoadData(frame, "claims", exposure="exposure")
+    exact = {"prior_sd": 1e5, "gradient_tol": 1e-10}
+    model = FitModel(data, engine, params=exact if engine == "glm" else {})
+    evaluation = EvaluateModel(model, data)
+    assert evaluation.metrics["actual_vs_expected"] == pytest.approx(1, abs=1e-9)
+    if engine == "glm":
+        for factor in ("region", "vehicle"):
+            assert evaluation.ae_by(factor)["ae"].to_list() == pytest.approx(
+                [1] * frame[factor].n_unique(), abs=1e-6
+            )
 
 
 def test_interval_covers_the_truth_about_95_percent_of_the_time():
