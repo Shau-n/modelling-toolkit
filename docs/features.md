@@ -41,12 +41,12 @@ Mostly for the GLM on general data. On motor claims it adds next to nothing once
 
 | Data | GLM | XGBoost |
 | --- | --- | --- |
-| 46 general datasets, up to 6,000 rows each | Better on 18, worse on 3 | Better on 8, worse on 3 |
+| 46 general datasets, up to 6,000 rows each | Better on 19, worse on 3 | Better on 8, worse on 3 |
 | Average change in deviance | 6% lower | 2% lower |
 | 9 insurance sets, 18,000 to 413,000 rows | No real change on any | No features found on any |
 
 The settings were chosen on 68 other datasets, but an earlier run on these 46 exposed a flaw that is now
-fixed, so the figures are slightly flattering. One GLM result, on claim severity, is missing.
+fixed, so the figures are slightly flattering.
 
 French motor claims show why the target matters. The share of deviance the GLM explains, averaged over
 three splits:
