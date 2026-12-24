@@ -9,8 +9,11 @@ NULL_TOKENS = ("", "na", "n/a", "#n/a", "null", "nan", "nat", ".")
 
 _LEADING_ZERO = r"^[+-]?0\d+$"
 _FORMATTED_NUMBER = r"^[+-]?[$£€]?\s?\d{1,3}(,\d{3})*(\.\d+)?$"
-_LOOKS_LIKE_DATE = r"^\d{1,4}[-/ .]([A-Za-z]{3}|\d{1,2})[-/ .]\d{1,4}"
-_UNAMBIGUOUS_DATES = ("%Y-%m-%d", "%Y/%m/%d", "%d-%b-%Y", "%d %b %Y", "%d-%b-%y")
+# A year needs four digits, so that version 1.2.131 is not a date in the year 131. Two digits are
+# accepted only in 31/01/24 and 31-Jan-24, because 24-01-31 has no single common reading.
+_FULL_YEAR = r"^(\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/. ]([A-Za-z]{3}|\d{1,2})[-/. ]\d{4})([T ]|$)"
+_SHORT_YEAR = r"^\d{1,2}(/\d{1,2}/|[- ][A-Za-z]{3}[- ])\d{2}([T ]|$)"
+_UNAMBIGUOUS_DATES = ("%Y-%m-%d", "%Y/%m/%d", "%d-%b-%Y", "%d %b %Y")
 _DAY_FIRST_DATES = ("%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y")
 _MONTH_FIRST_DATES = ("%m/%d/%Y", "%m-%d-%Y", "%m.%d.%Y")
 _TIMES = ("T%H:%M:%S%.f", " %H:%M:%S%.f", " %H:%M", "T%H:%M:%S%.fZ")
@@ -75,13 +78,21 @@ def _parse_formatted_number(column: pl.Series) -> pl.Series | None:
 def _parse_date(
     column: pl.Series, values: pl.Series, day_first: bool, notes: list[str]
 ) -> pl.Series | None:
-    if not values.head(100).str.contains(_LOOKS_LIKE_DATE).all():
+    for pattern in (_FULL_YEAR, _SHORT_YEAR):
+        if values.head(100).str.contains(pattern).all() and values.str.contains(pattern).all():
+            break
+    else:
         return None
+    short = pattern == _SHORT_YEAR
     preferred, other = _DAY_FIRST_DATES, _MONTH_FIRST_DATES
     if not day_first:
         preferred, other = other, preferred
     for formats in (_UNAMBIGUOUS_DATES, preferred, other):
         for date_format in formats:
+            if short:
+                if date_format.startswith("%Y"):
+                    continue
+                date_format = date_format.replace("%Y", "%y")
             if (result := _try_format(column, date_format)) is None:
                 continue
             if formats is preferred and _try_format(column, _swap(date_format)) is not None:
@@ -90,6 +101,8 @@ def _parse_date(
                     f"{column.name}: dates read as {order}, but they also parse the other way. "
                     f"Pass day_first={not day_first} if that is wrong."
                 )
+            if short:
+                notes.append(f"{column.name}: two-digit years read as 1969 to 2068.")
             return result
     return None
 

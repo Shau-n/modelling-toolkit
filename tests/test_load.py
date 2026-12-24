@@ -102,6 +102,36 @@ def test_date_order(tmp_path, values, options, expected, noted):
     assert any("parse the other way" in note for note in data.notes) == noted
 
 
+@pytest.mark.parametrize(
+    "values",
+    [
+        ["1.2.131", "1.1.97"],
+        ["31.0.101", "30.1.12"],
+        ["1.02.2024"] * 150 + ["1.2.131"],
+        ["2024-01-02"] * 150 + ["131-01-02"],
+        ["24-01-31", "23-02-28"],
+    ],
+)
+def test_versions_and_unclear_years_stay_text(tmp_path, values):
+    data = write_and_load(tmp_path, "driver\n" + "\n".join(values) + "\n")
+    assert data.frame["driver"].to_list() == values
+    assert data.roles.time is None
+
+
+@pytest.mark.parametrize(
+    ("values", "options"),
+    [
+        (["01/02/24", "13/02/24"], {}),
+        (["2/1/24", "2/13/24"], {"day_first": False}),
+        (["1-Feb-24", "13-Feb-24"], {}),
+    ],
+)
+def test_two_digit_years_are_recent(tmp_path, values, options):
+    data = write_and_load(tmp_path, "day\n" + "\n".join(values) + "\n", **options)
+    assert data.frame["day"].to_list() == [dt.date(2024, 2, 1), dt.date(2024, 2, 13)]
+    assert any("two-digit years" in note for note in data.notes)
+
+
 def test_mostly_numeric_column_is_pointed_out(tmp_path):
     text = "x\n" + "\n".join(["5"] * 99 + ["unknown"]) + "\n"
     data = write_and_load(tmp_path, text)
