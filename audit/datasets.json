@@ -1,0 +1,1002 @@
+[
+ {
+  "id": 3,
+  "name": "kr-vs-kp",
+  "task": "classification",
+  "target": "class",
+  "licence": "Public",
+  "md5": "ad6eb32b7492524d4382a40e23cdbb8e",
+  "marked": []
+ },
+ {
+  "id": 6,
+  "name": "letter",
+  "task": "classification",
+  "target": "class",
+  "licence": "Public",
+  "md5": "9d8a79dccd72f429b67b88387e994db8",
+  "marked": []
+ },
+ {
+  "id": 11,
+  "name": "balance-scale",
+  "task": "classification",
+  "target": "class",
+  "licence": "Public",
+  "md5": "76938608d472f620c170cef9c8c1fa65",
+  "marked": []
+ },
+ {
+  "id": 12,
+  "name": "mfeat-factors",
+  "task": "classification",
+  "target": "class",
+  "licence": "Public",
+  "md5": "2c55b6bb1ad6eaad86d6e6bc0a1d4e1b",
+  "marked": []
+ },
+ {
+  "id": 14,
+  "name": "mfeat-fourier",
+  "task": "classification",
+  "target": "class",
+  "licence": "Public",
+  "md5": "498da46a7c832efe8914bf52abdfb87b",
+  "marked": []
+ },
+ {
+  "id": 15,
+  "name": "breast-w",
+  "task": "classification",
+  "target": "Class",
+  "licence": "Public",
+  "md5": "88633c065209e7a57323d3d7f2d00546",
+  "marked": []
+ },
+ {
+  "id": 16,
+  "name": "mfeat-karhunen",
+  "task": "classification",
+  "target": "class",
+  "licence": "Public",
+  "md5": "76cd333768169bd895e87f3f90a07d2c",
+  "marked": []
+ },
+ {
+  "id": 18,
+  "name": "mfeat-morphological",
+  "task": "classification",
+  "target": "class",
+  "licence": "Public",
+  "md5": "5600bd857927b893e2e4430240b2e74a",
+  "marked": []
+ },
+ {
+  "id": 22,
+  "name": "mfeat-zernike",
+  "task": "classification",
+  "target": "class",
+  "licence": "Public",
+  "md5": "590fe11f6c0eeacd456609f22c4eaf6d",
+  "marked": []
+ },
+ {
+  "id": 23,
+  "name": "cmc",
+  "task": "classification",
+  "target": "Contraceptive_method_used",
+  "licence": "Public",
+  "md5": "3149646ecff276abac3e892d1556655f",
+  "marked": []
+ },
+ {
+  "id": 28,
+  "name": "optdigits",
+  "task": "classification",
+  "target": "class",
+  "licence": "Public",
+  "md5": "d9d357ab8cfb6732853109e472d9cfce",
+  "marked": []
+ },
+ {
+  "id": 29,
+  "name": "credit-approval",
+  "task": "classification",
+  "target": "class",
+  "licence": "Public",
+  "md5": "a948be968270a823fce432227c1aa36e",
+  "marked": []
+ },
+ {
+  "id": 31,
+  "name": "credit-g",
+  "task": "classification",
+  "target": "class",
+  "licence": "Public",
+  "md5": "9a475053fed0c26ee95cd4525e50074c",
+  "marked": []
+ },
+ {
+  "id": 32,
+  "name": "pendigits",
+  "task": "classification",
+  "target": "class",
+  "licence": "Public",
+  "md5": "6e472ab352f3f62cc4087dc78eda8d3d",
+  "marked": []
+ },
+ {
+  "id": 37,
+  "name": "diabetes",
+  "task": "classification",
+  "target": "class",
+  "licence": "Public",
+  "md5": "3cbaa3e54586aa88cf6aacb4033e4470",
+  "marked": []
+ },
+ {
+  "id": 38,
+  "name": "sick",
+  "task": "classification",
+  "target": "Class",
+  "licence": "Public",
+  "md5": "ee5cb4b7f41a5f44b0cd234f675ab492",
+  "marked": []
+ },
+ {
+  "id": 44,
+  "name": "spambase",
+  "task": "classification",
+  "target": "class",
+  "licence": "Public",
+  "md5": "d9ace01aeac3461e326a8e1b2d53fd84",
+  "marked": []
+ },
+ {
+  "id": 46,
+  "name": "splice",
+  "task": "classification",
+  "target": "Class",
+  "licence": "Public",
+  "md5": "21a60c8d1b14bbf0f146b4afeda39287",
+  "marked": [
+   "Instance_name"
+  ]
+ },
+ {
+  "id": 50,
+  "name": "tic-tac-toe",
+  "task": "classification",
+  "target": "Class",
+  "licence": "Public",
+  "md5": "34b2992c41e5e23c42769817e96305ac",
+  "marked": []
+ },
+ {
+  "id": 54,
+  "name": "vehicle",
+  "task": "classification",
+  "target": "Class",
+  "licence": "Public",
+  "md5": "fbba18157b188f309d772f9ca4e578f5",
+  "marked": []
+ },
+ {
+  "id": 151,
+  "name": "electricity",
+  "task": "classification",
+  "target": "class",
+  "licence": "Public",
+  "md5": "8ca97867d960ae029ae3a9ac2c923d34",
+  "marked": []
+ },
+ {
+  "id": 182,
+  "name": "satimage",
+  "task": "classification",
+  "target": "class",
+  "licence": "Public",
+  "md5": "72857195d1f6c4c2171c386594f870b2",
+  "marked": []
+ },
+ {
+  "id": 188,
+  "name": "eucalyptus",
+  "task": "classification",
+  "target": "Utility",
+  "licence": "Public",
+  "md5": "adaf2938bd76922c010d3d32592bdb80",
+  "marked": []
+ },
+ {
+  "id": 300,
+  "name": "isolet",
+  "task": "classification",
+  "target": "class",
+  "licence": "Public",
+  "md5": "7c00e71486690813d4a60181bcbca7f6",
+  "marked": []
+ },
+ {
+  "id": 307,
+  "name": "vowel",
+  "task": "classification",
+  "target": "Class",
+  "licence": "Public",
+  "md5": "9c82432df30166fc62353fe4f8bb237a",
+  "marked": []
+ },
+ {
+  "id": 458,
+  "name": "analcatdata_authorship",
+  "task": "classification",
+  "target": "Author",
+  "licence": "Public",
+  "md5": "bc8ba9aaf1615e1f0659bd4399a0f151",
+  "marked": []
+ },
+ {
+  "id": 469,
+  "name": "analcatdata_dmft",
+  "task": "classification",
+  "target": "Prevention",
+  "licence": "Public",
+  "md5": "ad86226880052117a3e95479cf61faf6",
+  "marked": []
+ },
+ {
+  "id": 1049,
+  "name": "pc4",
+  "task": "classification",
+  "target": "c",
+  "licence": "Public",
+  "md5": "907e332da09127c2b25620051ff7dbd3",
+  "marked": []
+ },
+ {
+  "id": 1050,
+  "name": "pc3",
+  "task": "classification",
+  "target": "c",
+  "licence": "Public",
+  "md5": "a93c30f6c357d3ee74bccb247b10ef68",
+  "marked": []
+ },
+ {
+  "id": 1053,
+  "name": "jm1",
+  "task": "classification",
+  "target": "defects",
+  "licence": "Public",
+  "md5": "0c19aefce52ccb955d0de57e4c0fe8bf",
+  "marked": []
+ },
+ {
+  "id": 1063,
+  "name": "kc2",
+  "task": "classification",
+  "target": "problems",
+  "licence": "Public",
+  "md5": "99e1aabb687c9bc20225f2899746832f",
+  "marked": []
+ },
+ {
+  "id": 1067,
+  "name": "kc1",
+  "task": "classification",
+  "target": "defects",
+  "licence": "Public",
+  "md5": "bcc004464934075ecaf54d84e45c427a",
+  "marked": []
+ },
+ {
+  "id": 1068,
+  "name": "pc1",
+  "task": "classification",
+  "target": "defects",
+  "licence": "Public",
+  "md5": "32f17b71c893473d8e0645d268796794",
+  "marked": []
+ },
+ {
+  "id": 1461,
+  "name": "bank-marketing",
+  "task": "classification",
+  "target": "Class",
+  "licence": "Public",
+  "md5": "b29d2eb78e508569fd41172c97bda00e",
+  "marked": []
+ },
+ {
+  "id": 1462,
+  "name": "banknote-authentication",
+  "task": "classification",
+  "target": "Class",
+  "licence": "Public",
+  "md5": "baa2dc5b745775a943ebeb9c276401f8",
+  "marked": []
+ },
+ {
+  "id": 1464,
+  "name": "blood-transfusion-service-center",
+  "task": "classification",
+  "target": "Class",
+  "licence": "Public",
+  "md5": "c3242468edab8c2e7a907674122dc851",
+  "marked": []
+ },
+ {
+  "id": 1468,
+  "name": "cnae-9",
+  "task": "classification",
+  "target": "Class",
+  "licence": "Public",
+  "md5": "76e93d20cebbeb462d01358a94a464e2",
+  "marked": []
+ },
+ {
+  "id": 1475,
+  "name": "first-order-theorem-proving",
+  "task": "classification",
+  "target": "Class",
+  "licence": "Public",
+  "md5": "18085f8fa7a64f3870327ae4d9ff4123",
+  "marked": []
+ },
+ {
+  "id": 1480,
+  "name": "ilpd",
+  "task": "classification",
+  "target": "Class",
+  "licence": "Public",
+  "md5": "155295549a459387fb71312caf1b8360",
+  "marked": []
+ },
+ {
+  "id": 1485,
+  "name": "madelon",
+  "task": "classification",
+  "target": "Class",
+  "licence": "Public",
+  "md5": "9a4a0c7fa94e6f824962b4c6fbd1812c",
+  "marked": []
+ },
+ {
+  "id": 1486,
+  "name": "nomao",
+  "task": "classification",
+  "target": "Class",
+  "licence": "Public",
+  "md5": "8fc1ac73fbe5236892e166f9f24d7221",
+  "marked": []
+ },
+ {
+  "id": 1487,
+  "name": "ozone-level-8hr",
+  "task": "classification",
+  "target": "Class",
+  "licence": "Public",
+  "md5": "6e6b7aeb382e30ae79149e4e5845cf2d",
+  "marked": []
+ },
+ {
+  "id": 1489,
+  "name": "phoneme",
+  "task": "classification",
+  "target": "Class",
+  "licence": "Public",
+  "md5": "902ff27649dbfb512f3fb01fc05c6b24",
+  "marked": []
+ },
+ {
+  "id": 1494,
+  "name": "qsar-biodeg",
+  "task": "classification",
+  "target": "Class",
+  "licence": "Public",
+  "md5": "a2c189cd65511103fa540d7186155c24",
+  "marked": []
+ },
+ {
+  "id": 1497,
+  "name": "wall-robot-navigation",
+  "task": "classification",
+  "target": "Class",
+  "licence": "Public",
+  "md5": "05d4fd7921f662a911dc41eafb5a5183",
+  "marked": []
+ },
+ {
+  "id": 1501,
+  "name": "semeion",
+  "task": "classification",
+  "target": "Class",
+  "licence": "Public",
+  "md5": "0fb35a1d7db2f76c8587f9125abcf048",
+  "marked": []
+ },
+ {
+  "id": 1510,
+  "name": "wdbc",
+  "task": "classification",
+  "target": "Class",
+  "licence": "Public",
+  "md5": "7aa183d3657e364911ced0cbd6b272bd",
+  "marked": []
+ },
+ {
+  "id": 1590,
+  "name": "adult",
+  "task": "classification",
+  "target": "class",
+  "licence": "Public",
+  "md5": "bb6510925e5d4b23d136715febb2cdf5",
+  "marked": []
+ },
+ {
+  "id": 4134,
+  "name": "Bioresponse",
+  "task": "classification",
+  "target": "target",
+  "licence": "Public",
+  "md5": "f34816f743ec2f535dd92b8e5e01bb59",
+  "marked": []
+ },
+ {
+  "id": 4534,
+  "name": "PhishingWebsites",
+  "task": "classification",
+  "target": "Result",
+  "licence": "Public",
+  "md5": "fa52215c3e8caba4b765afa33bc92657",
+  "marked": []
+ },
+ {
+  "id": 4538,
+  "name": "GesturePhaseSegmentationProcessed",
+  "task": "classification",
+  "target": "Phase",
+  "licence": "Public",
+  "md5": "31a6e4f8cdae2b8141c1f754e0366007",
+  "marked": []
+ },
+ {
+  "id": 6332,
+  "name": "cylinder-bands",
+  "task": "classification",
+  "target": "band_type",
+  "licence": "Public",
+  "md5": "59ec3d17d1fb9fa79c3108a7a5a9bc5e",
+  "marked": [
+   "timestamp",
+   "cylinder_number"
+  ]
+ },
+ {
+  "id": 23381,
+  "name": "dresses-sales",
+  "task": "classification",
+  "target": "Class",
+  "licence": "Public",
+  "md5": "996f7aacb2eab289cc1a968e263f5281",
+  "marked": []
+ },
+ {
+  "id": 23517,
+  "name": "numerai28.6",
+  "task": "classification",
+  "target": "attribute_21",
+  "licence": "Public",
+  "md5": "2a24bac4b82d3455436f6bcc328946a3",
+  "marked": []
+ },
+ {
+  "id": 40499,
+  "name": "texture",
+  "task": "classification",
+  "target": "Class",
+  "licence": "Public",
+  "md5": "47abf0594dbe574a3b04347e89e88a7a",
+  "marked": []
+ },
+ {
+  "id": 40668,
+  "name": "connect-4",
+  "task": "classification",
+  "target": "class",
+  "licence": "public",
+  "md5": "1e84a44f5994bc14039544917cca265e",
+  "marked": []
+ },
+ {
+  "id": 40670,
+  "name": "dna",
+  "task": "classification",
+  "target": "class",
+  "licence": "public",
+  "md5": "b17662de56a4f897f9b89514ebf56aa8",
+  "marked": []
+ },
+ {
+  "id": 40701,
+  "name": "churn",
+  "task": "classification",
+  "target": "class",
+  "licence": "public",
+  "md5": "607c0c779ce118bcd68b7668b01582c2",
+  "marked": []
+ },
+ {
+  "id": 40966,
+  "name": "MiceProtein",
+  "task": "classification",
+  "target": "class",
+  "licence": "Public",
+  "md5": "3c479a6885bfa0438971388283a1ce32",
+  "marked": [
+   "Genotype",
+   "Treatment",
+   "Behavior",
+   "MouseID"
+  ]
+ },
+ {
+  "id": 40975,
+  "name": "car",
+  "task": "classification",
+  "target": "class",
+  "licence": "Public",
+  "md5": "baf70f94f550c2ba489422bb742c54ae",
+  "marked": []
+ },
+ {
+  "id": 40978,
+  "name": "Internet-Advertisements",
+  "task": "classification",
+  "target": "class",
+  "licence": "Public",
+  "md5": "4f8829d20c886c86de4bc06c4eeb5cc6",
+  "marked": []
+ },
+ {
+  "id": 40979,
+  "name": "mfeat-pixel",
+  "task": "classification",
+  "target": "class",
+  "licence": "Public",
+  "md5": "4dc9be71811b6d67afdd6961edb1883d",
+  "marked": []
+ },
+ {
+  "id": 40982,
+  "name": "steel-plates-fault",
+  "task": "classification",
+  "target": "target",
+  "licence": "Public",
+  "md5": "7ccdabeb01749cce9fa3b1d4a702fb8c",
+  "marked": []
+ },
+ {
+  "id": 40983,
+  "name": "wilt",
+  "task": "classification",
+  "target": "class",
+  "licence": "Public",
+  "md5": "aa7c0aaf3fd671f06bbf6a68be4754f7",
+  "marked": []
+ },
+ {
+  "id": 40984,
+  "name": "segment",
+  "task": "classification",
+  "target": "class",
+  "licence": "Public",
+  "md5": "dc39e654f66a5a4007012e74ef3f1435",
+  "marked": [
+   "region.centroid.col",
+   "region.centroid.row",
+   "region.pixel.count"
+  ]
+ },
+ {
+  "id": 40994,
+  "name": "climate-model-simulation-crashes",
+  "task": "classification",
+  "target": "outcome",
+  "licence": "Public",
+  "md5": "f7c55d9a11782a5ff980cee371787edd",
+  "marked": [
+   "Study",
+   "Run"
+  ]
+ },
+ {
+  "id": 41021,
+  "name": "Moneyball",
+  "task": "regression",
+  "target": "RS",
+  "licence": "Public",
+  "md5": "02c4e8eebda23a22df68cde0ec53c9de",
+  "marked": []
+ },
+ {
+  "id": 41027,
+  "name": "jungle_chess_2pcs_raw_endgame_complete",
+  "task": "classification",
+  "target": "class",
+  "licence": "Public",
+  "md5": "25ca110c24c9dc3ffdcb5c2453382778",
+  "marked": []
+ },
+ {
+  "id": 41214,
+  "name": "freMTPL2freq",
+  "task": "regression",
+  "target": "ClaimNb",
+  "licence": "CC0",
+  "md5": "f8875568bf0ca622929105197e2db613",
+  "marked": []
+ },
+ {
+  "id": 41215,
+  "name": "freMTPL2sev",
+  "task": "regression",
+  "target": "ClaimAmount",
+  "licence": "CC0",
+  "md5": "24cc74449e3931cb1aad0d43a12e7a6e",
+  "marked": []
+ },
+ {
+  "id": 44956,
+  "name": "abalone",
+  "task": "regression",
+  "target": "rings",
+  "licence": "CC BY 4.0",
+  "md5": "81f6d8b4dce14710077ab88389254d83",
+  "marked": []
+ },
+ {
+  "id": 44957,
+  "name": "airfoil_self_noise",
+  "task": "regression",
+  "target": "sound_pressure",
+  "licence": "CC BY 4.0",
+  "md5": "60e512ce65710079292e99a3acc71886",
+  "marked": []
+ },
+ {
+  "id": 44958,
+  "name": "auction_verification",
+  "task": "regression",
+  "target": "verification.time",
+  "licence": "CC BY 4.0",
+  "md5": "fee9a1bd5d59943c9a83508a401821c8",
+  "marked": [
+   "verification.result"
+  ]
+ },
+ {
+  "id": 44959,
+  "name": "concrete_compressive_strength",
+  "task": "regression",
+  "target": "strength",
+  "licence": "CC BY 4.0",
+  "md5": "1906eae71bd8b8142d079a4b966549ac",
+  "marked": []
+ },
+ {
+  "id": 44960,
+  "name": "energy_efficiency",
+  "task": "regression",
+  "target": "heating_load",
+  "licence": "CC BY 4.0",
+  "md5": "9e361531fc8e672174ddb393144a60c9",
+  "marked": [
+   "cooling_load"
+  ]
+ },
+ {
+  "id": 44962,
+  "name": "forest_fires",
+  "task": "regression",
+  "target": "area",
+  "licence": "CC BY 4.0",
+  "md5": "0de257b0ce71eb197e1c774a4071705b",
+  "marked": []
+ },
+ {
+  "id": 44963,
+  "name": "physiochemical_protein",
+  "task": "regression",
+  "target": "RMSD",
+  "licence": "CC BY 4.0",
+  "md5": "a7e9bb5d3d78ac0c5aad3edcb26404b0",
+  "marked": []
+ },
+ {
+  "id": 44964,
+  "name": "superconductivity",
+  "task": "regression",
+  "target": "critical_temp",
+  "licence": "CC BY 4.0",
+  "md5": "14f13f8994cf3e2fb32a667e0818a522",
+  "marked": []
+ },
+ {
+  "id": 44965,
+  "name": "geographical_origin_of_music",
+  "task": "regression",
+  "target": "latitude",
+  "licence": "CC BY 4.0",
+  "md5": "a5a6222b5b79a8a0bb441667766d41b0",
+  "marked": [
+   "longitude"
+  ]
+ },
+ {
+  "id": 44966,
+  "name": "solar_flare",
+  "task": "regression",
+  "target": "c_class_flares",
+  "licence": "CC BY 4.0",
+  "md5": "f8b0a7c961d3329e1bcea52c724bd724",
+  "marked": [
+   "m_class_flares",
+   "x_class_flares"
+  ]
+ },
+ {
+  "id": 44967,
+  "name": "student_performance_por",
+  "task": "regression",
+  "target": "G3",
+  "licence": "CC BY 4.0",
+  "md5": "cee70f2a16e9c52694bf0bb77603b4e8",
+  "marked": [
+   "G1",
+   "G2"
+  ]
+ },
+ {
+  "id": 44969,
+  "name": "naval_propulsion_plant",
+  "task": "regression",
+  "target": "gt_compressor_decay_state_coefficient",
+  "licence": "CC BY 4.0",
+  "md5": "27484a3481ad60205656f6b6b191996b",
+  "marked": [
+   "gt_turbine_decay_state_coefficient"
+  ]
+ },
+ {
+  "id": 44970,
+  "name": "QSAR_fish_toxicity",
+  "task": "regression",
+  "target": "LC50",
+  "licence": "CC BY 4.0",
+  "md5": "4900e250afcfee9d523aba87895260fe",
+  "marked": []
+ },
+ {
+  "id": 44971,
+  "name": "white_wine",
+  "task": "regression",
+  "target": "quality",
+  "licence": "CC BY 4.0",
+  "md5": "06231dd5ef55e3a9d5038f4f3ad88598",
+  "marked": []
+ },
+ {
+  "id": 44972,
+  "name": "red_wine",
+  "task": "regression",
+  "target": "quality",
+  "licence": "CC BY 4.0",
+  "md5": "710b6653907aba6b655fd4a59fba71eb",
+  "marked": []
+ },
+ {
+  "id": 44973,
+  "name": "grid_stability",
+  "task": "regression",
+  "target": "stab",
+  "licence": "CC BY 4.0",
+  "md5": "00e8b2c1d077474945d1604a6196c496",
+  "marked": [
+   "stabf"
+  ]
+ },
+ {
+  "id": 44974,
+  "name": "video_transcoding",
+  "task": "regression",
+  "target": "utime",
+  "licence": "CC BY 4.0",
+  "md5": "5ea7f591ea55b489e7057a523ce42a61",
+  "marked": [
+   "umem",
+   "id"
+  ]
+ },
+ {
+  "id": 44975,
+  "name": "wave_energy",
+  "task": "regression",
+  "target": "energy_total",
+  "licence": "CC BY 4.0",
+  "md5": "762a4638b1019db2db361d1c018e3e92",
+  "marked": [
+   "energy1",
+   "energy2",
+   "energy3",
+   "energy4",
+   "energy5",
+   "energy6",
+   "energy7",
+   "energy8",
+   "energy9",
+   "energy10",
+   "energy11",
+   "energy12"
+  ]
+ },
+ {
+  "id": 44976,
+  "name": "sarcos",
+  "task": "regression",
+  "target": "V22",
+  "licence": "Public",
+  "md5": "545e4913cdb8a638aa726af75381bd30",
+  "marked": [
+   "V23",
+   "V24",
+   "V25",
+   "V26",
+   "V27",
+   "V28"
+  ]
+ },
+ {
+  "id": 44977,
+  "name": "california_housing",
+  "task": "regression",
+  "target": "medianHouseValue",
+  "licence": "Public",
+  "md5": "56bc58068c029c331ac77c474307be5e",
+  "marked": []
+ },
+ {
+  "id": 44978,
+  "name": "cpu_activity",
+  "task": "regression",
+  "target": "usr",
+  "licence": "Public",
+  "md5": "3e455191b1758673b5bf27cbce427450",
+  "marked": []
+ },
+ {
+  "id": 44979,
+  "name": "diamonds",
+  "task": "regression",
+  "target": "price",
+  "licence": "Public",
+  "md5": "e4c67fdd8852e51246cd03af91003046",
+  "marked": []
+ },
+ {
+  "id": 44980,
+  "name": "kin8nm",
+  "task": "regression",
+  "target": "y",
+  "licence": "Public",
+  "md5": "770fa9143a3f7e1c607189f1a20fde7b",
+  "marked": []
+ },
+ {
+  "id": 44981,
+  "name": "pumadyn32nh",
+  "task": "regression",
+  "target": "thetadd6",
+  "licence": "Public",
+  "md5": "79deeed4ec85cfd97ad9c98eeaed72d8",
+  "marked": []
+ },
+ {
+  "id": 44983,
+  "name": "miami_housing",
+  "task": "regression",
+  "target": "SALE_PRC",
+  "licence": "CC0: Public Domain",
+  "md5": "7a89f2ba4aa504d0df53b49b3204f426",
+  "marked": [
+   "PARCELNO"
+  ]
+ },
+ {
+  "id": 44984,
+  "name": "cps88wages",
+  "task": "regression",
+  "target": "wage",
+  "licence": "Public",
+  "md5": "0aaf01140d0bd8624e0d186639ee9125",
+  "marked": []
+ },
+ {
+  "id": 44987,
+  "name": "socmob",
+  "task": "regression",
+  "target": "counts_for_sons_current_occupation",
+  "licence": "Non-commercial scholarly and teaching purposes.",
+  "md5": "d22f9d79db5ee0bfe8a484d123829981",
+  "marked": []
+ },
+ {
+  "id": 44989,
+  "name": "kings_county",
+  "task": "regression",
+  "target": "price",
+  "licence": "CC 0: Public Domain",
+  "md5": "3cb78791be3a56d76c7860e2812d3185",
+  "marked": []
+ },
+ {
+  "id": 44990,
+  "name": "brazilian_houses",
+  "task": "regression",
+  "target": "total",
+  "licence": "CC 0: Public Domain",
+  "md5": "4035c290a9c383fbc7aa3dde90b11e40",
+  "marked": [
+   "rent_amount",
+   "property_tax",
+   "fire_insurance"
+  ]
+ },
+ {
+  "id": 44992,
+  "name": "fps_benchmark",
+  "task": "regression",
+  "target": "FPS",
+  "licence": "CC BY",
+  "md5": "bc77721924c718bf45814def7a5aea6a",
+  "marked": []
+ },
+ {
+  "id": 44993,
+  "name": "health_insurance",
+  "task": "regression",
+  "target": "whrswk",
+  "licence": "GPL (>= 2)",
+  "md5": "6c3993159d394af13ed909285a3927fa",
+  "marked": [
+   "wght"
+  ]
+ },
+ {
+  "id": 44994,
+  "name": "cars",
+  "task": "regression",
+  "target": "Price",
+  "licence": "Public",
+  "md5": "5bec24b180a78f93968b13c0f26a7e34",
+  "marked": []
+ },
+ {
+  "id": 45012,
+  "name": "fifa",
+  "task": "regression",
+  "target": "wage_eur",
+  "licence": "CC0: Public Domain",
+  "md5": "ed275765771323948ebe41edea924016",
+  "marked": []
+ },
+ {
+  "id": 45402,
+  "name": "space_ga",
+  "task": "regression",
+  "target": "ln_votes_pop",
+  "licence": "Public",
+  "md5": "920d059f61c6d88d34c653bdbdd04f26",
+  "marked": []
+ }
+]

@@ -27,10 +27,11 @@ packages = ["src/modelling_toolkit"]
 [tool.pytest]
 strict = true
 testpaths = ["tests"]
+pythonpath = ["audit"]
 
 [tool.ruff]
 line-length = 100
-src = ["src", "tests"]
+src = ["src", "tests", "audit"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM"]
