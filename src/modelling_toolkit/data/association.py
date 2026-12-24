@@ -1,55 +1,141 @@
-"""How completely does one column determine another?
+"""How closely does one column alone follow another?
 
-``association`` returns a number between 0 and 1 on the scale of a correlation. It is the largest
-of three measures, so it picks up the different ways a target can leak into a feature:
+``is_copy`` finds columns that repeat the target exactly. ``strength`` scores everything else, in
+one or two ways depending on the target:
 
-* Pearson correlation: a rescaled copy.
-* Spearman correlation: any monotone transform.
-* Group means, scored leave-one-out: categorical equivalents, non-monotone relationships and
-  "this column is only filled in when there was a claim". Leaving each row out of its own group's
-  mean stops high-cardinality columns from looking predictive by chance.
-
-A target with many zeros is also tested as "zero or not", because a claim count determines
-whether there is a claim cost without correlating strongly with its size.
+* ``association``, from 0 to 1 on the scale of a correlation, for amounts, counts and classes. It
+  is the largest of the Pearson correlation, the Spearman correlation, and the fit of group means
+  scored leave-one-out, so that high-cardinality columns do not look predictive by chance.
+* ``auc``, for yes or no targets and for whether a count or amount is above zero. Correlations are
+  small for rare events even when a column separates them almost perfectly; AUC is not.
 """
 
 from __future__ import annotations
+
+from dataclasses import dataclass
 
 import numpy as np
 import polars as pl
 
 MIN_ROWS = 30
+MIN_EVENTS = 10
 _BINS = 50
 _MAX_CLASSES = 20
-_ZERO_SHARE = 0.05
+_REPEATS = 5
+_GLANCE = 10_000
 
 
-def association(feature: pl.Series, targets: list[np.ndarray]) -> float:
-    """Strength of association with a target prepared by ``target_views``."""
+# --- Exact copies -------------------------------------------------------------------------------
+
+
+def is_copy(feature: pl.Series, target: pl.Series) -> bool:
+    """Whether a column holds the same information as the target, or as "is there an event?".
+
+    True for a one-to-one recoding, a strictly monotone transform, and a column that is empty or
+    zero exactly when there was no event.
+    """
+    if feature.dtype.is_nested() or len(target) < MIN_ROWS:
+        return False
+    # Nearly every column fails on the first rows, which avoids sorting all of them.
+    if len(target) > 2 * _GLANCE and not _matches(feature.head(_GLANCE), target.head(_GLANCE), 1):
+        return False
+    return _matches(feature, target, MIN_EVENTS)
+
+
+def _matches(feature: pl.Series, target: pl.Series, min_events: int) -> bool:
+    if target.n_unique() < 2:
+        return min_events < MIN_EVENTS  # nothing to judge yet, so look at all rows
+    if _one_to_one(feature, target) or _same_order(feature, target):
+        return True
+    event = events(target)
+    if event is None or not min_events <= event.sum() <= len(event) - min_events:
+        return event is not None and min_events < MIN_EVENTS
+    if _one_to_one(feature, event):
+        return True
+    empty = feature.is_null()
+    if feature.dtype.is_numeric():
+        empty = empty | (feature == 0).fill_null(False)
+    return bool((empty != event).all() or (empty == event).all())
+
+
+def _one_to_one(first: pl.Series, second: pl.Series) -> bool:
+    """Each value of one goes with a single value of the other. Needs values that repeat."""
+    distinct = second.n_unique()
+    if distinct * _REPEATS > len(second) or first.n_unique() != distinct:
+        return False
+    pairs = pl.DataFrame({"first": first, "second": second})
+    return pairs.n_unique() == distinct
+
+
+def _same_order(first: pl.Series, second: pl.Series) -> bool:
+    if not (_is_ordered(first.dtype) and _is_ordered(second.dtype)) or first.null_count():
+        return False
+    ranks = second.rank("dense")
+    return bool(
+        (first.rank("dense") == ranks).all()
+        or (first.rank("dense", descending=True) == ranks).all()
+    )
+
+
+def events(target: pl.Series) -> pl.Series | None:
+    """The target as yes or no: its two classes, or above zero if it has zeros."""
+    if target.dtype == pl.Boolean:
+        return target
+    values = target.unique().drop_nulls()
+    if len(values) == 2:
+        return target.cast(pl.String) == str(values.cast(pl.String).sort()[1])
+    if target.dtype.is_numeric() and (target == 0).any():
+        return target != 0
+    return None
+
+
+# --- Strength -----------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class TargetViews:
+    """The target in the forms that ``strength`` needs."""
+
+    values: np.ndarray | None
+    event: np.ndarray | None
+
+    @classmethod
+    def of(cls, target: pl.Series) -> TargetViews:
+        event = events(target)
+        if event is not None:
+            rare = min(event.sum(), len(event) - event.sum())
+            event = event.to_numpy() if rare >= MIN_EVENTS else None
+        if target.n_unique() == 2:
+            return cls(None, event)
+        if target.dtype.is_numeric():
+            return cls(target.cast(pl.Float64).to_numpy().reshape(-1, 1), event)
+        text = target.cast(pl.String)
+        classes = text.value_counts(sort=True)[target.name].head(_MAX_CLASSES)
+        return cls(np.column_stack([(text == value).to_numpy() for value in classes]) * 1.0, None)
+
+
+def strength(
+    feature: pl.Series, target: TargetViews, rng: np.random.Generator
+) -> tuple[float | None, float | None]:
+    """Return ``(association, auc)``, with None where a measure does not apply."""
     if feature.dtype.is_nested() or len(feature) < MIN_ROWS:
-        return 0.0
+        return None, None
     codes = _group_codes(feature)
-    scores = [_leave_one_out_fit(codes, view) for view in targets]
+    numbers = None
     if _is_ordered(feature.dtype):
         numbers = feature.to_physical().cast(pl.Float64).to_numpy()
-        for view in targets:
-            if view.shape[1] == 1:
-                scores.append(_correlation(numbers, view[:, 0]))
-    return max(scores)
-
-
-def target_views(target: pl.Series) -> list[np.ndarray]:
-    """Express a target as numeric matrices: its values, or one indicator column per class."""
-    if target.dtype.is_numeric() or target.dtype == pl.Boolean:
-        values = target.cast(pl.Float64).to_numpy().reshape(-1, 1)
-        views = [values]
-        is_zero = values == 0
-        if _ZERO_SHARE <= is_zero.mean() < 1 and len(np.unique(values)) > 2:
-            views.append((~is_zero).astype(float))
-        return views
-    classes = target.cast(pl.String).value_counts(sort=True)[target.name].head(_MAX_CLASSES)
-    text = target.cast(pl.String).to_numpy()
-    return [np.column_stack([text == value for value in classes]).astype(float)]
+    association = auc = None
+    if target.values is not None:
+        association = _leave_one_out_fit(codes, target.values)
+        if numbers is not None and target.values.shape[1] == 1:
+            association = max(association, _correlation(numbers, target.values[:, 0]))
+    if target.event is not None:
+        auc = _cross_fitted_auc(codes, target.event, rng)
+        if numbers is not None:
+            known = ~np.isnan(numbers)
+            direct = _auc(numbers[known], target.event[known])
+            auc = max(auc, direct, 1 - direct)
+    return association, auc
 
 
 def _is_ordered(dtype: pl.DataType) -> bool:
@@ -95,3 +181,27 @@ def _correlation(feature: np.ndarray, target: np.ndarray) -> float:
         pl.corr("x", "y").alias("pearson"), pl.corr("x", "y", method="spearman").alias("spearman")
     ).row(0)
     return max(abs(value) for value in both if value is not None and np.isfinite(value))
+
+
+def _cross_fitted_auc(codes: np.ndarray, event: np.ndarray, rng: np.random.Generator) -> float:
+    """AUC of group event rates, each half of the rows being scored with rates from the other."""
+    half = rng.random(len(codes)) < 0.5
+    groups = codes.max() + 1
+    overall = event.mean()
+    scores = []
+    for learn, score in ((half, ~half), (~half, half)):
+        count = np.bincount(codes[learn], minlength=groups)
+        hits = np.bincount(codes[learn], weights=event[learn], minlength=groups)
+        rate = (hits + overall) / (count + 1)
+        scores.append(_auc(rate[codes[score]], event[score]))
+    return float(np.mean(scores))
+
+
+def _auc(score: np.ndarray, event: np.ndarray) -> float:
+    """Chance that an event outranks a non-event, or 0.5 with too few of either to say."""
+    hits = int(event.sum())
+    misses = len(event) - hits
+    if min(hits, misses) < MIN_EVENTS // 2:
+        return 0.5
+    ranks = pl.Series(score).rank("average").to_numpy()
+    return float((ranks[event].sum() - hits * (hits + 1) / 2) / (hits * misses))

@@ -175,14 +175,6 @@ def test_leaks_for_each_target_type(target_type):
     assert "honest" in data.features
 
 
-def test_strong_predictor_is_kept_with_a_note():
-    rng = np.random.default_rng(0)
-    y = rng.normal(size=3000)
-    data = LoadData(pl.DataFrame({"y": y, "last_year": y + 0.3 * rng.normal(size=3000)}), "y")
-    assert "last_year" in data.features
-    assert any("last_year" in note for note in data.notes)
-
-
 def test_time_column_choice():
     days = [dt.date(2024, 1, 1) + dt.timedelta(days=i % 90) for i in range(100)]
     frame = pl.DataFrame(
@@ -195,11 +187,14 @@ def test_time_column_choice():
 def test_with_frame_checks_new_columns(policies):
     data = LoadData(policies, "ClaimNb")
     changed = data.with_frame(
-        data.frame.with_columns(leaked=pl.col("ClaimNb") * 2, young=pl.col("DrivAge") < 25).drop(
-            "Region"
-        )
+        data.frame.with_columns(
+            leaked=pl.col("ClaimNb") * 2,
+            Density=pl.col("ClaimNb") + 1.5,
+            young=pl.col("DrivAge") < 25,
+        ).drop("Region")
     )
     assert changed.roles.excluded["leaked"].kind == "leakage"
+    assert changed.roles.excluded["Density"].kind == "leakage", "overwritten columns are checked"
     assert "young" in changed.features and "Region" not in changed.features
     assert changed.fingerprint != data.fingerprint
     assert changed.profile.height == len(changed.columns)

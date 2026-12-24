@@ -16,7 +16,7 @@ from modelling_toolkit.core.cache import Artefact, read_frame
 class Exclusion:
     """Why a column is kept out of the model."""
 
-    kind: str  # "key", "text", "leakage", "constant" or "user"
+    kind: str  # "key", "text", "leakage", "constant", "undecided" or "user"
     reason: str
 
 
@@ -72,6 +72,7 @@ class Dataset:
         profile: list[dict[str, Any]] | None = None,
         frame: pl.DataFrame | None = None,
         loader: Callable[[], pl.DataFrame] | None = None,
+        strongest: list[dict[str, Any]] | None = None,
     ) -> None:
         if frame is None and loader is None:
             raise ValueError("A Dataset needs a frame or a loader.")
@@ -85,6 +86,7 @@ class Dataset:
         self._profile = profile
         self._frame = frame
         self._loader = loader
+        self._strongest = strongest
 
     @classmethod
     def from_artefact(cls, artefact: Artefact, *, name: str, stage: str) -> Dataset:
@@ -126,10 +128,22 @@ class Dataset:
         rows = [{**row, "role": self._role_of(row["column"])} for row in self._profile]
         return pl.DataFrame(rows, infer_schema_length=None)
 
+    @property
+    def strongest(self) -> pl.DataFrame | None:
+        """How well each feature alone predicts the target, strongest first.
+
+        Only the training set has this, so that test and holdout rows cannot guide your choices.
+        """
+        if self._strongest is None:
+            return None
+        schema = {"column": pl.String, "association": pl.Float64, "auc": pl.Float64}
+        return pl.DataFrame(self._strongest, schema=schema)
+
     def with_frame(self, frame: pl.DataFrame) -> Dataset:
         """Return a new Dataset after your own feature engineering.
 
-        Roles carry over, and columns you added are checked for keys and leakage.
+        Roles carry over, and columns you added or overwrote are checked for keys and
+        copies of the target.
         """
         from modelling_toolkit.data.derive import derive
 

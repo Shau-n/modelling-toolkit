@@ -12,7 +12,7 @@ from typing import Any
 import numpy as np
 import polars as pl
 
-from modelling_toolkit.data.clean import MISSING_SUFFIX, tidy_values
+from modelling_toolkit.data.clean import MISSING_SUFFIX, as_text, tidy_values
 
 MAX_LEVELS = 1000
 
@@ -105,7 +105,7 @@ def encode(frame: pl.DataFrame, encoding: Encoding) -> tuple[Inputs, list[str]]:
         if name in absent:
             codes[name] = np.full(n_rows, -1, dtype=np.int32)
             continue
-        text = frame[name].cast(pl.String)
+        text = as_text(frame[name])
         levels = learned["levels"]
         found = text.replace_strict(
             levels, list(range(len(levels))), default=-1, return_dtype=pl.Int32
