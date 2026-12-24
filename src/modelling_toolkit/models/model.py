@@ -50,6 +50,17 @@ class Model:
         """Statistics on the training data. Use ``EvaluateModel`` for unseen data."""
         return self.meta["training_metrics"]
 
+    @property
+    def interactions(self) -> pl.DataFrame:
+        """The GLM's two-way interactions, in the order they were added.
+
+        ``explained`` is the share of deviance each one adds on rows it was not learned from, with
+        an approximate 95% interval. ``terms`` has their relativities.
+        """
+        schema = {"first": pl.String, "second": pl.String, **dict.fromkeys(
+            ("explained", "low", "high"), pl.Float64)}  # fmt: skip
+        return pl.DataFrame(self.meta["info"].get("interactions", []), schema)
+
     def predict(self, data: Dataset | pl.DataFrame | Any, *, per_unit: bool = False) -> pl.Series:
         """Expected target for each row.
 

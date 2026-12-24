@@ -57,6 +57,7 @@ change anywhere flows through to everything after it.
 | `models/encoding.py` | What is learned about features, and matching new data to it |
 | `models/engines.py` | The interface for modelling libraries |
 | `models/glm.py`, `xgb.py`, `lgbm.py`, `cat.py`, `mean.py` | The engines. `mean` has no factors |
+| `models/interactions.py` | The GLM's two-way interactions: the search and their terms |
 | `models/boosting.py` | What the boosting engines share |
 | `models/fit.py`, `models/model.py` | `FitModel`, and the `Model` it returns |
 | `models/metrics.py` | Gini, deviance and other summary statistics |
@@ -135,6 +136,12 @@ the shortest working example. Keep reasons and measurements in "Design choices" 
   fitting, so defaults such as XGBoost's `min_child_weight` do not depend on currency or units.
 - **The GLM prior.** `alpha = dispersion / (prior_sd² × total weight)` makes the ridge penalty a
   normal prior on each effect. Its strength relative to the data falls as the data grows.
+- **Interactions belong to the GLM engine,** not to the data. They are found inside each fit, so every
+  fold of a comparison searches again, and they use the same knots as the main curves.
+- **The interaction search** was tested in two ways. On simulated data with no interactions, it
+  added a false pair in up to 7% of runs with 1,000 rows and 2% with 10,000. On 65 public datasets of up
+  to 6,000 rows, the GLM improved on 41 and got slightly worse on 3. A stricter limit of three
+  standard errors gave no false pairs but missed more real ones. More than five pairs hardly helped.
 - **The decisions file is only written when asked,** and `LoadData` never changes it. It holds roles
   and coarse types, not thresholds or fitted values.
 - **Models are compared on identical rows.** One call makes the folds and fits every model on them,

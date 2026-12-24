@@ -30,7 +30,7 @@ from 678,013 French motor policies:
 
 ```
   xgboost: explains 6.5%, A/E 1.001
-  glm: explains 4.9%, A/E 1.000, 1.6 points behind (1.4 to 1.8)
+  glm: explains 5.3%, A/E 1.000, 1.1 points behind (0.9 to 1.3)
   mean: explains 0.0%, A/E 1.000, 6.5 points behind (6.1 to 6.8)
   xgboost is clearly the best of these.
 ...
@@ -91,6 +91,7 @@ Every decision can be overridden. `help(LoadData)` lists the options for a step.
 | --- | --- |
 | [Data](docs/data.md) | Settle which columns to use, refresh the data, or add your own features |
 | [Models](docs/models.md) | Choose an engine, read a comparison, or change settings |
+| [Interactions](docs/interactions.md) | See which pairs of features the GLM combines, or name your own |
 | [Developing](docs/developing.md) | Change or extend the toolkit |
 | [`motor_pricing.py`](examples/motor_pricing.py) | See frequency and severity models combined into a price |
 | [`bank_marketing.py`](examples/bank_marketing.py) | See how one leaked column makes a poor model look excellent |

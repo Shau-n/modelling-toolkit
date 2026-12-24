@@ -44,11 +44,13 @@ class Fitted:
     state: whatever ``predict`` needs, in a format that is safe to load (never a pickle).
     terms: a table that explains the model, such as relativities or importance.
     info: settings worth reporting.
+    notes: decisions made while fitting, to announce with the model.
     """
 
     state: bytes
     terms: pl.DataFrame
     info: dict[str, Any] = field(default_factory=dict)
+    notes: list[str] = field(default_factory=list)
 
 
 class Engine(Protocol):

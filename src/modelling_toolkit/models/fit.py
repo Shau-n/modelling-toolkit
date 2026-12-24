@@ -48,8 +48,9 @@ def FitModel(
         objective: "poisson", "gamma", "tweedie", "gaussian" or "binary". The default is
             inferred from the target.
         tweedie_power: the variance power of a tweedie objective.
-        params: settings passed to the library, over the defaults. "glm" also takes ``prior_sd``
-            and ``knot_quantiles``. The others average ``fits`` models, 5 by default, and
+        params: settings passed to the library, over the defaults. "glm" also takes ``prior_sd``,
+            ``knot_quantiles`` and ``interactions``: "auto", a list of pairs of features, or False.
+            The others average ``fits`` models, 5 by default, and
             ``n_estimators`` turns off early stopping and averaging.
         seed: the default is ``settings.seed``.
         force: ignore the cache.
@@ -174,7 +175,7 @@ def fit_dataset(
         "mean": mean,
         "n_rows": frame.height,
         "info": fitted.info,
-        "notes": [*notes, *extra],
+        "notes": [*notes, *extra, *fitted.notes],
         "open_decisions": train.open_decisions,
         "training_metrics": summarise(objective, rate, expected * balance, weight, mean),
     }
