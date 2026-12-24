@@ -112,13 +112,27 @@ class _Fitting:
     def alpha(self, weight: np.ndarray) -> float:
         return float(self.dispersion / (self.prior_sd**2 * weight.sum()))
 
-    def fit(self, blocks: list, without: np.ndarray | None = None, **extra: Any):
-        """Fit to all rows, or leave some out by giving them no weight, which avoids a copy."""
+    def fit(
+        self,
+        blocks: list,
+        without: np.ndarray | None = None,
+        *,
+        start: np.ndarray | None = None,
+        penalty: np.ndarray | None = None,
+    ):
+        """Fit to all rows, or leave some out by giving them no weight, which avoids a copy.
+
+        Without those rows, a feature may have a single value. glum would divide by its spread,
+        which is only rounding error, so such a feature is left out with coefficients of 0.
+        """
         import glum
         import tabmat
 
         task = self.task
         weight = task.weight if without is None else np.where(without, 0.0, task.weight)
+        counted = np.flatnonzero(weight)
+        varies = [_varies(block, weight, counted) for block in blocks]
+        used = np.repeat(varies, [block.shape[1] for block in blocks])
         family = {
             "gaussian": "normal", "poisson": "poisson", "gamma": "gamma", "binary": "binomial",
             "tweedie": glum.TweedieDistribution(task.objective.power or 1.5),
@@ -128,12 +142,28 @@ class _Fitting:
             "link": task.objective.link,
             "alpha": self.alpha(weight),
             "l1_ratio": 0,
-            **extra,
-            **self.params,
         }
-        model = glum.GeneralizedLinearRegressor(**settings)
+        if start is not None:
+            settings["start_params"] = start[np.append(True, used)]
+        if penalty is not None:
+            settings["P2"] = penalty[used]
+        model = glum.GeneralizedLinearRegressor(**{**settings, **self.params})
+        x = tabmat.SplitMatrix([block for block, keep in zip(blocks, varies, strict=True) if keep])
         with np.errstate(divide="ignore"):  # rows without weight have infinite variance
-            return model.fit(tabmat.SplitMatrix(blocks), task.target, sample_weight=weight)
+            model.fit(x, task.target, sample_weight=weight)
+        coefficients = np.zeros(len(used))
+        coefficients[used] = model.coef_
+        model.coef_ = coefficients
+        return model
+
+
+def _varies(block, weight: np.ndarray, counted: np.ndarray) -> bool:
+    """Whether no column is 1 on every row that has weight. Columns hold values from 0 to 1."""
+    for rows in (counted[:1000].astype(np.int32), None):  # a few rows usually settle it
+        total = weight.sum() if rows is None else weight[rows].sum()
+        if block.transpose_matvec(weight, rows=rows).max() < total * (1 - 1e-10):
+            return True
+    return False
 
 
 def _main_effects(
@@ -192,7 +222,7 @@ def _find(
         held = folds == fold
         if held.all() or np.ptp(task.target[~held]) == 0:
             return []
-        model = fitting.fit(blocks, held, start_params=start)
+        model = fitting.fit(blocks, held, start=start)
         rows = np.ones_like(held) if by_time else held
         eta[rows] = (model.intercept_ + x.matvec(model.coef_))[rows]
     strength = {name: float(np.ptp(main.coef_[owners == name])) for name in axes}
@@ -214,7 +244,7 @@ def _with_surfaces(
     ends = start + np.cumsum([columns.shape[1] for columns in surfaces])
     penalty = np.ones(ends[-1])
     penalty[start:] = (fitting.prior_sd / INTERACTION_SD) ** 2
-    model = fitting.fit([*blocks, *map(tabmat.SparseMatrix, surfaces)], P2=penalty)
+    model = fitting.fit([*blocks, *map(tabmat.SparseMatrix, surfaces)], penalty=penalty)
     tables = []
     for (first, second), end in zip(sides, ends, strict=True):
         effects = model.coef_[start:end].reshape(first.size + 1, second.size + 1)
@@ -278,7 +308,13 @@ def _hats(values: np.ndarray, knots: list[float]) -> np.ndarray:
     """Linear B-splines: each column is 1 at its own knot and falls to 0 at the neighbours."""
     if len(knots) == 1:
         return np.ones((len(values), 1))
-    return np.column_stack([np.interp(values, knots, row) for row in np.eye(len(knots))])
+    position = np.interp(values, knots, np.arange(len(knots)))
+    lower = np.minimum(position.astype(int), len(knots) - 2)
+    share, rows = position - lower, np.arange(len(values))
+    hats = np.zeros((len(values), len(knots)), order="F")
+    hats[rows, lower] = 1 - share
+    hats[rows, lower + 1] = share
+    return hats
 
 
 def _dispersion(task: Task) -> float:
