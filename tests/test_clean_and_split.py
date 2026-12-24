@@ -115,3 +115,19 @@ def test_invalid_requests(policies):
         SplitData(clean, method="time")
     with pytest.raises(ValueError, match="less than 1"):
         SplitData(clean, test=0.6, holdout=0.4)
+
+
+@pytest.mark.parametrize(
+    ("target", "expected"),
+    [
+        ([1, 0, 2, 1], "Dropped 1 rows with no positive exposure, which held 50.00% of all y (2)."),
+        ([0, 0, 1, 1], "Dropped 1 rows with no positive exposure, which held 50.00% of all y (1)."),
+        ([1, 1, 0, 3], "Dropped 1 rows with no positive exposure."),  # nothing lost
+        ([1, 1, 2, 2], "Dropped 1 rows with no positive exposure."),  # class codes
+        ([-1, 0, 2, 5], "Dropped 1 rows with no positive exposure."),  # a total could mislead
+        (["a", "b", "a", "b"], "Dropped 1 rows with no positive exposure."),
+    ],
+)
+def test_dropped_rows_report_what_they_held(target, expected):
+    frame = pl.DataFrame({"y": target, "exposure": [1.0, 0.5, 0.0, 1.0], "x": [1, 2, 3, 4]})
+    assert expected in CleanData(LoadData(frame, "y")).notes

@@ -15,6 +15,7 @@ from modelling_toolkit import (
     settings,
 )
 from modelling_toolkit.models import engines, glm
+from modelling_toolkit.models.encoding import encode, learn_encoding
 from modelling_toolkit.models.objectives import infer_objective
 
 FAST = {
@@ -299,3 +300,44 @@ def test_clear_errors(policies):
         FitModel(SplitData(data)[2])
     with pytest.raises(ValueError, match="3 classes"):
         FitModel(LoadData(policies, "Region"))
+
+
+# --- Data outside the training range ------------------------------------------------------------
+
+
+def range_notes(fitted, frame):
+    return [note for note in fitted.score(frame)[1] if "in training" in note]
+
+
+@pytest.fixture
+def on_policies(policies):
+    return FitModel(LoadData(policies, "ClaimNb"), "glm")
+
+
+def test_values_outside_the_training_range_are_reported(on_policies, policies):
+    in_months = policies.with_columns(pl.col("DrivAge") * 12)
+    (note,) = range_notes(on_policies, in_months)
+    assert note.startswith("DrivAge: 4,000 rows are above 89")
+    (note,) = range_notes(on_policies, policies.head(1).with_columns(DrivAge=pl.lit(-1)))
+    assert note.startswith("DrivAge: 1 rows are below 18")
+
+
+def test_values_outside_are_treated_like_the_nearest(on_policies, policies):
+    row = policies.head(1)
+    ages = [on_policies.predict(row.with_columns(DrivAge=pl.lit(age)))[0] for age in (89, 500)]
+    assert ages[0] == ages[1]
+
+
+def test_new_rows_from_the_same_source_rarely_warn():
+    """200 samples, each with two ends to check, at a rate of 1 in 1,000."""
+    rng = np.random.default_rng(0)
+    warned = 0
+    for _ in range(200):
+        train = pl.DataFrame({"x": rng.normal(size=300), "y": rng.normal(size=300)})
+        encoding, _ = learn_encoding(train, ["x"])
+        warned += len(encode(pl.DataFrame({"x": rng.normal(size=300)}), encoding)[1])
+    assert warned <= 4
+
+
+def test_missing_values_are_not_outside_the_range(on_policies, policies):
+    assert range_notes(on_policies, policies.with_columns(DrivAge=pl.lit(None, pl.Int64))) == []

@@ -105,11 +105,26 @@ def _drop_unusable_rows(
     for usable, reason in checks:
         kept = frame.filter(usable)
         if dropped := frame.height - kept.height:
-            notes.append(f"Dropped {dropped:,} rows with {reason}.")
+            lost = _share_lost(frame, kept, target)
+            notes.append(f"Dropped {dropped:,} rows with {reason}{lost}.")
         frame = kept
     if frame.is_empty():
         raise ValueError("No usable rows are left after cleaning.")
     return frame
+
+
+def _share_lost(before: pl.DataFrame, after: pl.DataFrame, target: str | None) -> str:
+    """Describe the part of the target's total in the dropped rows, if a total makes sense."""
+    if target is None or not before[target].dtype.is_numeric():
+        return ""
+    values = before[target].drop_nulls()
+    is_label = values.n_unique() <= 2 and values.min() != 0
+    if is_label or not len(values) or values.min() < 0:
+        return ""
+    lost = values.sum() - after[target].sum()
+    if lost <= 0:
+        return ""
+    return f", which held {lost / values.sum():.2%} of all {target} ({lost:,.6g})"
 
 
 def _fits_int32(column: pl.Series) -> bool:

@@ -155,6 +155,11 @@ data. Its trees can overfit a few thousand rows.
 - **Two-valued targets are binary,** whatever the codes, and the higher or later one is predicted.
   A target with a few repeated whole numbers, such as 1 to 5, stops with a request for `objective=`,
   because it could be classes, ratings or counts.
+- **Scoring warns about unfamiliar data:** absent columns, new categories, and more values outside the
+  training range than chance would explain. Values outside are treated like the nearest one in
+  training. A single unusual row may pass unnoticed if the model was trained on under 1,000 rows.
+- **`CleanData` says what dropped rows were worth,** such as the share of all claims that sat on
+  policies with no exposure.
 - **For claim severity,** use the total cost as the target and the claim count as the exposure:
   `LoadData(claims, target="Cost", exposure="ClaimNb")`.
 - **The holdout is guarded.** `EvaluateModel(model, holdout)` needs `final=True`, and each use is
