@@ -111,6 +111,7 @@ It contains no pickled code, so loading one does not run anything.
 | `src/modelling_toolkit/models/` | Objectives, feature encoding, the engines and the `Model` object |
 | `src/modelling_toolkit/evaluation/` | Actual vs expected, lift and plots |
 | `tests/` | One file per area |
+| [`audit/`](audit/README.md) | A weekly run on public datasets, with its approved baseline |
 | [`docs/architecture.md`](docs/architecture.md) | How it fits together, and how to extend it |
 
 ## Roadmap
