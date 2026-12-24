@@ -4,11 +4,11 @@ name: Public dataset audit
 # Not a required check.
 on:
   pull_request:
-    paths: ["src/**", "audit/**", "uv.lock", ".github/workflows/audit.yml"]
+    paths: ["src/**", "audit/**", "examples/**", "uv.lock", ".github/workflows/audit.yml"]
   # Saves the datasets where every pull request can reuse them, to spare OpenML repeat downloads.
   push:
     branches: [main]
-    paths: ["src/**", "audit/**", "uv.lock", ".github/workflows/audit.yml"]
+    paths: ["src/**", "audit/**", "examples/**", "uv.lock", ".github/workflows/audit.yml"]
   workflow_dispatch:
 
 permissions:
@@ -37,3 +37,8 @@ jobs:
       - run: uv run --no-sync python audit/public_data.py --report report.md
       - if: always()
         run: if [ -f report.md ]; then cat report.md >> "$GITHUB_STEP_SUMMARY"; fi
+      # They use the same downloaded data. A failure means that an example no longer runs.
+      - if: always()
+        run: |
+          uv run --no-sync python examples/motor_pricing.py
+          uv run --no-sync python examples/bank_marketing.py

@@ -224,3 +224,6 @@ __marimo__/
 
 # Datasets downloaded by the public data audit
 audit/data/
+
+# Charts and models written by the examples
+examples/output/
