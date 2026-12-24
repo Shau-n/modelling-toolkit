@@ -69,7 +69,8 @@ does the parsing, so that upgrading it refreshes the cache.
 
 **A modelling library:** write a class with `library`, `fit` and `predict`, decorate it with
 `@engine("name")`, and import it at the bottom of `models/engines.py`. Encoding, exposure, scaling,
-balancing, caching, saving and evaluation are done for you. `models/xgb.py` is an example.
+balancing, caching, saving and evaluation are done for you. `models/xgb.py` is an example. Then run
+`uv run python tests/reference_models.py --update` to record its first approved results.
 
 **A stage:** write a `compute` function that returns a frame and a metadata dictionary, then call
 `run_stage`. `data/clean.py` is the shortest example.
