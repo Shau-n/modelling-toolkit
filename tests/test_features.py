@@ -10,6 +10,7 @@ from modelling_toolkit.models.features import AVERAGE, RELATIVE, Feature, parse
 from modelling_toolkit.models.objectives import Objective
 
 ONES = np.ones
+ALONE = {"interactions": False}  # which could otherwise explain what a feature would
 
 
 @pytest.fixture
@@ -33,7 +34,7 @@ def split(frame: pl.DataFrame):
 
 def test_finds_the_features_that_matter_and_improves_the_glm(loans):
     train, test, _ = split(loans)
-    plain, better = FitModel(train, "glm"), FitModel(train, "glm + features")
+    plain, better = (FitModel(train, name, params=ALONE) for name in ("glm", "glm + features"))
     assert set(better.added_features[:2]) == {"income / debt", "pay relative to job"}
     actual = test.frame["y"]
     error = [((m.predict(test) - actual) ** 2).mean() for m in (plain, better)]
@@ -157,7 +158,7 @@ def test_exposure_and_large_data_are_handled(monkeypatch):
     frame = pl.DataFrame({
         "y": rng.poisson(rate * exposure), "exposure": exposure, "power": power, "weight": weight
     })  # fmt: skip
-    model = FitModel(split(frame)[0], "glm + features")
+    model = FitModel(split(frame)[0], "glm + features", params=ALONE)
     assert model.added_features == ["weight / power"]
     assert model.metrics["actual_vs_expected"] == pytest.approx(1)
 

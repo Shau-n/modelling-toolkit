@@ -36,20 +36,30 @@ flag, [add the column yourself](data.md#adding-your-own-features).
 
 ## When it helps
 
-Mostly for the GLM. Tested on data that was not used to choose the settings, although an
-earlier run on it exposed a flaw that is now fixed:
+Mostly for the GLM on general data. On motor claims it adds next to nothing once the GLM has its
+[interactions](interactions.md). Measured on unseen rows, against the same engine without added features:
 
 | Data | GLM | XGBoost |
 | --- | --- | --- |
-| 46 general datasets, up to 6,000 rows each | Better on 23, worse on 2 | Better on 8, worse on 3 |
-| Average change in deviance | 9% lower | 2% lower |
-| 9 insurance sets, 18,000 to 413,000 rows | Better on 2, no features found on 7 | No features found on any |
+| 46 general datasets, up to 6,000 rows each | Better on 18, worse on 3 | Better on 8, worse on 3 |
+| Average change in deviance | 6% lower | 2% lower |
+| 9 insurance sets, 18,000 to 413,000 rows | No real change on any | No features found on any |
 
-On French motor claims, which did guide the settings, the GLM went from explaining 5.3% to 6.4% of the
-deviance on unseen policies.
+The settings were chosen on 68 other datasets, but an earlier run on these 46 exposed a flaw that is now
+fixed, so the figures are slightly flattering. One GLM result, on claim severity, is missing.
 
-For the GLM, fitting usually takes 5 to 7 times as long, which is still seconds on most
-data. XGBoost takes about twice as long.
+French motor claims show why the target matters. The share of deviance the GLM explains, averaged over
+three splits:
+
+| Target | Plain | + features | Interactions | Both |
+| --- | --- | --- | --- | --- |
+| `ClaimNb` as published | 5.3% | 6.4% | 6.9% | 7.2% |
+| Only claims with a recorded cost | 4.8% | 5.1% | 5.3% | 5.3% |
+
+Most of the gain on the published column comes from claims with no recorded cost, so it is a quirk of
+the data and not risk.
+
+The GLM usually takes 4 to 10 times as long to fit, and XGBoost about twice as long.
 
 - **Look at what was added.** A feature can help and still make no sense, such as a postcode multiplied
   by a room count. Drop it from the list and refit.
