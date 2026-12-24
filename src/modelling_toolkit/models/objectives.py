@@ -1,0 +1,162 @@
+"""What a model assumes about its target, and how to infer it."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+import polars as pl
+
+NAMES = ("poisson", "gamma", "tweedie", "gaussian", "binary")
+_POWERS = {"gaussian": 0.0, "poisson": 1.0, "gamma": 2.0}
+_LARGEST_TYPICAL_COUNT = 50
+_SKEWED = 1.0
+_FEW_CODES = 10
+_MOST_CODES = 100
+_CODE_REPEATS = 5
+_EVEN_SHARE = 0.1  # the rarest class is at least this share of the most common
+
+
+@dataclass(frozen=True)
+class Objective:
+    """A target distribution. ``power`` relates its variance to its mean (none for binary)."""
+
+    name: str
+    power: float | None
+
+    @classmethod
+    def named(cls, name: str, tweedie_power: float = 1.5) -> Objective:
+        if name not in NAMES:
+            raise ValueError(f"objective must be 'auto' or one of {NAMES}, not {name!r}.")
+        if not 1 < tweedie_power < 2:
+            raise ValueError("tweedie_power must be between 1 and 2.")
+        return cls(name, tweedie_power if name == "tweedie" else _POWERS.get(name))
+
+    @property
+    def link(self) -> str:
+        return {"gaussian": "identity", "binary": "logit"}.get(self.name, "log")
+
+    @property
+    def per_unit(self) -> bool:
+        """Whether the target is modelled per unit of exposure."""
+        return self.name != "binary"
+
+    def inverse_link(self, eta: np.ndarray) -> np.ndarray:
+        if self.link == "log":
+            return np.exp(eta)
+        return 1 / (1 + np.exp(-eta)) if self.link == "logit" else eta
+
+    def variance(self, mean: np.ndarray) -> np.ndarray:
+        return mean * (1 - mean) if self.power is None else mean**self.power
+
+    def deviance(self, actual: np.ndarray, expected: np.ndarray, weight: np.ndarray) -> float:
+        """Mean deviance per unit of weight."""
+        return float(np.average(self._unit_deviance(actual, expected), weights=weight))
+
+    def _unit_deviance(self, y: np.ndarray, mu: np.ndarray) -> np.ndarray:
+        p = self.power
+        if p == 0:
+            return (y - mu) ** 2
+        with np.errstate(divide="ignore", invalid="ignore"):
+            if p is None:
+                mu = np.clip(mu, 1e-15, 1 - 1e-15)
+                return -2 * np.where(y > 0, np.log(mu), np.log1p(-mu))
+            if p == 1:
+                return 2 * (np.where(y > 0, y * np.log(y / mu), 0) - y + mu)
+            if p == 2:
+                return 2 * (np.log(mu / y) + y / mu - 1)
+        return 2 * (
+            y ** (2 - p) / ((1 - p) * (2 - p))
+            - y * mu ** (1 - p) / (1 - p)
+            + mu ** (2 - p) / (2 - p)
+        )
+
+    def check(self, target: np.ndarray) -> None:
+        lowest = target.min()
+        if (self.name in ("poisson", "tweedie") and lowest < 0) or (
+            self.name == "gamma" and lowest <= 0
+        ):
+            limit = "positive" if self.name == "gamma" else "non-negative"
+            raise ValueError(f"A {self.name} model needs a {limit} target; the lowest is {lowest}.")
+
+
+def infer_objective(target: pl.Series, has_exposure: bool) -> tuple[str, str]:
+    """Choose an objective from the target's values. Returns its name and the reason.
+
+    Raises an error when the values could equally be class codes, ratings or counts, because a
+    wrong guess would give a plausible model of the wrong thing.
+    """
+    if not target.dtype.is_numeric():
+        return "binary", "the target has two classes"
+    values = target.cast(pl.Float64)
+    distinct = values.n_unique()
+    lowest = values.min()
+    if distinct == 2 and not (has_exposure and lowest == 0):
+        return "binary", "the target has two values"
+    whole = bool((values % 1 == 0).all())
+    if whole and not has_exposure and _could_be_codes(values, distinct):
+        raise ValueError(
+            f"{target.name} has {distinct} whole-number values from {lowest:g} to "
+            f"{values.max():g}, which could be classes, ratings or counts. Pass objective="
+            "'gaussian' for a rating or amount, or 'poisson' for a count. More than two classes "
+            "are not supported."
+        )
+    if lowest < 0:
+        return "gaussian", "the target can be negative"
+    positive = values.filter(values > 0)
+    has_zeros = len(positive) < len(values)
+    if whole and has_zeros and (positive.mean() or 0) <= _LARGEST_TYPICAL_COUNT:
+        return "poisson", "the target is a count"
+    if (values.skew() or 0) <= _SKEWED:
+        return "gaussian", "the target is not strongly skewed"
+    if has_zeros:
+        return "tweedie", "the target is skewed, with zeros"
+    return "gamma", "the target is positive and skewed"
+
+
+def _could_be_codes(values: pl.Series, distinct: int) -> bool:
+    """Whether whole numbers look like labels: a few that repeat, or more that are evenly common.
+
+    Counts are exempt when they start at 0 and 0 is the most common. Beyond a few values, amounts
+    are told apart by their tails, where values are rare.
+    """
+    if distinct > _MOST_CODES:
+        return False
+    sizes = values.value_counts()["count"]
+    if distinct <= _FEW_CODES:
+        repeated = len(values) >= _CODE_REPEATS * distinct
+    else:
+        repeated = sizes.min() >= max(_CODE_REPEATS, _EVEN_SHARE * sizes.max())
+    zeros = int((values == 0).sum())
+    others = values.filter(values != 0).value_counts()["count"].max() or 0
+    return repeated and (values.min() != 0 or zeros <= others)
+
+
+def positive_class(target: pl.Series) -> str | float | None:
+    """The class a binary model predicts: the last in order, such as 'yes' over 'no' or 2 over 1.
+
+    None means that the target is already 0 or 1.
+    """
+    if target.dtype == pl.Boolean:
+        return None
+    if target.dtype.is_numeric():
+        classes = target.cast(pl.Float64).unique().sort().to_list()
+        if set(classes) <= {0.0, 1.0}:
+            return None
+    else:
+        classes = sorted(target.cast(pl.String).unique())
+    if len(classes) != 2:
+        raise ValueError(
+            f"{target.name} has {len(classes)} classes. Only numeric and two-class targets are "
+            "supported."
+        )
+    return classes[-1]
+
+
+def as_numbers(target: pl.Series, positive: str | float | None) -> pl.Series:
+    """The target as numbers, with the positive class as 1."""
+    if isinstance(positive, str):
+        target = target.cast(pl.String) == positive
+    elif positive is not None:
+        target = target.cast(pl.Float64) == positive
+    return target.cast(pl.Float64)

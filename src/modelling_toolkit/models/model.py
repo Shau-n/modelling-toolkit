@@ -1,0 +1,135 @@
+"""The fitted Model: predict on new data, inspect, save and load."""
+
+from __future__ import annotations
+
+import io
+import json
+import zipfile
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import polars as pl
+
+from modelling_toolkit.core.cache import Artefact, read_frame, run_stage
+from modelling_toolkit.core.dataset import Dataset
+from modelling_toolkit.core.settings import announce
+from modelling_toolkit.models.encoding import Encoding, encode
+from modelling_toolkit.models.engines import find_engine
+from modelling_toolkit.models.objectives import Objective, as_numbers
+
+CODE = ("core", "data", "models")
+FILE_VERSION = 1
+
+
+class Model:
+    """A fitted model that carries everything it needs to score raw data."""
+
+    def __init__(self, key: str, meta: dict[str, Any], terms: pl.DataFrame, state: bytes) -> None:
+        self.fingerprint = key
+        self.meta = meta
+        self.terms = terms
+        self.engine: str = meta["engine"]
+        self.target: str = meta["target"]
+        self.exposure: str | None = meta["exposure"]
+        self.objective = Objective(meta["objective"], meta["power"])
+        self.encoding = Encoding(meta["numeric"], meta["categorical"])
+        self._state = state
+
+    @classmethod
+    def from_artefact(cls, artefact: Artefact) -> Model:
+        terms = artefact.frame if artefact.frame is not None else read_frame(artefact.path)
+        return cls(artefact.key, artefact.meta, terms, artefact.blob)
+
+    @property
+    def features(self) -> list[str]:
+        return self.encoding.features
+
+    @property
+    def metrics(self) -> dict[str, float | None]:
+        """Statistics on the training data. Use ``EvaluateModel`` for unseen data."""
+        return self.meta["training_metrics"]
+
+    def predict(self, data: Dataset | pl.DataFrame | Any, *, per_unit: bool = False) -> pl.Series:
+        """Expected target for each row.
+
+        The data can be a Dataset or a raw polars or pandas frame. Absent columns, missing values
+        and unseen categories are handled and announced.
+
+        Args:
+            data: rows to score.
+            per_unit: return the rate per unit of exposure, not the expected total.
+        """
+        if not isinstance(data, Dataset):
+            frame = data if isinstance(data, pl.DataFrame) else pl.from_pandas(data)
+            expected, notes = self._predict(frame, per_unit)
+        else:
+
+            def compute() -> tuple[pl.DataFrame, dict[str, Any]]:
+                values, notes = self._predict(data.frame, per_unit)
+                return values.to_frame(), {"notes": notes}
+
+            libraries = ("polars", "numpy", find_engine(self.engine).library)
+            inputs = [self.fingerprint, data.fingerprint, per_unit]
+            artefact = run_stage("predict", inputs, compute, code=CODE, libraries=libraries)
+            frame = artefact.frame if artefact.frame is not None else read_frame(artefact.path)
+            expected, notes = frame["expected"], artefact.meta["notes"]
+        for note in notes:
+            announce(f"Scoring: {note}")
+        return expected
+
+    def _predict(self, frame: pl.DataFrame, per_unit: bool) -> tuple[pl.Series, list[str]]:
+        inputs, notes = encode(frame, self.encoding)
+        rate = find_engine(self.engine).predict(self._state, inputs, self.encoding, self.objective)
+        expected = pl.Series("expected", rate * self.meta["scale"] * self.meta["balance"])
+        if per_unit or self.exposure is None:
+            return expected, notes
+        if self.exposure not in frame.columns:
+            return expected, [*notes, f"No {self.exposure} column, so 1 was assumed for each row."]
+        exposure = frame[self.exposure].cast(pl.Float64, strict=False)
+        return (expected * exposure).alias("expected"), notes
+
+    def actual(self, frame: pl.DataFrame) -> pl.Series:
+        """The target as numbers, with the class being predicted as 1."""
+        return as_numbers(frame[self.target], self.meta["positive_class"])
+
+    def save(self, path: str | Path) -> Path:
+        """Write the model to a single file that ``LoadModel`` reads on any machine."""
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        terms = io.BytesIO()
+        self.terms.write_parquet(terms)
+        header = {"version": FILE_VERSION, "fingerprint": self.fingerprint, "meta": self.meta}
+        with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("model.json", json.dumps(header))
+            archive.writestr("terms.parquet", terms.getvalue())
+            archive.writestr("state.bin", self._state)
+        return path
+
+    def __repr__(self) -> str:
+        meta = self.meta
+        per = f" per unit of {self.exposure}" if self.exposure else ""
+        settings = ", ".join(
+            f"{name}={value:.4g}" for name, value in meta["info"].items() if np.isscalar(value)
+        )
+        lines = [
+            f"Model {self.engine} ({self.objective.name}): {self.target}{per}, "
+            f"{len(self.features)} features, {meta['n_rows']:,} rows",
+            f"  {settings}",
+            f"  training: {format_metrics(self.metrics)}",
+        ]
+        return "\n".join([*lines, *(f"  note: {note}" for note in meta["notes"])])
+
+
+def LoadModel(path: str | Path) -> Model:
+    """Read a model written by ``Model.save``."""
+    with zipfile.ZipFile(path) as archive:
+        header = json.loads(archive.read("model.json"))
+        if header["version"] != FILE_VERSION:
+            raise ValueError(f"{path} uses model file version {header['version']}, not supported.")
+        terms = pl.read_parquet(io.BytesIO(archive.read("terms.parquet")))
+        return Model(header["fingerprint"], header["meta"], terms, archive.read("state.bin"))
+
+
+def format_metrics(metrics: dict[str, float | None]) -> str:
+    return ", ".join(f"{name}={value:.4g}" for name, value in metrics.items() if value is not None)

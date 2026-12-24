@@ -1,0 +1,130 @@
+"""Turn a table into aligned model inputs.
+
+Everything here is learned from training data and stored as plain JSON. New data is matched to it,
+so it may have columns missing, in another order or of another type, and categories never seen.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any
+
+import numpy as np
+import polars as pl
+
+from modelling_toolkit.data.clean import MISSING_SUFFIX, as_text, tidy_values
+
+MAX_LEVELS = 1000
+
+
+@dataclass(frozen=True)
+class Encoding:
+    """What was learned about each feature.
+
+    numeric: median and whether values were missing.
+    categorical: levels, most common first, and whether values were missing.
+    """
+
+    numeric: dict[str, dict[str, Any]]
+    categorical: dict[str, dict[str, Any]]
+
+    @property
+    def features(self) -> list[str]:
+        return [*self.numeric, *self.categorical]
+
+
+@dataclass(frozen=True)
+class Inputs:
+    """Aligned inputs: floats with NaN for missing, and level numbers with -1 for unknown."""
+
+    numeric: dict[str, np.ndarray]
+    codes: dict[str, np.ndarray]
+    n_rows: int
+
+    def take(self, rows: np.ndarray) -> Inputs:
+        return Inputs(
+            {name: values[rows] for name, values in self.numeric.items()},
+            {name: values[rows] for name, values in self.codes.items()},
+            int(rows.sum()),
+        )
+
+
+def learn_encoding(frame: pl.DataFrame, features: list[str]) -> tuple[Encoding, list[str]]:
+    numeric: dict[str, dict[str, Any]] = {}
+    categorical: dict[str, dict[str, Any]] = {}
+    notes: list[str] = []
+    for name in features:
+        column = frame[name]
+        if name.removesuffix(MISSING_SUFFIX) != name:
+            continue  # engines derive these from the column itself, so new data need not have them
+        if column.dtype.is_nested():
+            notes.append(f"{name}: left out, because {column.dtype.base_type()} is not supported.")
+        elif column.drop_nulls().n_unique() + (column.null_count() > 0) < 2:
+            notes.append(f"{name}: left out, because it does not vary in the training data.")
+        elif _is_categorical(column.dtype):
+            counts = column.drop_nulls().cast(pl.String).value_counts().sort(
+                ["count", name], descending=[True, False]
+            )  # fmt: skip
+            if counts.height > MAX_LEVELS:
+                notes.append(f"{name}: only the {MAX_LEVELS:,} most common levels are used.")
+            categorical[name] = {
+                "levels": counts[name].head(MAX_LEVELS).to_list(),
+                "missing": column.null_count() > 0 or counts.height > MAX_LEVELS,
+            }
+        else:
+            values = _as_float(column)
+            median = values.median()
+            numeric[name] = {
+                "median": 0.0 if median is None else median,
+                "missing": values.null_count() > 0,
+            }
+    if not numeric and not categorical:
+        raise ValueError("There are no usable features.")
+    return Encoding(numeric, categorical), notes
+
+
+def encode(frame: pl.DataFrame, encoding: Encoding) -> tuple[Inputs, list[str]]:
+    """Match a table to what was learned, and describe anything that did not fit."""
+    absent = [name for name in encoding.features if name not in frame.columns]
+    notes = [f"Columns absent, so treated as missing: {', '.join(absent)}."] if absent else []
+    frame = tidy_values(frame.select([n for n in encoding.features if n not in absent]))
+    n_rows = frame.height
+
+    numeric = {}
+    for name in encoding.numeric:
+        if name in absent:
+            numeric[name] = np.full(n_rows, np.nan)
+            continue
+        values = _as_float(frame[name])
+        if lost := values.null_count() - frame[name].null_count():
+            notes.append(f"{name}: {lost:,} values are not numbers, so treated as missing.")
+        numeric[name] = values.to_numpy().astype(float)
+
+    codes = {}
+    for name, learned in encoding.categorical.items():
+        if name in absent:
+            codes[name] = np.full(n_rows, -1, dtype=np.int32)
+            continue
+        text = as_text(frame[name])
+        levels = learned["levels"]
+        found = text.replace_strict(
+            levels, list(range(len(levels))), default=-1, return_dtype=pl.Int32
+        ).fill_null(-1)
+        if unseen := int(((found == -1) & text.is_not_null()).sum()):
+            notes.append(f"{name}: {unseen:,} rows have levels not seen in training.")
+        codes[name] = found.to_numpy()
+    return Inputs(numeric, codes, n_rows), notes
+
+
+def _is_categorical(dtype: pl.DataType) -> bool:
+    return dtype in (pl.String, pl.Categorical, pl.Enum)
+
+
+def _as_float(column: pl.Series) -> pl.Series:
+    if column.dtype in (pl.Date, pl.Datetime):
+        return column.cast(pl.Datetime("us")).dt.epoch("us").cast(pl.Float64) / 86_400e6
+    if column.dtype.is_temporal():
+        column = column.to_physical()
+    if _is_categorical(column.dtype):
+        column = column.cast(pl.String)
+    return column.cast(pl.Float64, strict=False)

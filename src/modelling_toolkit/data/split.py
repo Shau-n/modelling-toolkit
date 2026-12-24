@@ -13,6 +13,8 @@ import polars as pl
 from modelling_toolkit.core.cache import Artefact, fingerprint, read_frame, run_stage
 from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.core.settings import announce, settings
+from modelling_toolkit.data.clean import MISSING_SUFFIX
+from modelling_toolkit.data.roles import ask_about, rank_predictors
 
 CODE = ("core", "data")
 PARTS = ("train", "test", "holdout")
@@ -47,6 +49,9 @@ def SplitData(
       when rows are added.
     * otherwise random, balanced on the target.
 
+    The training set also gets ``strongest``, a ranking of how well each feature alone predicts
+    the target. Any that do so suspiciously well are printed as a decision for you.
+
     Compare models on the test set. Keep the holdout for one final check.
 
     Args:
@@ -71,6 +76,12 @@ def SplitData(
             raise ValueError("A split came out empty: there is too little data for these shares.")
         summary = _summarise(frame, data, parts, plan)
         meta = {"method": plan.method, "column": plan.column, "summary": summary, "note": plan.note}
+        target = data.roles.target
+        if target is not None:
+            candidates = [n for n in data.features if not n.endswith(MISSING_SUFFIX)]
+            train_rows = frame.filter(pl.Series(parts == 0))
+            meta["strongest"] = rank_predictors(train_rows, target, candidates)
+            meta["questions"] = ask_about(meta["strongest"], target, data.roles.keep)
         return pl.DataFrame({"part": parts}), meta
 
     inputs = [data.fingerprint, cuts, method, seed]
@@ -84,6 +95,9 @@ def SplitData(
     for line in meta["summary"]:
         announce(f"  {line['part']}: {line['rows']:,} rows{line['detail']}")
 
+    for question in meta.get("questions", []):
+        announce(question)
+
     membership = _Membership(artefact)
     train, test_part, holdout_part = (
         Dataset(
@@ -93,7 +107,8 @@ def SplitData(
             roles=data.roles,
             n_rows=meta["summary"][index]["rows"],
             columns=data.columns,
-            notes=data.notes,
+            notes=[*data.notes, *(meta.get("questions", []) if index == 0 else [])],
+            strongest=meta.get("strongest") if index == 0 else None,
             loader=partial(_take, data, membership, index),
         )
         for index, part in enumerate(PARTS)
@@ -137,15 +152,23 @@ def _choose(frame: pl.DataFrame, data: Dataset, method: str) -> _Plan:
     return _Plan("random", None, note)
 
 
+def latest(times: pl.Series, share: float) -> np.ndarray:
+    """Mark roughly the latest share of rows, never splitting a time value."""
+    counts = times.drop_nulls().value_counts().sort(times.name)
+    after = 1 - (counts["count"].cum_sum() / counts["count"].sum()).to_numpy()
+    cut = min(int(np.abs(after - share).argmin()), max(len(after) - 2, 0))
+    return (times > counts[times.name][cut]).fill_null(False).to_numpy()
+
+
 def _assign(
     frame: pl.DataFrame, data: Dataset, plan: _Plan, cuts: tuple[float, float], seed: int
 ) -> np.ndarray:
     if plan.method == "time":
         return _by_time(frame[plan.column], cuts)
     if plan.method == "group":
-        return _by_group(frame[plan.column], cuts, seed)
+        return by_group(frame[plan.column], cuts, seed)
     target = data.roles.target
-    return _at_random(frame.height, frame[target] if target else None, cuts, seed)
+    return at_random(frame.height, frame[target] if target else None, cuts, seed)
 
 
 def _by_time(times: pl.Series, cuts: tuple[float, float]) -> np.ndarray:
@@ -164,7 +187,7 @@ def _by_time(times: pl.Series, cuts: tuple[float, float]) -> np.ndarray:
     return (later + latest).to_numpy()
 
 
-def _by_group(groups: pl.Series, cuts: tuple[float, float], seed: int) -> np.ndarray:
+def by_group(groups: pl.Series, cuts: tuple[float, ...], seed: int) -> np.ndarray:
     """Hash each identifier to a number in [0, 1). Rows without one are separate groups."""
     keys = groups.cast(pl.String)
     if keys.null_count():
@@ -180,8 +203,8 @@ def _by_group(groups: pl.Series, cuts: tuple[float, float], seed: int) -> np.nda
     return keys.replace_strict(distinct, pl.Series(part), return_dtype=pl.UInt8).to_numpy()
 
 
-def _at_random(
-    rows: int, target: pl.Series | None, cuts: tuple[float, float], seed: int
+def at_random(
+    rows: int, target: pl.Series | None, cuts: tuple[float, ...], seed: int
 ) -> np.ndarray:
     """Shuffle, sort by target, then deal rows out with a low-discrepancy sequence.
 

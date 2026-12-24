@@ -1,22 +1,26 @@
-"""Infer what each column is for: exposure, time, identifiers and leaked copies of the target."""
+"""Infer what each column is for: exposure, time, identifiers and copies of the target."""
 
 from __future__ import annotations
 
 import re
 from collections.abc import Iterable
+from typing import Any
 
+import numpy as np
 import polars as pl
 
 from modelling_toolkit.core.dataset import Exclusion
-from modelling_toolkit.data.association import MIN_ROWS, association, target_views
+from modelling_toolkit.data.association import MIN_ROWS, TargetViews, is_copy, strength
 
 AUTO = "auto"
 
-# On the scale of a correlation. Strong but honest predictors, such as last year's value of the
-# same measure, can exceed 0.9, so those are only pointed out.
-LEAK_THRESHOLD = 0.98
-SUSPECT_THRESHOLD = 0.90
-_LEAK_SAMPLE = 200_000
+# Above either of these, a column alone predicts the target so well that it may have been recorded
+# afterwards. Only the user can tell, because honest predictors, such as last year's premium, can be
+# just as strong. So these columns are asked about, never dropped.
+ASK_ASSOCIATION = 0.90
+ASK_AUC = 0.90
+_MOST_QUESTIONS = 5
+_STRENGTH_SAMPLE = 200_000
 
 _MIN_KEY_ROWS = 20
 _IDENTIFIER_SHARE = 0.05  # an ID-named column needs at least this many distinct values per row
@@ -26,7 +30,17 @@ _EXPOSURE = re.compile(
     r"^((earned|policy|vehicle|car|risk)_)?(exposures?|years_exposed|vehicle_years|policy_years"
     r"|car_years|life_years)(_(years?|yrs?|days|months))?$"
 )
-_ID_NAME = re.compile(r"(^|_)(id|ids|key|uuid|guid|number|no|ref|reference|index)$|^id_|^row_nr$")
+# "policy_id" is certainly an identifier. "policy_number" is one only because of the first word,
+# while "claims_no" and "price_index" may well be quantities.
+_ID_NAME = re.compile(r"(^|_)(ids?|key|uuid|guid)$|^id_|^row_nr$")
+_NUMBER_NAME = re.compile(r"(^|_)(number|no|ref|reference|index)$")
+# Things whose rows must stay on one side of a split, because their history repeats.
+_ENTITY = re.compile(
+    r"(^|_)(policy|policyholder|pol|customer|cust|client|member|insured|person|patient|subject"
+    r"|account|contract|household|user|employee|driver|claimant|claim)(_|$)"
+)
+_BARE_ID = re.compile(r"^(row_)?(ids?|key|uuid|guid)$")
+_MIN_ENTITIES = 20
 _TIME_YEAR = re.compile(
     r"^((accident|loss|uw|underwriting|policy|calendar|financial|fiscal|inception|renewal)_)?year$"
 )
@@ -94,29 +108,54 @@ def _is_calendar_year(column: pl.Series) -> bool:
 
 def find_identifiers(
     frame: pl.DataFrame, columns: Iterable[str]
-) -> tuple[dict[str, Exclusion], str | None]:
-    """Find keys and near-unique text. Also return the coarsest identifier that repeats."""
+) -> tuple[dict[str, Exclusion], str | None, list[str]]:
+    """Find identifiers and near-unique text.
+
+    Returns the columns to exclude, the identifier to group splits by, and decisions for the user.
+    """
     found: dict[str, Exclusion] = {}
-    repeated: dict[str, int] = {}
+    entities: dict[str, int] = {}
+    others: dict[str, int] = {}
+    notes: list[str] = []
     rows = frame.height
     if rows < _MIN_KEY_ROWS:
-        return found, None
+        return found, None, notes
     for name in columns:
         column = frame[name]
         is_text = column.dtype in (pl.String, pl.Categorical, pl.Enum)
         if not (is_text or _is_whole(column)):
             continue
+        plain = normalise(name)
         distinct = column.drop_nulls().n_unique()
-        unique = distinct == rows
-        named = bool(_ID_NAME.search(normalise(name)))
-        if unique and (is_text or named or _is_sequence(column)):
+        varied = distinct > max(_IDENTIFIER_SHARE * rows, 1)
+        named = bool(_ID_NAME.search(plain))
+        numbered = bool(_NUMBER_NAME.search(plain))
+        entity = bool(_BARE_ID.search(plain) or _ENTITY.search(plain)) and (named or numbered)
+        if distinct == rows and (is_text or named or numbered or _is_sequence(column)):
             found[name] = Exclusion("key", "a different value on every row, so it is a key")
-        elif named and distinct > max(_IDENTIFIER_SHARE * rows, 1):
+        elif (named or numbered) and varied or entity and distinct >= _MIN_ENTITIES:
             found[name] = Exclusion("key", f"named like an identifier, {distinct:,} values")
-            repeated[name] = distinct
+            (entities if entity else others)[name] = distinct
+        elif named and distinct > 2:  # two values make a flag, not an identifier
+            found[name] = Exclusion(
+                "undecided", f"an identifier with only {distinct:,} values, which could be a factor"
+            )
+            notes.append(
+                f"Decision needed on {name}: it is left out for now. To use it as a category, "
+                f"pass keep={[name]}. To keep each one's rows on one side of the split, pass "
+                f"group={name!r}. To settle leaving it out, pass exclude={[name]}."
+            )
         elif is_text and distinct > _TEXT_SHARE * rows:
             found[name] = Exclusion("text", f"text that rarely repeats, {distinct:,} values")
-    return found, min(repeated, key=repeated.get) if repeated else None
+    repeated = entities or others
+    # The coarsest one, because a customer can hold several policies.
+    return found, min(repeated, key=repeated.get) if repeated else None, notes
+
+
+def is_identifier_name(name: str) -> bool:
+    plain = normalise(name)
+    numbered = _NUMBER_NAME.search(plain) and _ENTITY.search(plain)
+    return bool(_ID_NAME.search(plain) or numbered)
 
 
 def _is_whole(column: pl.Series) -> bool:
@@ -130,27 +169,60 @@ def _is_sequence(column: pl.Series) -> bool:
     return column.max() - column.min() + 1 == len(column)
 
 
-def find_leakage(
-    frame: pl.DataFrame, target: str, columns: Iterable[str]
-) -> tuple[dict[str, Exclusion], list[str]]:
-    """Find columns that all but determine the target."""
+def find_copies(frame: pl.DataFrame, target: str, columns: Iterable[str]) -> dict[str, Exclusion]:
+    """Find columns that repeat the target exactly, in any coding."""
     known = frame.filter(pl.col(target).is_not_null())
-    if known.height < MIN_ROWS:
-        return {}, []
-    if known.height > _LEAK_SAMPLE:
-        known = known.sample(_LEAK_SAMPLE, seed=0)
-    views = target_views(known[target])
-    found: dict[str, Exclusion] = {}
-    notes: list[str] = []
+    reason = f"gives away {target} exactly, so it is a copy or was recorded afterwards"
+    return {
+        name: Exclusion("leakage", reason)
+        for name in columns
+        if is_copy(known[name], known[target])
+    }
+
+
+def rank_predictors(
+    frame: pl.DataFrame, target: str, columns: Iterable[str]
+) -> list[dict[str, Any]]:
+    """Score how well each column alone predicts the target, strongest first.
+
+    Call this on training rows only: what it shows influences which features are chosen.
+    """
+    known = frame.filter(pl.col(target).is_not_null())
+    if known.height < MIN_ROWS or known[target].n_unique() < 2:
+        return []
+    if known.height > _STRENGTH_SAMPLE:
+        known = known.sample(_STRENGTH_SAMPLE, seed=0)
+    views = TargetViews.of(known[target])
+    rows = []
     for name in columns:
-        strength = association(known[name], views)
-        if strength >= LEAK_THRESHOLD:
-            found[name] = Exclusion(
-                "leakage", f"almost determines {target} (association {strength:.3f})"
-            )
-        elif strength >= SUSPECT_THRESHOLD:
-            notes.append(
-                f"{name}: strongly associated with {target} ({strength:.3f}) and kept. "
-                "Check that it is known before the outcome, or pass exclude=."
-            )
-    return found, notes
+        association, auc = strength(known[name], views, np.random.default_rng(0))
+        if association is not None or auc is not None:
+            rows.append({"column": name, "association": association, "auc": auc})
+    return sorted(rows, key=lambda row: -max(row["association"] or 0, 2 * (row["auc"] or 0.5) - 1))
+
+
+def ask_about(ranked: list[dict[str, Any]], target: str, settled: Iterable[str]) -> list[str]:
+    """Ask whether the strongest predictors were known in time, except those already settled."""
+    settled = set(settled)
+    doubtful = [
+        row
+        for row in ranked
+        if row["column"] not in settled
+        and ((row["association"] or 0) >= ASK_ASSOCIATION or (row["auc"] or 0) >= ASK_AUC)
+    ]
+    if not doubtful:
+        return []
+    listed = ", ".join(f"{row['column']} ({_describe(row)})" for row in doubtful[:_MOST_QUESTIONS])
+    more = len(doubtful) - _MOST_QUESTIONS
+    if more > 0:
+        listed += f" and {more} more (see strongest)"
+    return [
+        f"Decision needed: was this known before {target}? Alone, these predict it very well: "
+        f"{listed}. They are kept for now. In LoadData, pass exclude= for any that were not "
+        "known, and keep= for the rest to settle this."
+    ]
+
+
+def _describe(row: dict[str, Any]) -> str:
+    scores = {"association": row["association"], "AUC": row["auc"]}
+    return ", ".join(f"{name} {value:.3f}" for name, value in scores.items() if value is not None)

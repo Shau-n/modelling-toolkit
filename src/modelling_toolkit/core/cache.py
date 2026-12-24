@@ -16,7 +16,7 @@ import os
 import shutil
 import tempfile
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from functools import lru_cache
 from importlib.metadata import PackageNotFoundError, version
@@ -29,6 +29,8 @@ from modelling_toolkit.core.settings import announce, settings
 
 META_FILE = "meta.json"
 DATA_FILE = "data.parquet"
+BLOB_FILE = "blob.bin"
+PARTIAL_PREFIX = ".partial-"
 LIBRARIES = ("polars", "numpy")
 _PACKAGE_ROOT = Path(__file__).resolve().parent.parent
 
@@ -43,10 +45,33 @@ def fingerprint(*parts: Any) -> str:
 
 
 def fingerprint_frame(frame: pl.DataFrame) -> str:
-    """Hash a frame's contents, column names and types."""
-    buffer = io.BytesIO()
-    frame.rechunk().write_ipc(buffer)
-    return hashlib.blake2b(buffer.getbuffer(), digest_size=12).hexdigest()
+    """Hash a frame's contents, column names and types.
+
+    Equal frames hash alike however they were made. Hashing a file format or the memory layout
+    would not guarantee that: null flags may be stored or left out, the bytes beneath nulls are
+    arbitrary, and categorical codes depend on the order in which the categories were met.
+    """
+    digest = hashlib.blake2b(digest_size=12)
+    for column in frame.get_columns():
+        digest.update(fingerprint(column.name, str(column.dtype), len(column)).encode())
+        for part in _canonical_bytes(column):
+            digest.update(part)
+    return digest.hexdigest()
+
+
+def _canonical_bytes(column: pl.Series) -> Iterator[bytes]:
+    dtype = column.dtype
+    if dtype.is_nested() or dtype in (pl.Binary, pl.Object):
+        yield repr(column.to_list()).encode()
+        return
+    yield column.is_null().to_numpy().tobytes()
+    if dtype.is_float() or dtype.is_integer() or dtype.is_temporal() or dtype == pl.Boolean:
+        numbers = column.to_physical()
+        yield numbers.fill_null(pl.Series([0]).cast(numbers.dtype)[0]).to_numpy().tobytes()
+        return
+    text = column.cast(pl.String).fill_null("")
+    yield text.str.len_bytes().to_numpy().tobytes()
+    yield text.str.join("")[0].encode()
 
 
 def fingerprint_file(path: Path, *, force: bool = False) -> str:
@@ -93,41 +118,52 @@ def _version(library: str) -> str | None:
 
 @dataclass
 class Artefact:
-    """A stage result: metadata now, and the frame either in memory or on disk."""
+    """A stage result: metadata now, and the frame either in memory or on disk.
+
+    ``blob`` holds anything that is neither, such as a fitted booster.
+    """
 
     key: str
     meta: dict[str, Any]
     path: Path | None
     frame: pl.DataFrame | None
     hit: bool
+    blob: bytes = b""
 
 
 def run_stage(
     stage: str,
     inputs: Iterable[Any],
-    compute: Callable[[], tuple[pl.DataFrame, dict[str, Any]]],
+    compute: Callable[
+        [], tuple[pl.DataFrame, dict[str, Any]] | tuple[pl.DataFrame, dict[str, Any], bytes]
+    ],
     *,
     code: tuple[str, ...],
     libraries: tuple[str, ...] = LIBRARIES,
     force: bool = False,
 ) -> Artefact:
-    """Return the cached result of a stage, or compute and store it."""
+    """Return the cached result of a stage, or compute and store it.
+
+    ``compute`` returns a frame and a metadata dictionary, and optionally some bytes.
+    """
     versions = {name: _version(name) for name in libraries}
     key = fingerprint(stage, list(inputs), code_fingerprint(code), versions)
     folder = settings.cache_dir / stage / key
 
     if not force and (meta := _read_meta(folder)) is not None:
-        return Artefact(key, meta, folder / DATA_FILE, None, hit=True)
+        blob = (folder / BLOB_FILE).read_bytes() if (folder / BLOB_FILE).exists() else b""
+        return Artefact(key, meta, folder / DATA_FILE, None, hit=True, blob=blob)
 
-    frame, meta = compute()
+    frame, meta, *rest = compute()
+    blob = rest[0] if rest else b""
     # A round trip makes a fresh result identical to a cached one (tuples become lists, and so on).
     meta = json.loads(json.dumps(meta, default=str))
     try:
-        _write(folder, frame, meta, force=force)
+        _write(folder, frame, meta, blob, force=force)
     except OSError as error:
         announce(f"Could not write to the cache, continuing without it: {error}")
-        return Artefact(key, meta, None, frame, hit=False)
-    return Artefact(key, meta, folder / DATA_FILE, frame, hit=False)
+        return Artefact(key, meta, None, frame, hit=False, blob=blob)
+    return Artefact(key, meta, folder / DATA_FILE, frame, hit=False, blob=blob)
 
 
 def read_frame(path: Path) -> pl.DataFrame:
@@ -152,6 +188,8 @@ def _read_meta(folder: Path) -> dict[str, Any] | None:
     try:
         saved = json.loads((folder / META_FILE).read_text(encoding="utf-8"))
         intact = saved["data_bytes"] == (folder / DATA_FILE).stat().st_size
+        if saved["blob_bytes"]:
+            intact &= saved["blob_bytes"] == (folder / BLOB_FILE).stat().st_size
         return saved["meta"] if intact else None
     except (OSError, ValueError, KeyError, TypeError):
         return None
@@ -167,7 +205,9 @@ def _prepare_root() -> Path:
     return root
 
 
-def _write(folder: Path, frame: pl.DataFrame, meta: dict[str, Any], *, force: bool) -> None:
+def _write(
+    folder: Path, frame: pl.DataFrame, meta: dict[str, Any], blob: bytes, *, force: bool
+) -> None:
     """Write to a temporary folder and rename it, so an interrupted run leaves no partial entry.
 
     If a simultaneous run has stored the same entry first, that one is kept: another process may
@@ -175,10 +215,16 @@ def _write(folder: Path, frame: pl.DataFrame, meta: dict[str, Any], *, force: bo
     """
     root = _prepare_root()
     folder.parent.mkdir(exist_ok=True)
-    partial = Path(tempfile.mkdtemp(prefix=".partial-", dir=root))
+    partial = Path(tempfile.mkdtemp(prefix=PARTIAL_PREFIX, dir=root))
     try:
         frame.write_parquet(partial / DATA_FILE, compression="zstd", compression_level=1)
-        saved = {"data_bytes": (partial / DATA_FILE).stat().st_size, "meta": meta}
+        if blob:
+            (partial / BLOB_FILE).write_bytes(blob)
+        saved = {
+            "data_bytes": (partial / DATA_FILE).stat().st_size,
+            "blob_bytes": len(blob),
+            "meta": meta,
+        }
         (partial / META_FILE).write_text(json.dumps(saved), encoding="utf-8")
         try:
             partial.replace(folder)  # fails if the entry exists
@@ -200,25 +246,40 @@ def _entries(stage: str | None) -> list[Path]:
     return [meta.parent for meta in settings.cache_dir.glob(pattern)]
 
 
+def _interrupted() -> list[Path]:
+    """Folders left behind by a process that was killed while writing."""
+    return list(settings.cache_dir.glob(f"{PARTIAL_PREFIX}*"))
+
+
 def cache_info() -> pl.DataFrame:
-    """List cached artefacts with their size and age, largest first."""
+    """List cached artefacts with their size and age, largest first.
+
+    Remains of interrupted writes are listed under the stage "(interrupted)".
+    """
     rows = [
         {
-            "stage": entry.parent.name,
+            "stage": stage,
             "key": entry.name,
             "megabytes": sum(file.stat().st_size for file in entry.iterdir()) / 1e6,
-            "age_days": (time.time() - (entry / META_FILE).stat().st_mtime) / 86400,
+            "age_days": (time.time() - entry.stat().st_mtime) / 86400,
         }
-        for entry in _entries(None)
+        for stage, entry in [
+            *((entry.parent.name, entry) for entry in _entries(None)),
+            *(("(interrupted)", entry) for entry in _interrupted()),
+        ]
     ]
     schema = {"stage": pl.String, "key": pl.String, "megabytes": pl.Float64, "age_days": pl.Float64}
     return pl.DataFrame(rows, schema=schema).sort("megabytes", descending=True)
 
 
 def clear_cache(stage: str | None = None, *, older_than_days: float = 0) -> int:
-    """Delete cached artefacts, optionally for one stage or above an age. Returns the count."""
+    """Delete cached artefacts, optionally for one stage or above an age. Returns the count.
+
+    Clearing every stage also removes the remains of interrupted writes.
+    """
     cutoff = time.time() - older_than_days * 86400
-    stale = [e for e in _entries(stage) if (e / META_FILE).stat().st_mtime <= cutoff]
+    candidates = _entries(stage) + (_interrupted() if stage is None else [])
+    stale = [entry for entry in candidates if entry.stat().st_mtime <= cutoff]
     for entry in stale:
         shutil.rmtree(entry)
     return len(stale)
