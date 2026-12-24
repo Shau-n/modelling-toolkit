@@ -70,7 +70,7 @@ def SplitData(
 
     def compute() -> tuple[pl.DataFrame, dict[str, Any]]:
         frame = data.frame
-        plan = _choose(frame, data, method)
+        plan = choose_method(frame, data, method)
         parts = _assign(frame, data, plan, cuts, seed)
         if len(np.unique(parts)) < len(PARTS):
             raise ValueError("A split came out empty: there is too little data for these shares.")
@@ -133,7 +133,7 @@ def _take(data: Dataset, membership: _Membership, index: int) -> pl.DataFrame:
     return data.frame.filter(membership.parts == index)
 
 
-def _choose(frame: pl.DataFrame, data: Dataset, method: str) -> _Plan:
+def choose_method(frame: pl.DataFrame, data: Dataset, method: str) -> _Plan:
     """Decide how to split, falling back only when the user has not asked for a method."""
     time, group = data.roles.time, data.roles.group
     if method == "time" and time is None:

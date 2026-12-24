@@ -1,0 +1,39 @@
+name: Public dataset audit
+
+# Runs only when something that could change the result does: the data and package versions are fixed.
+# Not a required check.
+on:
+  pull_request:
+    paths: ["src/**", "audit/**", "uv.lock", ".github/workflows/audit.yml"]
+  # Saves the datasets where every pull request can reuse them, to spare OpenML repeat downloads.
+  push:
+    branches: [main]
+    paths: ["src/**", "audit/**", "uv.lock", ".github/workflows/audit.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: audit-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.14"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: audit/data
+          key: audit-data-${{ hashFiles('audit/datasets.json') }}
+      - run: uv sync --locked
+      - run: uv run --no-sync python audit/public_data.py --report report.md
+      - if: always()
+        run: if [ -f report.md ]; then cat report.md >> "$GITHUB_STEP_SUMMARY"; fi

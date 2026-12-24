@@ -1,0 +1,1304 @@
+{
+ "3": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": [],
+  "objective": "binary",
+  "scores": {
+   "glm": 0.8199,
+   "xgboost": 0.9146
+  }
+ },
+ "6": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": []
+ },
+ "11": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": [],
+  "objective": "refused",
+  "reason": "class has 3 classes. Only numeric and two-class targets are supported."
+ },
+ "12": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": []
+ },
+ "14": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": []
+ },
+ "15": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": [],
+  "objective": "binary",
+  "scores": {
+   "glm": 0.9041,
+   "xgboost": 0.8717
+  }
+ },
+ "16": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": []
+ },
+ "18": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": [],
+  "objective": "refused",
+  "reason": "class has 10 whole-number values from 1 to 10, which could be classes, ratings or counts. Pass objective='gaussian' for a rating or amount, or 'poisson' for a count. More than two classes are not supp"
+ },
+ "22": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": [],
+  "objective": "refused",
+  "reason": "class has 10 whole-number values from 1 to 10, which could be classes, ratings or counts. Pass objective='gaussian' for a rating or amount, or 'poisson' for a count. More than two classes are not supp"
+ },
+ "23": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": [],
+  "objective": "refused",
+  "reason": "Contraceptive_method_used has 3 whole-number values from 1 to 3, which could be classes, ratings or counts. Pass objective='gaussian' for a rating or amount, or 'poisson' for a count. More than two cl"
+ },
+ "28": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [
+   "input1",
+   "input40"
+  ],
+  "marked": {},
+  "misread": []
+ },
+ "29": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": [
+   "A11",
+   "A14"
+  ],
+  "objective": "binary",
+  "scores": {
+   "glm": 0.5828,
+   "xgboost": 0.4635
+  }
+ },
+ "31": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": [],
+  "objective": "binary",
+  "scores": {
+   "glm": 0.151,
+   "xgboost": 0.134
+  }
+ },
+ "32": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": [],
+  "objective": "refused",
+  "reason": "class has 10 whole-number values from 0 to 9, which could be classes, ratings or counts. Pass objective='gaussian' for a rating or amount, or 'poisson' for a count. More than two classes are not suppo"
+ },
+ "37": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": [],
+  "objective": "binary",
+  "scores": {
+   "glm": 0.191,
+   "xgboost": 0.1778
+  }
+ },
+ "38": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [
+   "TBG",
+   "TBG_measured"
+  ],
+  "marked": {},
+  "misread": [],
+  "objective": "binary",
+  "scores": {
+   "glm": 0.5863,
+   "xgboost": 0.8778
+  }
+ },
+ "44": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": [],
+  "objective": "binary",
+  "scores": {
+   "glm": 0.7634,
+   "xgboost": 0.7858
+  }
+ },
+ "46": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [
+   "Instance_name"
+  ],
+  "marked": {
+   "Instance_name": "excluded"
+  },
+  "misread": []
+ },
+ "50": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": [],
+  "objective": "binary",
+  "scores": {
+   "glm": 0.6217,
+   "xgboost": 0.8765
+  }
+ },
+ "54": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": [],
+  "objective": "refused",
+  "reason": "Class has 4 classes. Only numeric and two-class targets are supported."
+ },
+ "151": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": []
+ },
+ "182": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": [],
+  "objective": "refused",
+  "reason": "class has 6 whole-number values from 1 to 7, which could be classes, ratings or counts. Pass objective='gaussian' for a rating or amount, or 'poisson' for a count. More than two classes are not suppor"
+ },
+ "188": {
+  "status": "ok",
+  "exposure": null,
+  "time": "Year",
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": [],
+  "objective": "refused",
+  "reason": "Utility has 5 classes. Only numeric and two-class targets are supported."
+ },
+ "300": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": []
+ },
+ "307": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": [],
+  "objective": "refused",
+  "reason": "Class has 11 classes. Only numeric and two-class targets are supported."
+ },
+ "458": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [
+   "BookID"
+  ],
+  "marked": {},
+  "misread": []
+ },
+ "469": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": [],
+  "objective": "refused",
+  "reason": "Prevention has 6 classes. Only numeric and two-class targets are supported."
+ },
+ "1049": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": [],
+  "objective": "binary",
+  "scores": {
+   "glm": 0.3645,
+   "xgboost": 0.4362
+  }
+ },
+ "1050": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": [],
+  "objective": "binary",
+  "scores": {
+   "glm": 0.2748,
+   "xgboost": 0.2325
+  }
+ },
+ "1053": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": [],
+  "objective": "binary",
+  "scores": {
+   "glm": 0.0943,
+   "xgboost": 0.1113
+  }
+ },
+ "1063": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": [],
+  "objective": "binary",
+  "scores": {
+   "glm": 0.2997,
+   "xgboost": 0.3058
+  }
+ },
+ "1067": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": [],
+  "objective": "binary",
+  "scores": {
+   "glm": 0.1202,
+   "xgboost": 0.1033
+  }
+ },
+ "1068": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": [],
+  "objective": "binary",
+  "scores": {
+   "glm": 0.2467,
+   "xgboost": 0.3137
+  }
+ },
+ "1461": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": []
+ },
+ "1462": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": [],
+  "objective": "binary",
+  "scores": {
+   "glm": 0.8398,
+   "xgboost": 0.959
+  }
+ },
+ "1464": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": [],
+  "objective": "binary",
+  "scores": {
+   "glm": 0.1102,
+   "xgboost": 0.064
+  }
+ },
+ "1468": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": []
+ },
+ "1475": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": [],
+  "objective": "refused",
+  "reason": "Class has 6 whole-number values from 1 to 6, which could be classes, ratings or counts. Pass objective='gaussian' for a rating or amount, or 'poisson' for a count. More than two classes are not suppor"
+ },
+ "1480": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": [],
+  "objective": "binary",
+  "scores": {
+   "glm": 0.023,
+   "xgboost": 0.0105
+  }
+ },
+ "1485": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": []
+ },
+ "1486": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": []
+ },
+ "1487": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": []
+ },
+ "1489": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": [],
+  "objective": "binary",
+  "scores": {
+   "glm": 0.3827,
+   "xgboost": 0.5179
+  }
+ },
+ "1494": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": [],
+  "objective": "binary",
+  "scores": {
+   "glm": 0.623,
+   "xgboost": 0.6034
+  }
+ },
+ "1497": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": [],
+  "objective": "refused",
+  "reason": "Class has 4 whole-number values from 1 to 4, which could be classes, ratings or counts. Pass objective='gaussian' for a rating or amount, or 'poisson' for a count. More than two classes are not suppor"
+ },
+ "1501": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": []
+ },
+ "1510": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": [],
+  "objective": "binary",
+  "scores": {
+   "glm": 0.8037,
+   "xgboost": 0.8522
+  }
+ },
+ "1590": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": []
+ },
+ "4134": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": []
+ },
+ "4534": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": [],
+  "objective": "binary",
+  "scores": {
+   "glm": 0.7787,
+   "xgboost": 0.857
+  }
+ },
+ "4538": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": [],
+  "objective": "refused",
+  "reason": "Phase has 5 classes. Only numeric and two-class targets are supported."
+ },
+ "6332": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": "job_number",
+  "excluded": [
+   "cylinder_division",
+   "cylinder_number",
+   "ink_color",
+   "job_number"
+  ],
+  "marked": {
+   "timestamp": "silent",
+   "cylinder_number": "excluded"
+  },
+  "misread": [],
+  "objective": "binary",
+  "scores": {
+   "glm": 0.0234,
+   "xgboost": 0.2189
+  }
+ },
+ "23381": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": [],
+  "objective": "binary",
+  "scores": {
+   "glm": -0.1136,
+   "xgboost": 0.0108
+  }
+ },
+ "23517": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": []
+ },
+ "40499": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": [],
+  "objective": "refused",
+  "reason": "Class has 11 whole-number values from 1 to 11, which could be classes, ratings or counts. Pass objective='gaussian' for a rating or amount, or 'poisson' for a count. More than two classes are not supp"
+ },
+ "40668": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": []
+ },
+ "40670": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": []
+ },
+ "40701": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [
+   "phone_number"
+  ],
+  "marked": {},
+  "misread": [],
+  "objective": "binary",
+  "scores": {
+   "glm": 0.3241,
+   "xgboost": 0.6065
+  }
+ },
+ "40966": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [
+   "MouseID"
+  ],
+  "marked": {
+   "Genotype": "silent",
+   "Treatment": "silent",
+   "Behavior": "silent",
+   "MouseID": "excluded"
+  },
+  "misread": []
+ },
+ "40975": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": [],
+  "objective": "refused",
+  "reason": "class has 4 classes. Only numeric and two-class targets are supported."
+ },
+ "40978": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": []
+ },
+ "40979": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": []
+ },
+ "40982": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": [],
+  "objective": "refused",
+  "reason": "target has 7 classes. Only numeric and two-class targets are supported."
+ },
+ "40983": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": [],
+  "objective": "binary",
+  "scores": {
+   "glm": 0.6507,
+   "xgboost": 0.7692
+  }
+ },
+ "40984": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [
+   "region.pixel.count"
+  ],
+  "marked": {
+   "region.centroid.col": "silent",
+   "region.centroid.row": "silent",
+   "region.pixel.count": "excluded"
+  },
+  "misread": [],
+  "objective": "refused",
+  "reason": "class has 7 classes. Only numeric and two-class targets are supported."
+ },
+ "40994": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {
+   "Study": "silent",
+   "Run": "silent"
+  },
+  "misread": [],
+  "objective": "binary",
+  "scores": {
+   "glm": 0.2164,
+   "xgboost": 0.4608
+  }
+ },
+ "41021": {
+  "status": "ok",
+  "exposure": null,
+  "time": "Year",
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": [],
+  "objective": "gaussian",
+  "scores": {
+   "glm": 0.946,
+   "xgboost": 0.9372
+  }
+ },
+ "41027": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": []
+ },
+ "41214": {
+  "status": "ok",
+  "exposure": "Exposure",
+  "time": null,
+  "group": null,
+  "excluded": [
+   "IDpol"
+  ],
+  "marked": {},
+  "misread": []
+ },
+ "41215": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": "IDpol",
+  "excluded": [
+   "IDpol"
+  ],
+  "marked": {},
+  "misread": []
+ },
+ "44956": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": [],
+  "objective": "gamma",
+  "scores": {
+   "glm": 0.6369,
+   "xgboost": 0.6213
+  }
+ },
+ "44957": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": [],
+  "objective": "gaussian",
+  "scores": {
+   "glm": 0.5435,
+   "xgboost": 0.9245
+  }
+ },
+ "44958": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {
+   "verification.result": "silent"
+  },
+  "misread": [],
+  "objective": "gamma",
+  "scores": {
+   "glm": 0.863,
+   "xgboost": 0.9984
+  }
+ },
+ "44959": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": [],
+  "objective": "gaussian",
+  "scores": {
+   "glm": 0.8525,
+   "xgboost": 0.934
+  }
+ },
+ "44960": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {
+   "cooling_load": "warned"
+  },
+  "misread": [],
+  "objective": "gaussian",
+  "scores": {
+   "glm": 0.9942,
+   "xgboost": 0.9963
+  }
+ },
+ "44962": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": [],
+  "objective": "tweedie",
+  "scores": {
+   "glm": -0.2476,
+   "xgboost": -0.0078
+  }
+ },
+ "44963": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": []
+ },
+ "44964": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": []
+ },
+ "44965": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {
+   "longitude": "warned"
+  },
+  "misread": []
+ },
+ "44966": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [
+   "area_largest"
+  ],
+  "marked": {
+   "m_class_flares": "silent",
+   "x_class_flares": "silent"
+  },
+  "misread": [],
+  "objective": "poisson",
+  "scores": {
+   "glm": 0.3744,
+   "xgboost": 0.2365
+  }
+ },
+ "44967": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {
+   "G1": "silent",
+   "G2": "warned"
+  },
+  "misread": [],
+  "objective": "poisson",
+  "scores": {
+   "glm": 0.7107,
+   "xgboost": 0.7139
+  }
+ },
+ "44969": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {
+   "gt_turbine_decay_state_coefficient": "silent"
+  },
+  "misread": [],
+  "objective": "gaussian",
+  "scores": {
+   "glm": 0.9127,
+   "xgboost": 0.9979
+  }
+ },
+ "44970": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": [],
+  "objective": "gaussian",
+  "scores": {
+   "glm": 0.6082,
+   "xgboost": 0.616
+  }
+ },
+ "44971": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": [],
+  "objective": "refused",
+  "reason": "quality has 7 whole-number values from 3 to 9, which could be classes, ratings or counts. Pass objective='gaussian' for a rating or amount, or 'poisson' for a count. More than two classes are not supp"
+ },
+ "44972": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": [],
+  "objective": "refused",
+  "reason": "quality has 6 whole-number values from 3 to 8, which could be classes, ratings or counts. Pass objective='gaussian' for a rating or amount, or 'poisson' for a count. More than two classes are not supp"
+ },
+ "44973": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {
+   "stabf": "silent"
+  },
+  "misread": [],
+  "objective": "gaussian",
+  "scores": {
+   "glm": 0.8667,
+   "xgboost": 0.962
+  }
+ },
+ "44974": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": "id",
+  "excluded": [
+   "id"
+  ],
+  "marked": {
+   "umem": "silent",
+   "id": "excluded"
+  },
+  "misread": []
+ },
+ "44975": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {
+   "energy1": "silent",
+   "energy2": "silent",
+   "energy3": "silent",
+   "energy4": "silent",
+   "energy5": "silent",
+   "energy6": "silent",
+   "energy7": "silent",
+   "energy8": "silent",
+   "energy9": "silent",
+   "energy10": "silent",
+   "energy11": "silent",
+   "energy12": "silent"
+  },
+  "misread": []
+ },
+ "44976": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {
+   "V23": "silent",
+   "V24": "silent",
+   "V25": "silent",
+   "V26": "silent",
+   "V27": "silent",
+   "V28": "silent"
+  },
+  "misread": []
+ },
+ "44977": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": []
+ },
+ "44978": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": [],
+  "objective": "gaussian",
+  "scores": {
+   "glm": 0.9766,
+   "xgboost": 0.9858
+  }
+ },
+ "44979": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": []
+ },
+ "44980": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": [],
+  "objective": "gaussian",
+  "scores": {
+   "glm": 0.444,
+   "xgboost": 0.7905
+  }
+ },
+ "44981": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": [],
+  "objective": "gaussian",
+  "scores": {
+   "glm": 0.1685,
+   "xgboost": 0.6351
+  }
+ },
+ "44983": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {
+   "PARCELNO": "silent"
+  },
+  "misread": []
+ },
+ "44984": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": []
+ },
+ "44987": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": [],
+  "objective": "tweedie",
+  "scores": {
+   "glm": 0.8853,
+   "xgboost": 0.8953
+  }
+ },
+ "44989": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": []
+ },
+ "44990": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {
+   "rent_amount": "warned",
+   "property_tax": "silent",
+   "fire_insurance": "warned"
+  },
+  "misread": [],
+  "objective": "gamma",
+  "scores": {
+   "glm": 0.8756,
+   "xgboost": 0.934
+  }
+ },
+ "44992": {
+  "status": "ok",
+  "exposure": null,
+  "time": "GpuVulkan",
+  "group": null,
+  "excluded": [
+   "CpuBaseClock",
+   "GameResolution",
+   "GpuNumberOfExecutionUnits",
+   "GpuOpenGL"
+  ],
+  "marked": {},
+  "misread": [
+   "GpuVulkan"
+  ]
+ },
+ "44993": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {
+   "wght": "silent"
+  },
+  "misread": []
+ },
+ "44994": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": [],
+  "objective": "gamma",
+  "scores": {
+   "glm": 0.9297,
+   "xgboost": 0.9437
+  }
+ },
+ "45012": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": []
+ },
+ "45402": {
+  "status": "ok",
+  "exposure": null,
+  "time": null,
+  "group": null,
+  "excluded": [],
+  "marked": {},
+  "misread": [],
+  "objective": "gaussian",
+  "scores": {
+   "glm": 0.6603,
+   "xgboost": 0.6986
+  }
+ }
+}

@@ -51,9 +51,10 @@ class Objective:
 
     def deviance(self, actual: np.ndarray, expected: np.ndarray, weight: np.ndarray) -> float:
         """Mean deviance per unit of weight."""
-        return float(np.average(self._unit_deviance(actual, expected), weights=weight))
+        return float(np.average(self.unit_deviance(actual, expected), weights=weight))
 
-    def _unit_deviance(self, y: np.ndarray, mu: np.ndarray) -> np.ndarray:
+    def unit_deviance(self, y: np.ndarray, mu: np.ndarray) -> np.ndarray:
+        """Deviance of each row, for actual ``y`` and expected ``mu``."""
         p = self.power
         if p == 0:
             return (y - mu) ** 2

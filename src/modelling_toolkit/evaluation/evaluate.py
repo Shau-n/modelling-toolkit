@@ -10,6 +10,7 @@ import polars as pl
 
 from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.core.settings import announce, settings
+from modelling_toolkit.evaluation.bins import equal_bins, range_label
 from modelling_toolkit.models.metrics import summarise
 from modelling_toolkit.models.model import Model, format_metrics
 
@@ -84,7 +85,7 @@ class Evaluation:
             raise ValueError(f"{column!r} is not in the data. Columns: {self._features}")
         values = self.frame[column]
         if values.dtype.is_numeric() and values.n_unique() > _MAX_EXACT_LEVELS:
-            return self._tabulate(self._equal_bins(values, bins), column)
+            return self._tabulate(equal_bins(values, self.frame["weight"], bins), column)
         if values.dtype.is_numeric() or values.dtype.is_temporal():
             order = values.rank("dense")
         else:
@@ -101,7 +102,7 @@ class Evaluation:
         bin shows that it is calibrated. ``lift`` is the actual rate over the average.
         """
         rate = self.frame["expected"] / self.frame["weight"]
-        table = self._tabulate(self._equal_bins(rate, bins), "bin")
+        table = self._tabulate(equal_bins(rate, self.frame["weight"], bins), "bin")
         overall = self.frame["actual"].sum() / self.frame["weight"].sum()
         return table.with_columns(
             pl.int_range(1, table.height + 1).cast(pl.String).alias("bin"),
@@ -130,17 +131,6 @@ class Evaluation:
         rate = f"{self.model.target} per {exposure}" if exposure else f"Mean {self.model.target}"
         return f"{self.model.engine}, {self.name}", rate, exposure or "Rows"
 
-    def _equal_bins(self, values: pl.Series, bins: int) -> pl.Series:
-        """Number bins of roughly equal weight. Tied values stay together; missing comes last."""
-        table = pl.DataFrame({"value": values, "weight": self.frame["weight"]})
-        sizes = (
-            table.drop_nulls("value").group_by("value").agg(pl.col("weight").sum()).sort("value")
-        )
-        middle = pl.col("weight").cum_sum() - pl.col("weight") / 2
-        sizes = sizes.select("value", bin=(middle / pl.col("weight").sum() * bins).floor())
-        joined = table.join(sizes, on="value", how="left", maintain_order="left")
-        return joined["bin"].fill_null(np.inf)
-
     def _tabulate(
         self, order: pl.Series, column: str, labels: pl.Series | None = None
     ) -> pl.DataFrame:
@@ -155,7 +145,7 @@ class Evaluation:
             values = self.frame[column] if column in self.frame.columns else frame["expected"]
             frame = frame.with_columns(value=values)
             low, high = pl.col("value").min(), pl.col("value").max()
-            named = pl.struct(low=low, high=high).map_elements(_range_label, pl.String)
+            named = pl.struct(low=low, high=high).map_elements(range_label, pl.String)
             keys = ["order"]
         rows = pl.len()
         totals = (
@@ -187,13 +177,6 @@ def _add_ratios(totals: pl.DataFrame, model: Model) -> pl.DataFrame:
         ae_low=pl.when(usable).then(ratio - margin),
         ae_high=pl.when(usable).then(ratio + margin),
     ).drop("squares")
-
-
-def _range_label(ends: dict) -> str:
-    low, high = ends["low"], ends["high"]
-    if low is None:
-        return "(missing)"
-    return f"{low:.4g}" if low == high else f"{low:.4g} to {high:.4g}"
 
 
 def _record_holdout_use(model: Model, data: Dataset) -> None:
