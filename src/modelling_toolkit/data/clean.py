@@ -15,6 +15,7 @@ from modelling_toolkit.core.cache import run_stage
 from modelling_toolkit.core.dataset import Dataset, Exclusion, stage_meta
 from modelling_toolkit.core.settings import announce
 from modelling_toolkit.data.profile import profile_frame
+from modelling_toolkit.data.roles import is_identifier_name
 
 CODE = ("core", "data")
 MISSING_SUFFIX = "__missing"
@@ -49,6 +50,8 @@ def CleanData(data: Dataset, *, flag_missing: bool = True, force: bool = False) 
 def _clean(data: Dataset, flag_missing: bool) -> tuple[pl.DataFrame, dict[str, Any]]:
     roles, notes = data.roles, list(data.notes)
     frame = tidy_values(data.frame)
+    kept_ids = [name for name in roles.keep if is_identifier_name(name)]
+    frame = frame.with_columns([as_text(frame[name]) for name in kept_ids])
     frame = _drop_unusable_rows(frame, roles.target, roles.exposure, notes)
 
     constant = {
@@ -82,6 +85,13 @@ def tidy_values(frame: pl.DataFrame) -> pl.DataFrame:
         elif dtype.is_float():
             expressions.append(pl.when(column.is_finite()).then(column).alias(name))
     return frame.with_columns(expressions)
+
+
+def as_text(column: pl.Series) -> pl.Series:
+    """Write values as text, with 12.0 as 12, so that a code reads the same in any type."""
+    if column.dtype.is_float() and bool((column.drop_nulls() % 1 == 0).all()):
+        column = column.cast(pl.Int64, strict=False)
+    return column.cast(pl.String)
 
 
 def _drop_unusable_rows(

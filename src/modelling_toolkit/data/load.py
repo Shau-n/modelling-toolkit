@@ -16,8 +16,8 @@ from modelling_toolkit.data.profile import profile_frame
 from modelling_toolkit.data.readers import find_reader
 from modelling_toolkit.data.roles import (
     AUTO,
+    find_copies,
     find_identifiers,
-    find_leakage,
     infer_exposure,
     infer_time,
 )
@@ -46,11 +46,13 @@ def LoadData(
         source: a path to a CSV, TSV, Excel, Parquet, Feather, JSON, SAS, SPSS or Stata file,
             or a frame.
         target: the column to predict. This is the one thing worth always naming: without it
-            there is no leakage check.
+            there is no leakage check. Exact copies of the target are excluded here, and
+            ``SplitData`` asks about other suspiciously strong predictors.
         exposure, time, group: inferred by default. Pass a column name to choose one, or None
             to have none.
         exclude: columns that must not be used as features.
-        keep: columns that must stay features, whatever the key and leakage checks say.
+        keep: columns that must stay features, whatever the key and leakage checks say. A kept
+            identifier is used as a category, never as a number.
         sheet: the Excel sheet to read. The default is the first.
         null_values: extra text values that mean missing, on top of blanks, NA, NULL and NaN.
         day_first: read 01/02/2024 as 1 February when a column's values allow both readings.
@@ -138,19 +140,20 @@ def _assign_roles(
 
     reserved = {target, exposure, time, *exclude, *keep}
     candidates = [name for name in frame.columns if name not in reserved]
-    identifiers, repeated = find_identifiers(frame, candidates)
+    identifiers, repeated, extra = find_identifiers(frame, candidates)
     if group == AUTO:
         group = repeated
     elif group is not None and group not in reserved:
-        identifiers.setdefault(group, Exclusion("key", "chosen as the group"))
+        identifiers[group] = Exclusion("key", "chosen as the group")
+        extra = [note for note in extra if not note.startswith(f"Decision needed on {group}:")]
+    notes += extra
 
     leaks: dict[str, Exclusion] = {}
     if target is None:
         notes.append("No target named, so there was no leakage check.")
     else:
         candidates = [name for name in candidates if name not in identifiers]
-        leaks, extra = find_leakage(frame, target, candidates)
-        notes += extra
+        leaks = find_copies(frame, target, candidates)
 
     excluded = {name: Exclusion("user", "excluded by you") for name in exclude}
     roles = Roles(target, exposure, time, group, excluded, tuple(keep))

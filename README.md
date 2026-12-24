@@ -48,7 +48,7 @@ Every decision is printed, and every one can be overridden.
 | --- | --- | --- |
 | `LoadData` | Reads CSV, TSV, Excel, Parquet, Feather, JSON, and SAS, SPSS or Stata (`pip install -e ".[legacy]"`). Finds the delimiter, encoding and types, and keeps leading zeros. | `sheet`, `null_values`, `day_first` |
 | | Finds the exposure and time columns. | `exposure`, `time` |
-| | Excludes keys, near-unique text, and columns that all but determine the target. | `keep`, `exclude` |
+| | Excludes identifiers, near-unique text, and exact copies of the target. | `keep`, `exclude` |
 | `CleanData` | Drops rows with no target or no positive exposure, excludes constant columns, and flags missing values. | `flag_missing` |
 | `SplitData` | 60/20/20. By time if there is a time column, otherwise by repeated identifier, otherwise at random and balanced on the target. | `test`, `holdout`, `method`, `seed` |
 | `FitModel` | Infers the objective from the target: Poisson, gamma, Tweedie, Gaussian or binary. Models the rate per unit of exposure. | `objective`, `tweedie_power` |
@@ -59,9 +59,19 @@ Things worth knowing:
 
 - **Name the target.** It is not guessed, and without it there is no leakage check.
 - **Excluded columns stay in the data.** They are only left out of `features`.
-- **The leakage check works on association alone.** It cannot tell whether a weaker column was
-  recorded after the outcome, so that remains your call. Columns with an association of 0.98 or
-  more are excluded; those from 0.90 are kept and pointed out.
+- **Some decisions are yours.** A line starting "Decision needed" names a column that the data
+  cannot settle, and the arguments that settle it. Until you answer, these defaults apply:
+  - A column that predicts the target very well alone (association or AUC of 0.90 or more) is
+    **kept**. It may be a leak or an honest predictor, such as last year's premium. Only you know
+    whether it was available in time.
+  - An identifier with few values, such as `broker_id`, is **left out**, because it could be a real
+    factor. If you keep it, it is used as a category and never as a number.
+- **Only exact copies of the target are dropped automatically:** recodings, strictly monotone
+  transforms, and columns that are empty or zero exactly when there was no event.
+- **`train.strongest` ranks features by how well each predicts alone,** using training rows only.
+  Weaker leaks can hide there, so read it.
+- **Repeated identifiers decide the split.** All rows of a policy or customer stay in one set, unless
+  a time column is used, in which case the same policy can be in both training and test.
 - **`CleanData` does not impute.** Medians are learned from training data when a GLM is fitted, so
   that test and holdout rows cannot influence them. XGBoost handles missing values itself.
 - **Two-valued targets are binary,** whatever the codes, and the higher or later one is predicted.

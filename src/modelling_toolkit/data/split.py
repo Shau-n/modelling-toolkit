@@ -13,6 +13,8 @@ import polars as pl
 from modelling_toolkit.core.cache import Artefact, fingerprint, read_frame, run_stage
 from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.core.settings import announce, settings
+from modelling_toolkit.data.clean import MISSING_SUFFIX
+from modelling_toolkit.data.roles import ask_about, rank_predictors
 
 CODE = ("core", "data")
 PARTS = ("train", "test", "holdout")
@@ -47,6 +49,9 @@ def SplitData(
       when rows are added.
     * otherwise random, balanced on the target.
 
+    The training set also gets ``strongest``, a ranking of how well each feature alone predicts
+    the target. Any that do so suspiciously well are printed as a decision for you.
+
     Compare models on the test set. Keep the holdout for one final check.
 
     Args:
@@ -71,6 +76,12 @@ def SplitData(
             raise ValueError("A split came out empty: there is too little data for these shares.")
         summary = _summarise(frame, data, parts, plan)
         meta = {"method": plan.method, "column": plan.column, "summary": summary, "note": plan.note}
+        target = data.roles.target
+        if target is not None:
+            candidates = [n for n in data.features if not n.endswith(MISSING_SUFFIX)]
+            train_rows = frame.filter(pl.Series(parts == 0))
+            meta["strongest"] = rank_predictors(train_rows, target, candidates)
+            meta["questions"] = ask_about(meta["strongest"], target, data.roles.keep)
         return pl.DataFrame({"part": parts}), meta
 
     inputs = [data.fingerprint, cuts, method, seed]
@@ -84,6 +95,9 @@ def SplitData(
     for line in meta["summary"]:
         announce(f"  {line['part']}: {line['rows']:,} rows{line['detail']}")
 
+    for question in meta.get("questions", []):
+        announce(question)
+
     membership = _Membership(artefact)
     train, test_part, holdout_part = (
         Dataset(
@@ -93,7 +107,8 @@ def SplitData(
             roles=data.roles,
             n_rows=meta["summary"][index]["rows"],
             columns=data.columns,
-            notes=data.notes,
+            notes=[*data.notes, *(meta.get("questions", []) if index == 0 else [])],
+            strongest=meta.get("strongest") if index == 0 else None,
             loader=partial(_take, data, membership, index),
         )
         for index, part in enumerate(PARTS)
