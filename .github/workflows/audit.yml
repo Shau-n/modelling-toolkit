@@ -1,19 +1,22 @@
 name: Public dataset audit
 
+# Runs only when something that could change the result does: the data and package versions are fixed.
+# Not a required check.
 on:
-  schedule:
-    - cron: "17 19 * * 0" # Sunday 19:17 UTC, early Monday in eastern Australia
-  workflow_dispatch:
-  # Shows what a change to the toolkit does to its automatic decisions. Not a required check.
   pull_request:
     paths: ["src/**", "audit/**", "uv.lock", ".github/workflows/audit.yml"]
+  # Saves the datasets where every pull request can reuse them, to spare OpenML repeat downloads.
+  push:
+    branches: [main]
+    paths: ["src/**", "audit/**", "uv.lock", ".github/workflows/audit.yml"]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
   group: audit-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   audit:
@@ -34,25 +37,3 @@ jobs:
       - run: uv run --no-sync python audit/public_data.py --report report.md
       - if: always()
         run: if [ -f report.md ]; then cat report.md >> "$GITHUB_STEP_SUMMARY"; fi
-
-  # GitHub emails only the account that last edited the schedule, so raise an issue as well.
-  notify:
-    if: failure() && github.event_name == 'schedule'
-    needs: audit
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      issues: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-      TITLE: Weekly public dataset audit failed
-      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-    steps:
-      - run: |
-          open=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number --jq '.[0].number')
-          if [ -n "$open" ]; then
-            gh issue comment "$open" --body "Failed again: $RUN_URL"
-          else
-            gh issue create --title "$TITLE" --assignee "$GITHUB_REPOSITORY_OWNER" --body "The report is in the run summary: $RUN_URL"
-          fi

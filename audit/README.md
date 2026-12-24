@@ -9,8 +9,9 @@ benchmark suites, less five files over 45 MB, plus French motor claims.
 uv run python audit/public_data.py
 ```
 
-The first run downloads the data to `audit/data/`, which git ignores. The audit runs on GitHub every
-week, and on pull requests that change the toolkit. It is not a required check.
+The first run downloads the data to `audit/data/`, which git ignores. On GitHub, the
+audit runs when the toolkit's code or package versions change, and is not a required check. GitHub
+keeps a copy of the data, so OpenML is contacted again only after about a week without a run.
 
 ## What fails it
 
@@ -31,5 +32,3 @@ expecting zero.
 If a change is a mistake, fix the toolkit. If it is an improvement, run the audit with
 `--update-baseline` and commit `baseline.json` in the same pull request, saying why each decision
 changed. Shaun approves baseline changes. Broken rules fail whatever the baseline says.
-
-GitHub turns off scheduled workflows in a public repository after 60 days without activity.
