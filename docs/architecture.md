@@ -33,7 +33,8 @@ change anywhere flows through to everything after it.
 | `models/objectives.py` | Target distributions, their deviance, and how one is inferred |
 | `models/encoding.py` | What is learned about features, and matching new data to it |
 | `models/engines.py` | The interface for modelling libraries |
-| `models/glm.py`, `xgb.py`, `mean.py` | The engines. `mean` has no factors |
+| `models/glm.py`, `xgb.py`, `lgbm.py`, `cat.py`, `mean.py` | The engines. `mean` has no factors |
+| `models/boosting.py` | What the boosting engines share |
 | `models/fit.py`, `models/model.py` | `FitModel`, and the `Model` it returns |
 | `models/metrics.py` | Gini, deviance and other summary statistics |
 | `models/crossfit.py` | Folds, and predictions for rows a model was not fitted on |
@@ -90,6 +91,9 @@ balancing, caching, saving and evaluation are done for you. `models/xgb.py` is a
   arithmetic.
 - **No pickles.** Engines store their state as JSON or the library's own model format, which is safe
   to load and survives Python upgrades.
+- **CatBoost has no gamma loss,** so a tweedie with a power of 1.99 stands in. It also starts from the
+  average, which is stored with the model.
+- **CatBoost and LightGBM are optional,** because CatBoost brings pandas and plotly with it.
 - **Rebalancing.** Models with a log link are scaled so that total expected equals total actual on
   the training data. Boosting and non-canonical GLMs do not guarantee this by themselves.
 - **Scaled targets.** Gamma, Tweedie and Gaussian targets are divided by a typical size before

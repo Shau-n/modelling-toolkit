@@ -43,12 +43,12 @@ def FitModel(
 
     Args:
         train: the training set from ``SplitData``.
-        engine: "xgboost", "glm", or "mean" for a model with no factors.
+        engine: "xgboost", "lightgbm", "catboost", "glm", or "mean" for a model with no factors.
         objective: "poisson", "gamma", "tweedie", "gaussian" or "binary". The default is
             inferred from the target.
         tweedie_power: the variance power of a tweedie objective.
         params: settings passed to the library, over the defaults. "glm" also takes ``prior_sd``
-            and ``knot_quantiles``. For "xgboost", ``n_estimators`` turns off early stopping.
+            and ``knot_quantiles``. For the others, ``n_estimators`` turns off early stopping.
         seed: the default is ``settings.seed``.
         force: ignore the cache.
     """
