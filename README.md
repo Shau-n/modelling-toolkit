@@ -3,7 +3,7 @@
 Fast, cached statistical modelling in Python, with defaults that suit actuarial and business data.
 
 **Status:** loading, cleaning, splitting, GLM and XGBoost fitting, comparison and evaluation work.
-Saved decisions and more engines come next; see the [roadmap](#roadmap).
+More engines come next; see the [roadmap](#roadmap).
 
 ## Quick start
 
@@ -52,13 +52,44 @@ Every decision is printed, and every one can be overridden.
 | --- | --- | --- |
 | `LoadData` | Reads CSV, TSV, Excel, Parquet, Feather, JSON, and SAS, SPSS or Stata (`pip install -e ".[legacy]"`). Finds the delimiter, encoding and types, and keeps leading zeros. | `sheet`, `null_values`, `day_first` |
 | | Finds the exposure and time columns. | `exposure`, `time` |
-| | Excludes identifiers, near-unique text, and exact copies of the target. | `keep`, `exclude` |
+| | Excludes identifiers, near-unique text, and exact copies of the target. | `keep`, `exclude`, `decisions` |
 | `CleanData` | Drops rows with no target or no positive exposure, excludes constant columns, and flags missing values. | `flag_missing` |
 | `SplitData` | 60/20/20. By time if there is a time column, otherwise by repeated identifier, otherwise at random and balanced on the target. | `test`, `holdout`, `method`, `seed` |
 | `FitModel` | Infers the objective from the target: Poisson, gamma, Tweedie, Gaussian or binary. Models the rate per unit of exposure. | `objective`, `tweedie_power` |
 | | GLM: curves through quantile knots for numbers, and a light ridge prior that acts as credibility for thin levels. | `prior_sd` and `knot_quantiles` in `params` |
 | | XGBoost: picks the number of trees by early stopping, then refits on all the training data. | any XGBoost setting in `params` |
 | `CompareModels` | Five folds, by time, customer or at random as in `SplitData`. Always adds a model with no factors, called `mean`. Ranks by the deviance of the objective. | `folds`, `method`, `objective` |
+
+## Refreshing the data
+
+Save what each column is for, so that the next extract is treated the same way:
+
+```python
+raw = LoadData("motor_2024.csv", target="ClaimNb")
+raw.save_decisions("motor.toml")
+
+raw = LoadData("motor_2025.csv", decisions="motor.toml")
+```
+
+The file is short and meant to be edited and kept with your code:
+
+```toml
+target = "ClaimNb"
+exposure = "Exposure"
+
+[columns]
+IDpol = { use = "exclude", type = "number", why = "a different value on every row, so it is a key" }
+DrivAge = { use = "feature", type = "number" }
+broker_id = { use = "undecided", type = "number", why = "an identifier with only 200 values, which could be a factor" }
+```
+
+- **To settle a question, change the use to `keep` or `exclude`.** Columns marked `feature` are still
+  asked about if they predict the target suspiciously well.
+- **Only new columns are judged afresh.** New, missing and retyped columns are reported.
+- **A feature that has become an exact copy of the target is left out,** and reported, unless it is
+  marked `keep`.
+- **`data.open_decisions` lists what you have not answered.** `CompareModels` and `EvaluateModel`
+  repeat these beside their results.
 
 ## Choosing a model
 
@@ -101,7 +132,7 @@ xgboost is clearly the best of these.
 - **Only exact copies of the target are dropped automatically:** recodings, strictly monotone
   transforms, and columns that are empty or zero exactly when there was no event.
 - **`train.strongest` ranks features by how well each predicts alone,** using training rows only.
-  Weaker leaks can hide there, so read it.
+  `SplitData` prints the top three. Weaker leaks can hide there, so read it.
 - **Repeated identifiers decide the split.** All rows of a policy or customer stay in one set, unless
   a time column is used, in which case the same policy can be in both training and test.
 - **`CleanData` does not impute.** Medians are learned from training data when a GLM is fitted, so
@@ -149,7 +180,7 @@ It contains no pickled code, so loading one does not run anything.
 
 1. **Data layer and cache** (done)
 2. **`FitModel` for a GLM and XGBoost,** with saving, scoring and evaluation (done)
-3. Model comparison (done), saved decisions, CatBoost and LightGBM
+3. Model comparison and saved decisions (done), CatBoost and LightGBM
 4. Benchmarks, continuous integration on Windows and Linux, and worked examples, then optional tuning
 
 ## Development

@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass, field, replace
 from functools import partial
+from pathlib import Path
 from typing import Any
 
 import polars as pl
@@ -16,7 +17,7 @@ from modelling_toolkit.core.cache import Artefact, read_frame
 class Exclusion:
     """Why a column is kept out of the model."""
 
-    kind: str  # "key", "text", "leakage", "constant", "undecided" or "user"
+    kind: str  # "key", "text", "leakage", "constant", "undecided", "saved" or "user"
     reason: str
 
 
@@ -138,6 +139,21 @@ class Dataset:
             return None
         schema = {"column": pl.String, "association": pl.Float64, "auc": pl.Float64}
         return pl.DataFrame(self._strongest, schema=schema)
+
+    @property
+    def open_decisions(self) -> list[str]:
+        """Questions that the data could not settle and you have not answered."""
+        return [note for note in self.notes if note.startswith("Decision needed")]
+
+    def save_decisions(self, path: str | Path) -> Path:
+        """Write what each column is for to a readable file, replacing any that is there.
+
+        Edit it to change or settle a decision, and pass it to ``LoadData`` for the next extract.
+        Call this on the result of ``LoadData``, before adding columns of your own.
+        """
+        from modelling_toolkit.data.decisions import write_decisions
+
+        return write_decisions(self, path)
 
     def with_frame(self, frame: pl.DataFrame) -> Dataset:
         """Return a new Dataset after your own feature engineering.
