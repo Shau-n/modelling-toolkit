@@ -14,11 +14,13 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# The "catboost" and "lightgbm" engines
+boosting = ["catboost>=1.2.8", "lightgbm>=4.5"]
 # SAS, SPSS and Stata files
 legacy = ["pandas>=2.2", "pyreadstat>=1.2"]
 
 [dependency-groups]
-dev = ["hypothesis>=6.150", "pandas>=2.2", "pyarrow>=17", "pyreadstat>=1.2", "pytest>=9.1", "ruff>=0.8", "xlsxwriter>=3.2"]
+dev = ["catboost>=1.2.8", "hypothesis>=6.150", "lightgbm>=4.5", "pandas>=2.2", "pyarrow>=17", "pyreadstat>=1.2", "pytest>=9.1", "ruff>=0.8", "xlsxwriter>=3.2"]
 
 [build-system]
 requires = ["hatchling"]

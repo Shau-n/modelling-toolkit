@@ -9,12 +9,16 @@ from __future__ import annotations
 import numpy as np
 import polars as pl
 
+from modelling_toolkit.models.boosting import (
+    MAX_TREES,
+    PATIENCE,
+    importance_table,
+    smallest_leaf,
+)
 from modelling_toolkit.models.encoding import Encoding, Inputs
 from modelling_toolkit.models.engines import Fitted, Task, engine
 from modelling_toolkit.models.objectives import Objective
 
-MAX_TREES = 3000
-PATIENCE = 50
 DEFAULTS = {
     "learning_rate": 0.05,
     "max_depth": 5,
@@ -34,7 +38,7 @@ class XGBoost:
         params = {
             **DEFAULTS,
             **_objective_params(task.objective),
-            "min_child_weight": _min_child_weight(task),
+            "min_child_weight": smallest_leaf(task),
             "base_score": float(np.average(task.target, weights=task.weight)),
             "seed": task.seed,
             **task.params,
@@ -83,16 +87,6 @@ def _objective_params(objective: Objective) -> dict:
     }[objective.name]
 
 
-def _min_child_weight(task: Task) -> float:
-    """Ask each leaf for about 10 claims' (or rows') worth of information, or less if data is thin.
-
-    XGBoost measures this in units of the second derivative of the loss.
-    """
-    mean = np.average(task.target, weights=task.weight)
-    per_row = {"poisson": mean, "binary": mean * (1 - mean)}.get(task.objective.name, 1.0)
-    return float(np.clip(per_row * task.weight.sum() / 100, 1, 10))
-
-
 def _array(inputs: Inputs) -> np.ndarray:
     codes = [np.where(values < 0, np.nan, values) for values in inputs.codes.values()]
     return np.column_stack([*inputs.numeric.values(), *codes]).astype(np.float32)
@@ -118,9 +112,7 @@ def _matrix(task: Task, rows: np.ndarray | None = None, reference=None):
 
 
 def _importance(booster, encoding: Encoding) -> pl.DataFrame:
-    """Share of the total loss reduction from splits on each feature."""
     gain = booster.get_score(importance_type="total_gain")
-    total = sum(gain.values()) or 1.0
-    rows = [(name, gain.get(f"f{i}", 0.0) / total) for i, name in enumerate(encoding.features)]
-    table = pl.DataFrame(rows, schema=["feature", "importance"], orient="row")
-    return table.sort("importance", descending=True)
+    return importance_table(
+        encoding, [gain.get(f"f{i}", 0.0) for i in range(len(encoding.features))]
+    )

@@ -1,3 +1,5 @@
+import sys
+
 import numpy as np
 import polars as pl
 import pytest
@@ -15,8 +17,14 @@ from modelling_toolkit import (
 from modelling_toolkit.models import engines, glm
 from modelling_toolkit.models.objectives import infer_objective
 
-ENGINES = ["glm", "xgboost"]
-FAST = {"glm": {}, "xgboost": {"n_estimators": 60, "learning_rate": 0.1}}
+FAST = {
+    "glm": {},
+    "xgboost": {"n_estimators": 60, "learning_rate": 0.1},
+    # Its default of 31 leaves overfits samples this small when the number of trees is fixed.
+    "lightgbm": {"n_estimators": 60, "learning_rate": 0.1, "num_leaves": 10},
+    "catboost": {"n_estimators": 60, "learning_rate": 0.1},
+}
+ENGINES = list(FAST)
 
 
 def simulate(objective: str, n: int = 6000) -> tuple[pl.DataFrame, np.ndarray]:
@@ -143,6 +151,35 @@ def test_models_reload_and_travel(engine, policies, tmp_path, monkeypatch):
         assert repr(copy) == repr(first)
         assert copy.terms.equals(first.terms)
         assert copy.predict(policies).to_list() == first.predict(policies).to_list()
+
+
+@pytest.mark.parametrize("engine", ["lightgbm", "catboost"])
+def test_other_boosting_libraries_stop_early_and_repeat(engine, policies):
+    train = SplitData(CleanData(LoadData(policies, "ClaimNb")))[0]
+    first, again = (FitModel(train, engine, force=True) for _ in range(2))
+    assert 0 < first.meta["info"]["trees"] < 1000
+    assert np.isfinite(first.meta["info"]["validation_loss"])
+    assert first.predict(policies).to_list() == again.predict(policies).to_list()
+    assert first.terms["importance"].sum() == pytest.approx(1)
+    assert set(first.terms["feature"]) == set(first.features)
+
+
+def test_catboost_stays_sensible_on_rare_counts():
+    """Published settings with almost no leaf penalty gave a test deviance 9 times the average's."""
+    rng = np.random.default_rng(0)
+    frame = pl.DataFrame({f"x{i}": rng.normal(size=20_000) for i in range(4)}).with_columns(
+        Exposure=pl.Series(rng.uniform(0.01, 1, 20_000)),
+        ClaimNb=pl.Series(rng.poisson(0.02, 20_000)),
+    )
+    train, test, _ = SplitData(CleanData(LoadData(frame, "ClaimNb")))
+    metrics = EvaluateModel(FitModel(train, "catboost"), test).metrics
+    assert metrics["deviance_explained"] > -0.05
+
+
+def test_missing_optional_library_says_how_to_install_it(monkeypatch):
+    monkeypatch.setitem(sys.modules, "lightgbm", None)
+    with pytest.raises(ImportError, match="--extra boosting"):
+        engines.require("lightgbm")
 
 
 def test_early_stopping_is_reproducible_and_stops(policies):

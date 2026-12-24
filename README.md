@@ -2,8 +2,8 @@
 
 Fast, cached statistical modelling in Python, with defaults that suit actuarial and business data.
 
-**Status:** loading, cleaning, splitting, GLM and XGBoost fitting, comparison and evaluation work.
-More engines come next; see the [roadmap](#roadmap).
+**Status:** loading, cleaning, splitting, fitting, comparison and evaluation work, with GLM, XGBoost,
+LightGBM and CatBoost models. Worked examples come next; see the [roadmap](#roadmap).
 
 ## Quick start
 
@@ -12,8 +12,10 @@ Needs Python 3.12 or later.
 ```bash
 git clone https://github.com/Shau-n/modelling-toolkit
 cd modelling-toolkit
-uv sync            # or: pip install -e .
+uv sync --extra boosting  # or: pip install -e ".[boosting]"
 ```
+
+Leave out `boosting` if you do not need LightGBM or CatBoost.
 
 ```python
 from modelling_toolkit import LoadData, CleanData, SplitData
@@ -26,7 +28,7 @@ train, test, holdout = SplitData(clean)
 comparison = CompareModels(train, ["glm", "xgboost"])  # cross-validated, on training rows only
 comparison.plot_double_lift().savefig("double_lift.png")
 
-model = FitModel(train, comparison.best)  # or name one: "glm", "xgboost"
+model = FitModel(train, comparison.best)  # or name one: "glm", "xgboost", "lightgbm", "catboost"
 results = EvaluateModel(model, test)
 
 results.metrics  # A/E, deviance explained, Gini and more
@@ -57,7 +59,7 @@ Every decision is printed, and every one can be overridden.
 | `SplitData` | 60/20/20. By time if there is a time column, otherwise by repeated identifier, otherwise at random and balanced on the target. | `test`, `holdout`, `method`, `seed` |
 | `FitModel` | Infers the objective from the target: Poisson, gamma, Tweedie, Gaussian or binary. Models the rate per unit of exposure. | `objective`, `tweedie_power` |
 | | GLM: curves through quantile knots for numbers, and a light ridge prior that acts as credibility for thin levels. | `prior_sd` and `knot_quantiles` in `params` |
-| | XGBoost: picks the number of trees by early stopping, then refits on all the training data. | any XGBoost setting in `params` |
+| | XGBoost, LightGBM and CatBoost: pick the number of trees by early stopping, then refit on all the training data. | any of the library's settings in `params` |
 | `CompareModels` | Five folds, by time, customer or at random as in `SplitData`. Always adds a model with no factors, called `mean`. Ranks by the deviance of the objective. | `folds`, `method`, `objective` |
 
 ## Refreshing the data
@@ -117,6 +119,19 @@ xgboost is clearly the best of these.
   `CompareModels(train, {"shallow": ("xgboost", {"max_depth": 3}), "deep": ("xgboost", {"max_depth": 8})})`.
   Each is cached by itself, so adding one only fits that one.
 - **Use the test set to check the model you chose,** and the holdout for one last check.
+
+**Which engine?** On 406,808 French motor policies, cross-validated with the defaults:
+
+| Engine | Deviance explained | Time for 5 folds |
+| --- | --- | --- |
+| `lightgbm` | 8.5% | 56 s |
+| `xgboost` | 8.3% | 39 s |
+| `catboost` | 8.1% | 197 s |
+| `glm` | 5.3% | 10 s |
+
+The boosting engines are usually close, and the order changes with the data. Start with `glm` and
+`xgboost`. Try `catboost` on smaller data or categories with many levels, and `lightgbm` on larger
+data. Its trees can overfit a few thousand rows.
 
 ## Things worth knowing
 
@@ -181,7 +196,7 @@ It contains no pickled code, so loading one does not run anything.
 
 1. **Data layer and cache** (done)
 2. **`FitModel` for a GLM and XGBoost,** with saving, scoring and evaluation (done)
-3. Model comparison and saved decisions (done), CatBoost and LightGBM
+3. Model comparison, saved decisions, CatBoost and LightGBM (done)
 4. Benchmarks, continuous integration on Windows and Linux, and worked examples, then optional tuning
 
 ## Development

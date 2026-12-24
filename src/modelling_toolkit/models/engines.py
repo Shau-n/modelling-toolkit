@@ -8,8 +8,10 @@ not depend on the units of the data.
 
 from __future__ import annotations
 
+import importlib
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from types import ModuleType
 from typing import Any, Protocol
 
 import numpy as np
@@ -76,4 +78,15 @@ def find_engine(name: str) -> Engine:
     return ENGINES[name]
 
 
-from modelling_toolkit.models import glm, mean, xgb  # noqa: E402, F401
+def require(library: str) -> ModuleType:
+    """Import an optional library, or say how to install it."""
+    try:
+        return importlib.import_module(library)
+    except ImportError as error:
+        raise ImportError(
+            f"The {library} engine needs {library}. Install it with: "
+            'uv sync --extra boosting, or pip install -e ".[boosting]"'
+        ) from error
+
+
+from modelling_toolkit.models import cat, glm, lgbm, mean, xgb  # noqa: E402, F401
