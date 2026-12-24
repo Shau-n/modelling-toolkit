@@ -161,5 +161,14 @@ uv run pytest
 uv run ruff check . && uv run ruff format .
 ```
 
+Ten small reference models are fitted with every default and compared with approved results. If you
+change a default on purpose, those tests fail until you approve the new results:
+
+```bash
+uv run python tests/reference_models.py --update
+```
+
+This prints a table of old and new results. Put it in the pull request with the reason for the change.
+
 Every pull request runs the same commands on Linux (Python 3.12 and 3.14) and Windows (3.14), using
 the versions in `uv.lock`. The workflow is `.github/workflows/checks.yml`.
