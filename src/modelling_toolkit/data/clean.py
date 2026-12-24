@@ -48,7 +48,7 @@ def CleanData(data: Dataset, *, flag_missing: bool = True, force: bool = False) 
 
 def _clean(data: Dataset, flag_missing: bool) -> tuple[pl.DataFrame, dict[str, Any]]:
     roles, notes = data.roles, list(data.notes)
-    frame = _tidy_values(data.frame)
+    frame = tidy_values(data.frame)
     frame = _drop_unusable_rows(frame, roles.target, roles.exposure, notes)
 
     constant = {
@@ -72,7 +72,7 @@ def _clean(data: Dataset, flag_missing: bool) -> tuple[pl.DataFrame, dict[str, A
     return frame, stage_meta(frame, roles, notes, profile_frame(frame))
 
 
-def _tidy_values(frame: pl.DataFrame) -> pl.DataFrame:
+def tidy_values(frame: pl.DataFrame) -> pl.DataFrame:
     expressions = []
     for name, dtype in frame.schema.items():
         column = pl.col(name)

@@ -1,0 +1,216 @@
+"""EvaluateModel: actual vs expected, lift and ranking on data the model has not seen."""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+
+import numpy as np
+import polars as pl
+
+from modelling_toolkit.core.dataset import Dataset
+from modelling_toolkit.core.settings import announce, settings
+from modelling_toolkit.models.metrics import summarise
+from modelling_toolkit.models.model import Model, format_metrics
+
+HOLDOUT_LOG = "holdout_log.jsonl"
+_MAX_EXACT_LEVELS = 20
+_Z = 1.96
+
+
+def EvaluateModel(model: Model, data: Dataset, *, final: bool = False) -> Evaluation:
+    """Measure a model on a dataset, normally the test set.
+
+    Args:
+        model: the result of ``FitModel``.
+        data: the test set.
+        final: confirm that you mean to use the holdout set. Each use is recorded, because a
+            holdout that helps to choose a model no longer gives an unbiased answer.
+    """
+    if model.target not in data.columns:
+        raise ValueError(f"The data has no {model.target} column to compare with.")
+    if model.exposure is not None and model.exposure not in data.columns:
+        raise ValueError(f"The data has no {model.exposure} column.")
+    if data.stage == "holdout":
+        if not final:
+            raise ValueError(
+                "This is the holdout set, meant for one last check. Compare models on the test "
+                "set, or pass final=True to go ahead."
+            )
+        _record_holdout_use(model, data)
+    evaluation = Evaluation(model, data)
+    announce(repr(evaluation))
+    return evaluation
+
+
+class Evaluation:
+    """Actual and expected values with ways to compare them.
+
+    ``frame`` holds the data plus ``actual``, ``expected`` (both totals) and ``weight``.
+    """
+
+    def __init__(self, model: Model, data: Dataset) -> None:
+        self.model = model
+        self.name = f"{data.name} ({data.stage})"
+        source = data.frame
+        weight = pl.repeat(1.0, source.height)
+        if model.exposure is not None:
+            weight = pl.col(model.exposure).cast(pl.Float64)
+        self._features = [n for n in data.columns if n not in (model.target, model.exposure)]
+        clash = [n for n in ("actual", "expected", "weight") if n in source.columns]
+        kept = source.drop(clash)
+        added = source.select(weight=weight).with_columns(
+            model.actual(source).alias("actual"), model.predict(data).alias("expected")
+        )
+        frame = pl.concat([kept, added], how="horizontal")
+        usable = pl.col("actual").is_not_null() & (pl.col("weight") > 0)
+        self.frame = frame.filter(usable)
+        if self.frame.is_empty():
+            raise ValueError("There are no rows with a target (and a positive exposure).")
+        actual, expected, weights = (
+            self.frame[n].to_numpy() for n in ("actual", "expected", "weight")
+        )
+        self.metrics = summarise(
+            model.objective, actual / weights, expected / weights, weights, model.meta["mean"]
+        )
+
+    def ae_by(self, column: str, bins: int = 10) -> pl.DataFrame:
+        """Actual vs expected by the values of any column, whether or not the model used it.
+
+        Numeric columns with many values are cut into bins of equal exposure. The interval is
+        an approximate 95% range for A/E from the spread of individual results.
+        """
+        if column not in self._features:
+            raise ValueError(f"{column!r} is not in the data. Columns: {self._features}")
+        values = self.frame[column]
+        if values.dtype.is_numeric() and values.n_unique() > _MAX_EXACT_LEVELS:
+            return self._tabulate(self._equal_bins(values, bins), column)
+        if values.dtype.is_numeric() or values.dtype.is_temporal():
+            order = values.rank("dense")
+        else:
+            order = -pl.Series(self.frame["weight"]).to_frame("w").select(
+                pl.col("w").sum().over(values.cast(pl.String).alias("level"))
+            ).to_series()  # fmt: skip
+        labels = values.cast(pl.String).fill_null("(missing)")
+        return self._tabulate(order.fill_null(np.inf).cast(pl.Float64), column, labels)
+
+    def lift(self, bins: int = 10) -> pl.DataFrame:
+        """Actual and expected rates in bins of equal exposure, from lowest to highest prediction.
+
+        Rising actual rates show that the model ranks well. Actual close to expected in every
+        bin shows that it is calibrated. ``lift`` is the actual rate over the average.
+        """
+        rate = self.frame["expected"] / self.frame["weight"]
+        table = self._tabulate(self._equal_bins(rate, bins), "bin")
+        overall = self.frame["actual"].sum() / self.frame["weight"].sum()
+        return table.with_columns(
+            pl.int_range(1, table.height + 1).cast(pl.String).alias("bin"),
+            lift=pl.col("actual_rate") / overall if overall else None,
+        )
+
+    def plot_ae(self, column: str, bins: int = 10):
+        """Chart ``ae_by``, with exposure below. Returns the matplotlib figure."""
+        from modelling_toolkit.evaluation.plots import plot_actual_expected
+
+        title = f"Actual vs expected {self.model.target} by {column}"
+        dtype = self.frame.schema.get(column)
+        joined = dtype is not None and (dtype.is_numeric() or dtype.is_temporal())
+        table = self.ae_by(column, bins)
+        return plot_actual_expected(table, column, title, self._labels(), joined=joined)
+
+    def plot_lift(self, bins: int = 10):
+        """Chart ``lift``. Returns the matplotlib figure."""
+        from modelling_toolkit.evaluation.plots import plot_actual_expected
+
+        title = f"{self.model.target} by predicted level, low to high"
+        return plot_actual_expected(self.lift(bins), "bin", title, self._labels(), weights=False)
+
+    def _labels(self) -> tuple[str, str, str]:
+        exposure = self.model.exposure
+        rate = f"{self.model.target} per {exposure}" if exposure else f"Mean {self.model.target}"
+        return f"{self.model.engine}, {self.name}", rate, exposure or "Rows"
+
+    def _equal_bins(self, values: pl.Series, bins: int) -> pl.Series:
+        """Number bins of roughly equal weight. Tied values stay together; missing comes last."""
+        table = pl.DataFrame({"value": values, "weight": self.frame["weight"]})
+        sizes = (
+            table.drop_nulls("value").group_by("value").agg(pl.col("weight").sum()).sort("value")
+        )
+        middle = pl.col("weight").cum_sum() - pl.col("weight") / 2
+        sizes = sizes.select("value", bin=(middle / pl.col("weight").sum() * bins).floor())
+        joined = table.join(sizes, on="value", how="left", maintain_order="left")
+        return joined["bin"].fill_null(np.inf)
+
+    def _tabulate(
+        self, order: pl.Series, column: str, labels: pl.Series | None = None
+    ) -> pl.DataFrame:
+        frame = self.frame.select("actual", "expected", "weight").with_columns(
+            order=order, squares=(pl.col("actual") - pl.col("expected")) ** 2
+        )
+        if labels is not None:
+            named = pl.col("label").first()
+            frame = frame.with_columns(label=labels)
+            keys = ["order", "label"]
+        else:
+            values = self.frame[column] if column in self.frame.columns else frame["expected"]
+            frame = frame.with_columns(value=values)
+            low, high = pl.col("value").min(), pl.col("value").max()
+            named = pl.struct(low=low, high=high).map_elements(_range_label, pl.String)
+            keys = ["order"]
+        rows = pl.len()
+        totals = (
+            frame.group_by(keys)
+            .agg(named.alias("name"), rows.alias("rows"), pl.col("weight").sum(),
+                 pl.col("actual").sum(), pl.col("expected").sum(), pl.col("squares").sum())
+            .sort(keys)
+        )  # fmt: skip
+        return _add_ratios(totals.rename({"name": column}).drop(keys), self.model).rename(
+            {"weight": "exposure"}
+        )
+
+    def __repr__(self) -> str:
+        return f"Evaluation of {self.model.engine} on {self.name}: {format_metrics(self.metrics)}"
+
+
+def _add_ratios(totals: pl.DataFrame, model: Model) -> pl.DataFrame:
+    spread = pl.col("squares")
+    if model.objective.name == "poisson":
+        # A group with few claims understates its own spread, so allow at least Poisson noise.
+        spread = pl.max_horizontal("squares", "expected")
+    ratio = pl.col("actual") / pl.col("expected")
+    margin = _Z * spread.sqrt() / pl.col("expected")
+    usable = pl.col("expected") > 0
+    return totals.with_columns(
+        actual_rate=pl.col("actual") / pl.col("weight"),
+        expected_rate=pl.col("expected") / pl.col("weight"),
+        ae=pl.when(usable).then(ratio),
+        ae_low=pl.when(usable).then(ratio - margin),
+        ae_high=pl.when(usable).then(ratio + margin),
+    ).drop("squares")
+
+
+def _range_label(ends: dict) -> str:
+    low, high = ends["low"], ends["high"]
+    if low is None:
+        return "(missing)"
+    return f"{low:.4g}" if low == high else f"{low:.4g} to {high:.4g}"
+
+
+def _record_holdout_use(model: Model, data: Dataset) -> None:
+    path = settings.cache_dir / HOLDOUT_LOG
+    entry = {
+        "at": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
+        "holdout": data.fingerprint,
+        "model": model.fingerprint,
+        "engine": model.engine,
+    }
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as log:
+            log.write(json.dumps(entry) + "\n")
+        uses = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    except OSError as error:
+        announce(f"Could not record this use of the holdout: {error}")
+        return
+    models = {use["model"] for use in uses if use["holdout"] == data.fingerprint}
+    announce(f"Holdout use recorded. It has now been used for {len(models)} model(s).")

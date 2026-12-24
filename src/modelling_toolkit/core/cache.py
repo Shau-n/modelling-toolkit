@@ -29,6 +29,7 @@ from modelling_toolkit.core.settings import announce, settings
 
 META_FILE = "meta.json"
 DATA_FILE = "data.parquet"
+BLOB_FILE = "blob.bin"
 LIBRARIES = ("polars", "numpy")
 _PACKAGE_ROOT = Path(__file__).resolve().parent.parent
 
@@ -93,41 +94,52 @@ def _version(library: str) -> str | None:
 
 @dataclass
 class Artefact:
-    """A stage result: metadata now, and the frame either in memory or on disk."""
+    """A stage result: metadata now, and the frame either in memory or on disk.
+
+    ``blob`` holds anything that is neither, such as a fitted booster.
+    """
 
     key: str
     meta: dict[str, Any]
     path: Path | None
     frame: pl.DataFrame | None
     hit: bool
+    blob: bytes = b""
 
 
 def run_stage(
     stage: str,
     inputs: Iterable[Any],
-    compute: Callable[[], tuple[pl.DataFrame, dict[str, Any]]],
+    compute: Callable[
+        [], tuple[pl.DataFrame, dict[str, Any]] | tuple[pl.DataFrame, dict[str, Any], bytes]
+    ],
     *,
     code: tuple[str, ...],
     libraries: tuple[str, ...] = LIBRARIES,
     force: bool = False,
 ) -> Artefact:
-    """Return the cached result of a stage, or compute and store it."""
+    """Return the cached result of a stage, or compute and store it.
+
+    ``compute`` returns a frame and a metadata dictionary, and optionally some bytes.
+    """
     versions = {name: _version(name) for name in libraries}
     key = fingerprint(stage, list(inputs), code_fingerprint(code), versions)
     folder = settings.cache_dir / stage / key
 
     if not force and (meta := _read_meta(folder)) is not None:
-        return Artefact(key, meta, folder / DATA_FILE, None, hit=True)
+        blob = (folder / BLOB_FILE).read_bytes() if (folder / BLOB_FILE).exists() else b""
+        return Artefact(key, meta, folder / DATA_FILE, None, hit=True, blob=blob)
 
-    frame, meta = compute()
+    frame, meta, *rest = compute()
+    blob = rest[0] if rest else b""
     # A round trip makes a fresh result identical to a cached one (tuples become lists, and so on).
     meta = json.loads(json.dumps(meta, default=str))
     try:
-        _write(folder, frame, meta)
+        _write(folder, frame, meta, blob)
     except OSError as error:
         announce(f"Could not write to the cache, continuing without it: {error}")
-        return Artefact(key, meta, None, frame, hit=False)
-    return Artefact(key, meta, folder / DATA_FILE, frame, hit=False)
+        return Artefact(key, meta, None, frame, hit=False, blob=blob)
+    return Artefact(key, meta, folder / DATA_FILE, frame, hit=False, blob=blob)
 
 
 def read_frame(path: Path) -> pl.DataFrame:
@@ -152,6 +164,8 @@ def _read_meta(folder: Path) -> dict[str, Any] | None:
     try:
         saved = json.loads((folder / META_FILE).read_text(encoding="utf-8"))
         intact = saved["data_bytes"] == (folder / DATA_FILE).stat().st_size
+        if saved["blob_bytes"]:
+            intact &= saved["blob_bytes"] == (folder / BLOB_FILE).stat().st_size
         return saved["meta"] if intact else None
     except (OSError, ValueError, KeyError, TypeError):
         return None
@@ -167,14 +181,20 @@ def _prepare_root() -> Path:
     return root
 
 
-def _write(folder: Path, frame: pl.DataFrame, meta: dict[str, Any]) -> None:
+def _write(folder: Path, frame: pl.DataFrame, meta: dict[str, Any], blob: bytes) -> None:
     """Write to a temporary folder and rename it, so an interrupted run leaves no partial entry."""
     root = _prepare_root()
     folder.parent.mkdir(exist_ok=True)
     partial = Path(tempfile.mkdtemp(prefix=".partial-", dir=root))
     try:
         frame.write_parquet(partial / DATA_FILE, compression="zstd", compression_level=1)
-        saved = {"data_bytes": (partial / DATA_FILE).stat().st_size, "meta": meta}
+        if blob:
+            (partial / BLOB_FILE).write_bytes(blob)
+        saved = {
+            "data_bytes": (partial / DATA_FILE).stat().st_size,
+            "blob_bytes": len(blob),
+            "meta": meta,
+        }
         (partial / META_FILE).write_text(json.dumps(saved), encoding="utf-8")
         if folder.exists():
             shutil.rmtree(folder)

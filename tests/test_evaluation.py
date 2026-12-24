@@ -1,0 +1,119 @@
+import json
+
+import numpy as np
+import polars as pl
+import pytest
+from sklearn import metrics as sk
+
+from modelling_toolkit import CleanData, EvaluateModel, FitModel, LoadData, SplitData, settings
+from modelling_toolkit.models.metrics import gini_index
+from modelling_toolkit.models.objectives import Objective
+
+
+@pytest.fixture
+def splits(policies):
+    return SplitData(CleanData(LoadData(policies, "ClaimNb")))
+
+
+@pytest.fixture
+def evaluation(splits):
+    train, test, _ = splits
+    return EvaluateModel(FitModel(train, "glm"), test)
+
+
+@pytest.mark.parametrize(
+    ("name", "reference"),
+    [
+        ("poisson", sk.mean_poisson_deviance),
+        ("gamma", sk.mean_gamma_deviance),
+        ("tweedie", lambda y, m, sample_weight: sk.mean_tweedie_deviance(
+            y, m, sample_weight=sample_weight, power=1.5)),
+        ("gaussian", sk.mean_squared_error),
+        ("binary", lambda y, m, sample_weight: 2 * sk.log_loss(y, m, sample_weight=sample_weight)),
+    ],
+)  # fmt: skip
+def test_deviance_matches_scikit_learn(name, reference):
+    rng = np.random.default_rng(0)
+    weight, mean = rng.uniform(0.1, 1, 500), rng.uniform(0.1, 0.9, 500)
+    y = {"gamma": rng.gamma(2, 1, 500), "gaussian": rng.normal(size=500),
+         "binary": rng.integers(0, 2, 500).astype(float)}.get(
+             name, rng.poisson(1, 500) * 1.0)  # fmt: skip
+    ours = Objective.named(name).deviance(y, mean, weight)
+    assert ours == pytest.approx(reference(y, mean, sample_weight=weight))
+
+
+def test_normalised_gini_is_twice_auc_minus_one():
+    rng = np.random.default_rng(0)
+    y = rng.integers(0, 2, 1000).astype(float)
+    score = np.round(y * 0.3 + rng.random(1000), 1)  # rounded, so there are ties
+    weight = rng.uniform(0.1, 1, 1000)
+    normalised = gini_index(y, score, weight) / gini_index(y, y, weight)
+    assert normalised == pytest.approx(2 * sk.roc_auc_score(y, score, sample_weight=weight) - 1)
+
+
+@pytest.mark.parametrize("column", ["DrivAge", "Region", "Density", "Country", "ClaimStatus"])
+def test_ae_tables_add_up(evaluation, column):
+    table = evaluation.ae_by(column)
+    frame = evaluation.frame
+    assert table["rows"].sum() == frame.height
+    for name in ("actual", "expected"):
+        assert table[name].sum() == pytest.approx(frame[name].sum())
+    assert table["ae"].to_list() == pytest.approx((table["actual"] / table["expected"]).to_list())
+    assert (table["ae_low"] < table["ae"]).all()
+    if column == "Density":
+        assert table[column][-1] == "(missing)"
+    if column == "DrivAge":
+        assert table.height == 10
+        assert table["exposure"].min() > 0.6 * table["exposure"].max()
+
+
+def test_interval_covers_the_truth_about_95_percent_of_the_time():
+    """With a correct model, A/E of 1 should fall outside the interval about 1 time in 20."""
+    rng = np.random.default_rng(0)
+    group = rng.integers(0, 15, 12_000)
+    misses = 0
+    for _ in range(20):
+        frame = pl.DataFrame({"y": rng.poisson(0.1, 12_000), "g": group, "x": rng.random(12_000)})
+        data = LoadData(frame, "y", keep=["g"])
+        table = EvaluateModel(FitModel(data, "glm", params={"prior_sd": 0.001}), data).ae_by("g")
+        misses += ((table["ae_low"] > 1) | (table["ae_high"] < 1)).sum()
+    assert 3 <= misses <= 30  # 15 expected out of 300
+
+
+def test_lift_rises_and_is_calibrated(evaluation):
+    lift = evaluation.lift(5)
+    assert lift["bin"].to_list() == ["1", "2", "3", "4", "5"]
+    assert lift["expected_rate"].is_sorted()
+    assert (lift["lift"] * lift["exposure"]).sum() / lift["exposure"].sum() == pytest.approx(1)
+
+
+def test_holdout_needs_confirmation_and_is_logged(splits, capsys, monkeypatch):
+    train, _, holdout = splits
+    model = FitModel(train, "glm")
+    with pytest.raises(ValueError, match="final=True"):
+        EvaluateModel(model, holdout)
+    monkeypatch.setattr(settings, "verbose", True)
+    EvaluateModel(model, holdout, final=True)
+    EvaluateModel(model, holdout, final=True)
+    EvaluateModel(FitModel(train, "glm", params={"prior_sd": 2}), holdout, final=True)
+    out = capsys.readouterr().out
+    assert out.count("used for 1 model(s)") == 2 and "used for 2 model(s)" in out
+    log = (settings.cache_dir / "holdout_log.jsonl").read_text().splitlines()
+    assert len(log) == 3 and json.loads(log[0])["model"] == model.fingerprint
+
+
+def test_rows_without_a_target_are_left_out(policies):
+    data = LoadData(policies, "ClaimNb")
+    model = FitModel(data, "glm")
+    gaps = policies.with_columns(ClaimNb=pl.when(pl.int_range(pl.len()) > 9).then("ClaimNb"))
+    assert EvaluateModel(model, LoadData(gaps, "ClaimNb")).frame.height == 3990
+
+
+def test_plots_draw(evaluation, tmp_path):
+    for name, figure in {
+        "bins": evaluation.plot_ae("DrivAge"),
+        "levels": evaluation.plot_ae("Region"),
+        "lift": evaluation.plot_lift(),
+    }.items():
+        figure.savefig(tmp_path / f"{name}.png")
+        assert (tmp_path / f"{name}.png").stat().st_size > 5000
