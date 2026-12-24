@@ -3,7 +3,7 @@
 Fast, cached statistical modelling in Python, with defaults that suit actuarial and business data.
 
 **Status:** loading, cleaning, splitting, fitting, comparison and evaluation work, with GLM, XGBoost,
-LightGBM and CatBoost models. Worked examples come next; see the [roadmap](#roadmap).
+LightGBM and CatBoost models. See the [worked examples](#worked-examples) and the [roadmap](#roadmap).
 
 ## Quick start
 
@@ -165,6 +165,22 @@ data. Its trees can overfit a few thousand rows.
 - **To add your own features,** use `clean = clean.with_frame(new_frame)`. It keeps the roles,
   checks the new columns and updates the fingerprint, so caching stays correct.
 
+## Worked examples
+
+Each downloads public data, prints its results and saves charts to `examples/output/`:
+
+```bash
+uv run python examples/motor_pricing.py
+uv run python examples/bank_marketing.py
+```
+
+| Example | What it shows |
+| --- | --- |
+| [`motor_pricing.py`](examples/motor_pricing.py) | Claim frequency and severity models, combined into a price and checked on unseen policies |
+| [`bank_marketing.py`](examples/bank_marketing.py) | A model that looks excellent until you name a leaked column and test on later data |
+
+They also run as notebooks in VS Code, one `# %%` cell at a time.
+
 ## The cache
 
 The cache is `.modelling_cache/` in the folder you start Python from. Set `settings.cache_dir` or the
@@ -188,6 +204,7 @@ It contains no pickled code, so loading one does not run anything.
 | `src/modelling_toolkit/data/` | The load, clean and split stages, and what they infer |
 | `src/modelling_toolkit/models/` | Objectives, feature encoding, the engines and the `Model` object |
 | `src/modelling_toolkit/evaluation/` | Model comparison, actual vs expected, lift and plots |
+| `examples/` | Worked examples on public data |
 | `tests/` | One file per area |
 | [`audit/`](audit/README.md) | A check on 104 public datasets, with its approved baseline |
 | [`docs/architecture.md`](docs/architecture.md) | How it fits together, and how to extend it |
@@ -197,7 +214,8 @@ It contains no pickled code, so loading one does not run anything.
 1. **Data layer and cache** (done)
 2. **`FitModel` for a GLM and XGBoost,** with saving, scoring and evaluation (done)
 3. Model comparison, saved decisions, CatBoost and LightGBM (done)
-4. Benchmarks, continuous integration on Windows and Linux, and worked examples, then optional tuning
+4. Automatic checks on Windows and Linux and worked examples (done), then speed benchmarks and
+   optional tuning
 
 ## Development
 
