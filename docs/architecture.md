@@ -7,7 +7,8 @@ result under a key made from everything that could change it.
 
 ```
 file ──> LoadData ──> CleanData ──> SplitData ──> train ──> FitModel ──> Model
-                                        │                                  │
+                                        │          │                       │
+                                        │          └──> CompareModels      │
                                         └───────> test ──> EvaluateModel <─┘
 ```
 
@@ -31,10 +32,13 @@ change anywhere flows through to everything after it.
 | `models/objectives.py` | Target distributions, their deviance, and how one is inferred |
 | `models/encoding.py` | What is learned about features, and matching new data to it |
 | `models/engines.py` | The interface for modelling libraries |
-| `models/glm.py`, `models/xgb.py` | The engines |
+| `models/glm.py`, `xgb.py`, `mean.py` | The engines. `mean` has no factors |
 | `models/fit.py`, `models/model.py` | `FitModel`, and the `Model` it returns |
 | `models/metrics.py` | Gini, deviance and other summary statistics |
-| `evaluation/evaluate.py`, `plots.py` | `EvaluateModel`, tables, charts and the holdout log |
+| `models/crossfit.py` | Folds, and predictions for rows a model was not fitted on |
+| `evaluation/compare.py` | `CompareModels`, its intervals and double lift |
+| `evaluation/evaluate.py` | `EvaluateModel`, its tables and the holdout log |
+| `evaluation/bins.py`, `plots.py` | Bins of equal exposure, and charts |
 
 Imports go one way: `evaluation` uses `models`, which uses `data`, which uses `core`. `core` does not import from `data`, except inside two `Dataset` methods.
 
@@ -90,3 +94,11 @@ balancing, caching, saving and evaluation are done for you. `models/xgb.py` is a
   fitting, so defaults such as XGBoost's `min_child_weight` do not depend on currency or units.
 - **The GLM prior.** `alpha = dispersion / (prior_sd² × total weight)` makes the ridge penalty a
   normal prior on each effect. Its strength relative to the data falls as the data grows.
+- **Models are compared on identical rows.** One call makes the folds and fits every model on them,
+  so data, target and folds cannot differ between models. The deviance decides, never Gini or total
+  A/E, because a model can rank well and be badly calibrated, or the reverse.
+- **Intervals for a comparison** come from the difference in deviance on each row, added up by
+  customer. In a simulation with 1 to 8 rows for each customer, the 95% interval held the true
+  value 94% of the time, against 86% when every row was treated as independent.
+- **Fold hashes differ from split hashes.** With the same seed, every training customer would fall
+  in the same few folds.
