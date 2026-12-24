@@ -1240,7 +1240,7 @@
  "44992": {
   "status": "ok",
   "exposure": null,
-  "time": "GpuVulkan",
+  "time": null,
   "group": null,
   "excluded": [
    "CpuBaseClock",
@@ -1249,9 +1249,7 @@
    "GpuOpenGL"
   ],
   "marked": {},
-  "misread": [
-   "GpuVulkan"
-  ]
+  "misread": []
  },
  "44993": {
   "status": "ok",
