@@ -1,0 +1,221 @@
+"""SplitData: reproducible training, test and holdout sets."""
+
+from __future__ import annotations
+
+import hashlib
+from dataclasses import dataclass
+from functools import cached_property, partial
+from typing import Any
+
+import numpy as np
+import polars as pl
+
+from modelling_toolkit.core.cache import Artefact, fingerprint, read_frame, run_stage
+from modelling_toolkit.core.dataset import Dataset
+from modelling_toolkit.core.settings import announce, settings
+
+CODE = ("core", "data")
+PARTS = ("train", "test", "holdout")
+METHODS = ("auto", "time", "group", "random")
+_GOLDEN = (5**0.5 - 1) / 2
+
+
+@dataclass(frozen=True)
+class _Plan:
+    method: str
+    column: str | None
+    note: str | None = None
+
+
+def SplitData(
+    data: Dataset,
+    *,
+    test: float = 0.2,
+    holdout: float = 0.2,
+    method: str = "auto",
+    seed: int | None = None,
+    force: bool = False,
+) -> tuple[Dataset, Dataset, Dataset]:
+    """Split into training, test and holdout sets.
+
+    With ``method="auto"`` the split is:
+
+    * by time, if there is a time column: test is later than training, and holdout is latest.
+      Rows sharing a time value stay together.
+    * otherwise by group, if an identifier repeats: all rows of a policy or customer stay
+      together. Membership depends only on the identifier and the seed, so it does not change
+      when rows are added.
+    * otherwise random, balanced on the target.
+
+    Compare models on the test set. Keep the holdout for one final check.
+
+    Args:
+        data: the result of ``CleanData``.
+        test, holdout: shares of rows. The rest is training data.
+        method: "auto", "time", "group" or "random".
+        seed: the default is ``settings.seed``. Not used when splitting by time.
+        force: ignore the cache.
+    """
+    if test <= 0 or holdout <= 0 or test + holdout >= 1:
+        raise ValueError("test and holdout must be positive and sum to less than 1.")
+    if method not in METHODS:
+        raise ValueError(f"method must be one of {METHODS}, not {method!r}.")
+    seed = settings.seed if seed is None else seed
+    cuts = (1 - test - holdout, 1 - holdout)
+
+    def compute() -> tuple[pl.DataFrame, dict[str, Any]]:
+        frame = data.frame
+        plan = _choose(frame, data, method)
+        parts = _assign(frame, data, plan, cuts, seed)
+        if len(np.unique(parts)) < len(PARTS):
+            raise ValueError("A split came out empty: there is too little data for these shares.")
+        summary = _summarise(frame, data, parts, plan)
+        meta = {"method": plan.method, "column": plan.column, "summary": summary, "note": plan.note}
+        return pl.DataFrame({"part": parts}), meta
+
+    inputs = [data.fingerprint, cuts, method, seed]
+    artefact = run_stage("split", inputs, compute, code=CODE, force=force)
+    meta = artefact.meta
+    if meta["note"]:
+        announce(meta["note"])
+    source = f" on {meta['column']}" if meta["column"] else ""
+    verb = "Reloaded split from cache" if artefact.hit else "Split"
+    announce(f"{verb}: {data.name!r}, {meta['method']}{source}")
+    for line in meta["summary"]:
+        announce(f"  {line['part']}: {line['rows']:,} rows{line['detail']}")
+
+    membership = _Membership(artefact)
+    train, test_part, holdout_part = (
+        Dataset(
+            name=data.name,
+            stage=part,
+            fingerprint=fingerprint(artefact.key, part),
+            roles=data.roles,
+            n_rows=meta["summary"][index]["rows"],
+            columns=data.columns,
+            notes=data.notes,
+            loader=partial(_take, data, membership, index),
+        )
+        for index, part in enumerate(PARTS)
+    )
+    return train, test_part, holdout_part
+
+
+class _Membership:
+    """Which part each row belongs to, read once and shared by the three parts."""
+
+    def __init__(self, artefact: Artefact) -> None:
+        self._artefact = artefact
+
+    @cached_property
+    def parts(self) -> pl.Series:
+        artefact = self._artefact
+        frame = artefact.frame if artefact.frame is not None else read_frame(artefact.path)
+        return frame["part"]
+
+
+def _take(data: Dataset, membership: _Membership, index: int) -> pl.DataFrame:
+    return data.frame.filter(membership.parts == index)
+
+
+def _choose(frame: pl.DataFrame, data: Dataset, method: str) -> _Plan:
+    """Decide how to split, falling back only when the user has not asked for a method."""
+    time, group = data.roles.time, data.roles.group
+    if method == "time" and time is None:
+        raise ValueError("There is no time column. Pass time= to LoadData.")
+    if method == "group" and group is None:
+        raise ValueError("There is no repeated identifier. Pass group= to LoadData.")
+    note = None
+    if time is not None and method in ("auto", "time"):
+        if frame[time].drop_nulls().n_unique() >= len(PARTS):
+            return _Plan("time", time)
+        note = f"{time} has fewer than {len(PARTS)} distinct values, so it cannot order a split."
+        if method == "time":
+            raise ValueError(note)
+    if group is not None and method in ("auto", "group"):
+        return _Plan("group", group, note)
+    return _Plan("random", None, note)
+
+
+def _assign(
+    frame: pl.DataFrame, data: Dataset, plan: _Plan, cuts: tuple[float, float], seed: int
+) -> np.ndarray:
+    if plan.method == "time":
+        return _by_time(frame[plan.column], cuts)
+    if plan.method == "group":
+        return _by_group(frame[plan.column], cuts, seed)
+    target = data.roles.target
+    return _at_random(frame.height, frame[target] if target else None, cuts, seed)
+
+
+def _by_time(times: pl.Series, cuts: tuple[float, float]) -> np.ndarray:
+    """Cut between distinct times, as near to the requested shares as possible.
+
+    Rows without a time go to training, where they cannot flatter a later period.
+    """
+    counts = times.drop_nulls().value_counts().sort(times.name)
+    share = (counts["count"].cum_sum() / counts["count"].sum()).to_numpy()
+    last = len(share) - 1
+    first_cut = min(int(np.abs(share - cuts[0]).argmin()), last - 2)
+    second_cut = min(max(int(np.abs(share - cuts[1]).argmin()), first_cut + 1), last - 1)
+    train_end, test_end = counts[times.name][first_cut], counts[times.name][second_cut]
+    later = (times > train_end).fill_null(False).cast(pl.UInt8)
+    latest = (times > test_end).fill_null(False).cast(pl.UInt8)
+    return (later + latest).to_numpy()
+
+
+def _by_group(groups: pl.Series, cuts: tuple[float, float], seed: int) -> np.ndarray:
+    """Hash each identifier to a number in [0, 1). Rows without one are separate groups."""
+    keys = groups.cast(pl.String)
+    if keys.null_count():
+        row = pl.Series([f"\x00row {i}" for i in range(len(keys))])
+        keys = keys.to_frame("key").select(pl.coalesce("key", row)).to_series()
+    distinct = keys.unique()
+    salt = str(seed).encode()[:16]
+    position = [
+        int.from_bytes(hashlib.blake2b(key.encode(), digest_size=8, salt=salt).digest()) / 2**64
+        for key in distinct
+    ]
+    part = np.searchsorted(cuts, position, side="right").astype(np.uint8)
+    return keys.replace_strict(distinct, pl.Series(part), return_dtype=pl.UInt8).to_numpy()
+
+
+def _at_random(
+    rows: int, target: pl.Series | None, cuts: tuple[float, float], seed: int
+) -> np.ndarray:
+    """Shuffle, sort by target, then deal rows out with a low-discrepancy sequence.
+
+    Every stretch of the sorted target is shared out in the requested proportions. This balances
+    rare classes, zero-heavy counts and long tails alike, without choosing strata.
+    """
+    rng = np.random.default_rng(seed)
+    order = rng.permutation(rows)
+    if target is not None:
+        order = order[np.argsort(target.rank("dense").to_numpy()[order], kind="stable")]
+    position = (rng.random() + np.arange(rows) * _GOLDEN) % 1
+    parts = np.empty(rows, dtype=np.uint8)
+    parts[order] = np.searchsorted(cuts, position, side="right")
+    return parts
+
+
+def _summarise(
+    frame: pl.DataFrame, data: Dataset, parts: np.ndarray, plan: _Plan
+) -> list[dict[str, Any]]:
+    """Describe each part, so an unbalanced split is visible straight away."""
+    target, exposure = data.roles.target, data.roles.exposure
+    summary = []
+    for index, name in enumerate(PARTS):
+        part = frame.filter(pl.Series(parts == index))
+        detail = f" ({part.height / frame.height:.1%})"
+        if plan.method == "time" and part.height:
+            detail += f", {part[plan.column].min()} to {part[plan.column].max()}"
+        if exposure is not None:
+            detail += f", {exposure} {part[exposure].sum():,.0f}"
+        if target is not None and _has_mean(part[target].dtype):
+            detail += f", mean {target} {part[target].mean() or 0:.4g}"
+        summary.append({"part": name, "rows": part.height, "detail": detail})
+    return summary
+
+
+def _has_mean(dtype: pl.DataType) -> bool:
+    return dtype.is_numeric() or dtype == pl.Boolean

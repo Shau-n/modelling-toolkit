@@ -1,0 +1,35 @@
+[project]
+name = "modelling-toolkit"
+version = "0.1.0"
+description = "Fast, cached statistical modelling with sensible defaults for actuarial and business data."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "fastexcel>=0.12",
+    "numpy>=2.0",
+    "polars>=2.0",
+]
+
+[project.optional-dependencies]
+# SAS, SPSS and Stata files
+legacy = ["pandas>=2.2", "pyreadstat>=1.2"]
+
+[dependency-groups]
+dev = ["pandas>=2.2", "pyarrow>=17", "pyreadstat>=1.2", "pytest>=8", "ruff>=0.8", "xlsxwriter>=3.2"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/modelling_toolkit"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
