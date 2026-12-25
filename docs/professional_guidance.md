@@ -6,10 +6,10 @@
 Which rules and guidance bear on what the toolkit does, and which parts of the toolkit help. **Using it does
 not make work compliant.** You decide what applies, and you sign the work. This is not legal advice.
 
-Read on 25 December 2026, by AI. The clauses of PS 302 and PG 1, the new CPS 320 and the Privacy Principles were
-matched to the wording of the documents. **Not confirmed word for word:** the GPS 340 paragraph numbers, which come
-from two summaries that agree, and the discrimination Acts, which were read only through the Institute's guidance.
-Check a clause at its source before you cite it.
+Read on 25 and 26 December 2026, by AI, and checked by a second AI review. The clauses cited from PS 302, PG 1,
+GPS 340, the new CPS 320 and the Privacy Principles were matched to the documents, and the insurance sections of
+the Sex, Age and Disability Discrimination Acts were read in the compilations linked below. **The Racial
+Discrimination Act was read only through the Institute's guidance.** Check a clause at its source before you cite it.
 
 ## What applies
 
@@ -32,7 +32,7 @@ Check a clause at its source before you cite it.
 | [AI and discrimination in pricing and underwriting](https://content.actuaries.asn.au/resources/resource-ce6yyqn64sx3-2093352434-17914), December 2022, with the Human Rights Commission | Evidence for protected attributes, stand-ins for them, and testing |
 | [Considerations for AI adoption](https://content.actuaries.asn.au/resources/resource-ce6yyqn64sx3-2093352434-61449), August 2026 | Testing extremes and not only averages, monitoring, and human control |
 | [APRA letter on AI](https://www.apra.gov.au/apra-letter-to-industry-on-artificial-intelligence-ai), 30 April 2026 | APRA expects an inventory of AI uses, monitoring, and people involved in high-risk decisions. It rests on standards that do bind |
-| [ASIC REP 838](https://download.asic.gov.au/media/ntqd1uth/rep838-published-11-august-2026.pdf), August 2026 | No insurer reviewed told customers the key factors behind a car premium |
+| [ASIC REP 838](https://download.asic.gov.au/media/ntqd1uth/rep838-published-11-august-2026.pdf), August 2026 | None of the five insurers explained the key factors behind a car premium in quotes or renewal notices. Four did so in a separate guide |
 
 The Institute lists no standard for general insurance pricing, so the Code and PG 1 are the starting point.
 A [revised General Insurance Code of Practice](https://www.clydeco.com/en/insights/2026/11/beyond-compliance)
@@ -46,7 +46,7 @@ went to ASIC in October 2026, and we found no approval yet.
 | Record the discounting approach (PS 302, 10.2.2). Use Commonwealth Government yields that match the payments (GPS 340, 30) | `provision(yields=)` | The yields, and claims reported only as incurred cost |
 | Include claims handling expenses (GPS 340, 9), or say if indirect ones are left out (PS 302, 10.4.1) | `provision(expenses=)` | The rate |
 | Hold the greater of 75% sufficiency and half a standard deviation above the mean (GPS 340, 15 and 23) | `provision()` takes the larger of the two | Risks the triangle does not show, through `variation=`, and diversification between classes |
-| Test key assumptions, and say that the tests are not limits (PS 302, 12.1.4 and 12.1.5) | `sensitivity()` | Whether these are reasonable changes for your class |
+| Test key assumptions, and say that the tests are not limits (PS 302, 12.1.4 and 12.1.5) | `sensitivity()`, with `yields=` for the discount rate | Whether these are reasonable changes for your class |
 | Compare actual with expected (PS 302, 8.1) | `check`, and A/E in the summary. They compare with what each method would have said, not your last report | Your previous basis, and the reasons |
 | Reconcile to the previous valuation, by cause (PS 302, 13.2.1 and 13.3) | `reconcile(previous)` splits the change into payments, experience, basis and discount rates | Why they changed, reserves from incurred cost, and a hindsight review of premium liabilities (13.2.3) |
 | Results gross and net of recoveries, by class (PS 302, 11.2.1). Premium liabilities (GPS 340, 8) | One set of triangles at a time | Recoveries, reinsurance and premium liabilities |
@@ -55,12 +55,23 @@ The margin is not an AASB 17 risk adjustment, which rests on what the insurer re
 
 ## Pricing and protected attributes
 
-`LoadData` notes features that look like age, sex, disability, marital status, race or national origin. It
-goes by name only, so it misses codes, other names and other attributes, such as those in state laws.
+`LoadData` notes features whose names suggest one of these. It goes by name only, so it misses codes, other
+names and other attributes, such as those in state laws.
 
-- **Age, disability and sex** may be used if the data supports it and it is reasonable to rely on. Records of the data
-  relied on should be kept. For sex, there is no exemption without data.
-- **Race and national origin** have no insurance exemption.
+- **No insurance exemption in federal law:** race and national origin, marital or relationship status, pregnancy,
+  breastfeeding, sexual orientation, gender identity, intersex status and family responsibilities. **Data that
+  shows a difference does not make their use lawful.** Superannuation has rules of its own.
+- **Sex** has a limited exemption
+  ([section 41](https://www.legislation.gov.au/C2004A02868/2025-11-01/2025-11-01/text/original/epub/OEBPS/document_1/document_1.html),
+  November 2025). The terms must rest on actuarial or statistical data that is reasonable to rely on, and be reasonable
+  given that data. **If a client asks in writing, the insurer must give them the data or let them inspect and copy
+  it.** Keep it in a form that you can hand over.
+- **Age** has one too
+  ([section 37](https://www.legislation.gov.au/C2004A01302/2026-07-01/2026-07-01/text/original/epub/OEBPS/document_1/document_1.html),
+  July 2026), and so does **disability**
+  ([section 46](https://www.legislation.gov.au/C2004A04426/2026-10-08/2026-10-08/text/original/epub/OEBPS/document_1/document_1.html),
+  October 2026). Without such data, and if none can reasonably be obtained, other relevant
+  factors may be enough. For age, the Human Rights Commission can require the source of the data (section 54).
 - **Leaving a column out may not be enough,** because others can stand in for it. A postcode or a map
   surface might do so. Keep the column in the file but out of the model, and look:
 

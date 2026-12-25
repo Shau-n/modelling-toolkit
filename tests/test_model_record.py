@@ -9,18 +9,27 @@ from modelling_toolkit.data.roles import find_protected
 
 
 @pytest.mark.parametrize(
-    "name", ["Sex", "DrivAge", "age", "MaritalStatus", "date_of_birth", "DOB", "is_pregnant"]
+    "name",
+    ["Sex", "DrivAge", "age", "age_group", "Age_Band", "date_of_birth", "DOB", "is_disabled"],
 )
 def test_finds_protected_names(name):
     assert find_protected([name]) == ([], [name])
 
 
-@pytest.mark.parametrize("name", ["CountryOfBirth", "ethnicity", "Race", "nationality"])
-def test_race_and_origin_are_separate(name):
+@pytest.mark.parametrize(
+    "name",
+    [
+        "CountryOfBirth", "ethnicity", "Race", "national_origin", "MaritalStatus", "is_pregnant",
+        "relationship_status", "sexual_orientation", "breastfeeding", "GenderIdentity",
+    ],
+)  # fmt: skip
+def test_those_with_no_insurance_exemption_are_separate(name):
     assert find_protected([name]) == ([name], [])
 
 
-@pytest.mark.parametrize("name", ["VehAge", "building_age", "birth_weight", "Region", "Trace"])
+@pytest.mark.parametrize(
+    "name", ["VehAge", "driver_vehicle_age", "building_age", "birth_weight", "Region", "Trace"]
+)
 def test_leaves_other_names_alone(name):
     assert find_protected([name]) == ([], [])
 
@@ -32,6 +41,13 @@ def test_only_features_are_mentioned(policies):
     (note,) = notes()
     assert note.startswith("DrivAge:")
     assert notes(exclude="DrivAge") == []
+
+
+def test_evidence_is_never_said_to_be_enough_without_an_exemption(policies):
+    frame = policies.with_columns(married=pl.col("DrivAge") > 40)
+    notes = [n for n in LoadData(frame, "ClaimNb").notes if "discrimination" in n]
+    (strong,) = [note for note in notes if note.startswith("married:")]
+    assert "no exemption" in strong and "evidence" not in strong
 
 
 @pytest.fixture
@@ -70,3 +86,15 @@ def test_a_saved_model_keeps_its_record(results, policies, tmp_path):
     data = LoadData(policies, "ClaimNb")
     path = EvaluateModel(model, data).save_record(tmp_path / "old.md")
     assert "earlier version" in path.read_text(encoding="utf-8")
+
+
+def test_a_reused_fit_is_recorded_under_its_own_file(policies, tmp_path):
+    texts = []
+    for name in ("first", "second"):
+        train, test, _ = SplitData(CleanData(LoadData(policies, "ClaimNb", name=name)))
+        model = FitModel(train, "mean")
+        path = EvaluateModel(model, test).save_record(tmp_path / f"{name}.md")
+        texts.append(path.read_text(encoding="utf-8"))
+    assert "- Fitted on: first (train)" in texts[0]
+    assert "- Fitted on: second (train)" in texts[1]
+    assert "first" not in texts[1]

@@ -112,6 +112,8 @@ def FitModel(
         force=force,
     )
     model = Model.from_artefact(artefact)
+    # Identical data shares one saved fit, whatever the file was called.
+    model.meta["record"]["data"] = f"{train.name} ({train.stage})"
     announce(f"{'Reloaded from cache' if artefact.hit else 'Fitted'}: {model!r}")
     return model
 
@@ -122,7 +124,6 @@ def _describe_fit(
     """What a reader needs to repeat the fit, for ``Evaluation.save_record``."""
     names = ("modelling-toolkit", *dict.fromkeys((*LIBRARIES, *libraries)))
     return {
-        "data": f"{train.name} ({train.stage})",
         "data_fingerprint": train.fingerprint,
         "data_notes": train.notes,
         "excluded": {name: item.reason for name, item in train.roles.excluded.items()},
