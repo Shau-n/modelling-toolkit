@@ -13,15 +13,22 @@ from modelling_toolkit import EstimateReserves, FitSeverity, LoadData, MakeTrian
 from modelling_toolkit.causal.change import ChangeEffect
 from modelling_toolkit.causal.suggest import Causes
 from modelling_toolkit.evaluation.compare_plots import plot_double_lift
-from modelling_toolkit.evaluation.plots import plot_actual_expected, plot_actual_expected_groups
+from modelling_toolkit.evaluation.plots import (
+    About,
+    plot_actual_expected,
+    plot_actual_expected_groups,
+    plot_lift,
+)
 from modelling_toolkit.forecasting.forecast import Forecast
 
 WORDS = {"rate": "ClaimNb per Exposure", "source": "Data: made up for tests, 40,000 rows",
          "subtitle": "ClaimNb per Exposure, by the glm model"}  # fmt: skip
+ABOUT = About(target="ClaimNb", rate="ClaimNb per Exposure", weight="Exposure", model="glm",
+              source=WORDS["source"])  # fmt: skip
 
 
 def rates(names, column, seed=1, scale=0.08) -> pl.DataFrame:
-    """What ``Evaluation.ae_by`` returns."""
+    """What ``Evaluation.ae_by`` returns, with the columns that charts add."""
     rng = np.random.default_rng(seed)
     count = len(names)
     exposure = np.sort(rng.uniform(200, 9000, count))[::-1]
@@ -33,7 +40,8 @@ def rates(names, column, seed=1, scale=0.08) -> pl.DataFrame:
         column: names, "rows": (exposure * 2).astype(int), "exposure": exposure, "actual": actual,
         "expected": expected, "actual_rate": actual / exposure,
         "expected_rate": expected / exposure, "ae": ratio, "ae_low": ratio - margin,
-        "ae_high": ratio + margin,
+        "ae_high": ratio + margin, "actual_rate_low": (ratio - margin) * expected / exposure,
+        "actual_rate_high": (ratio + margin) * expected / exposure,
     })  # fmt: skip
 
 
@@ -42,41 +50,34 @@ AGES = ["18 to 29", "30 to 33", "34 to 37", "38 to 42", "43 to 46", "47 to 50", 
 
 
 def ae_bands(names=AGES, **options):
-    return plot_actual_expected(
-        rates(names, "DrivAge"), "DrivAge", title="Actual vs expected ClaimNb by DrivAge",
-        weight="Exposure", options=options, **WORDS,
-    )  # fmt: skip
+    return plot_actual_expected(rates(names, "DrivAge"), "DrivAge", about=ABOUT, options=options)
 
 
 def ae_groups(names=("Diesel", "Regular", "Electric", "Liquefied petroleum gas", "(missing)"),
               **options):  # fmt: skip
-    return plot_actual_expected_groups(
-        rates(list(names), "VehGas"), "VehGas", title="Actual vs expected ClaimNb by VehGas",
-        weight="Exposure", options=options, **WORDS,
-    )  # fmt: skip
+    table = rates(list(names), "VehGas")
+    return plot_actual_expected_groups(table, "VehGas", about=ABOUT, options=options)
 
 
 def lift(**options):
     table = rates([str(i) for i in range(1, 11)], "bin").sort("expected_rate")
     table = table.with_columns(bin=pl.int_range(1, 11).cast(pl.String))
-    return plot_actual_expected(
-        table, "bin", title="ClaimNb by predicted level, low to high", weight=None,
-        options=options, **WORDS,
-    )  # fmt: skip
+    return plot_lift(table, about=ABOUT, options=options)
 
 
 def double_lift(**options):
-    edges = np.linspace(0.057, 1.9, 11)
+    edges = np.linspace(0.05, 1.9, 11)
     x = np.linspace(-1, 1, 10)
+    actual = 0.1 + 0.02 * x
     table = pl.DataFrame({
         "bin": [str(i) for i in range(1, 11)],
-        "ratio": [f"{a:.4g} to {b:.4g}" for a, b in zip(edges[:-1], edges[1:], strict=True)],
-        "rows": [900] * 10, "exposure": [500.0] * 10, "actual_rate": 0.1 + 0.02 * x,
+        "ratio": [f"{a:.2f} to {b:.2f}" for a, b in zip(edges[:-1], edges[1:], strict=True)],
+        "rows": [900] * 10, "exposure": [500.0] * 10, "actual_rate": actual,
+        "actual_low": actual - 0.009, "actual_high": actual + 0.01,
         "xgboost_rate": 0.1 + 0.025 * x + 0.002, "glm_rate": 0.1 - 0.01 * x,
     })  # fmt: skip
-    words = WORDS | {"subtitle": "The better model stays closer to actual at both ends"}
-    return plot_double_lift(table, "xgboost", "glm", title="ClaimNb where xgboost and glm disagree",
-                            options=options, **words)  # fmt: skip
+    return plot_double_lift(table, "xgboost", "glm", target="ClaimNb", exposure="Exposure",
+                            source=WORDS["source"], options=options)  # fmt: skip
 
 
 def forecast(**options):
@@ -87,9 +88,16 @@ def forecast(**options):
     frame = pl.DataFrame({
         "period": months, "actual": np.where(t < 72, value, np.nan), "forecast": value * ahead,
         "low": (value - 60) * ahead, "high": (value + 60) * ahead,
-    }).fill_nan(None)  # fmt: skip
-    meta = {"by": [], "every": "1mo", "level": 0.8, "label": "Crashes", "name": "crashes"}
-    return Forecast(frame, meta).plot(**options)
+        "method": None, "known_to": None,
+    }, schema_overrides={"method": pl.String, "known_to": pl.Date}).fill_nan(None)  # fmt: skip
+    tests = frame[60:72].with_columns(
+        forecast=1.05 * pl.col("actual"), low=0.95 * pl.col("actual"), high=1.2 * pl.col("actual"),
+        method=pl.lit("combined"), known_to=pl.lit(months[59]),
+    )  # fmt: skip
+    again = tests.with_columns(forecast=0.9 * pl.col("actual"), method=pl.lit("repeat"))
+    meta = {"by": [], "every": "1mo", "horizon": 12, "level": 0.8, "label": "Crashes",
+            "name": "crashes", "n_series": 1}  # fmt: skip
+    return Forecast(pl.concat([frame, tests, again]), meta).plot(**options)
 
 
 def change(**options):

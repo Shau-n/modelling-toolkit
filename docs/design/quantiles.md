@@ -19,3 +19,14 @@
   removed 19.2%, but was worse than no factors at 99% on 7 of the 11 sets. Fitting each quantile to the
   errors of a mean model removed 20.7%, which did not justify a second model. Leaves grow with the
   level, to hold about 10 rows beyond it.
+
+## Charts
+
+- **Ranges for shares are exact (Clopper and Pearson).** The usual approximation fails close to 100%: with 100 rows, 3
+  or more above a right 99% quantile has a probability of 8%, and it called that a miss.
+- **Titles allow for how many ranges were looked at.** In simulations with 50 to 5,000 rows, a right set of quantiles
+  was named 1% to 5% of the time, with 3 or 36 ranges.
+- **`plot()` shows the gap to the target,** because on a scale from 0% to 100%, a quantile of 99% that should be 97%
+  looks right.
+- **Rows equal to a quantile count on the side that suits it.** A quantile is right if its level lies between the share
+  below it and the share at or below it. With 60% zeros, a median of zero is right.

@@ -30,6 +30,8 @@ Fitted: Claim size AggClaim in 'injury claims', 22,036 claims
   worst fit: 83.6% of claims are above 4,496, and the curve says 80.9%
 ```
 
+**A full analysis:** [`large_losses.py`](../examples/large_losses.py).
+
 ## Limits and deductibles
 
 **The target must be the full loss,** before the deductible is taken off. If your data has the amount
@@ -64,6 +66,35 @@ the first of each unless you set `base_limit` and `base_deductible`. For the sam
 - **For a large loss loading,** model claims capped at 100,000 and multiply by
   `severity.factors([None], base_limit=100_000)`.
 
+## Charts
+
+```python
+severity.plot()
+severity.plot_fit()
+severity.plot_factors([100_000, 250_000, 1_000_000, None], deductibles=[0, 10_000, 50_000])
+severity.plot_large_from()
+```
+
+| Chart | Question it answers | Its table |
+| --- | --- | --- |
+| `plot()` | How often is a claim above each amount, and where does the data run out? | The curve and its range |
+| `plot_fit()` | Does the curve fit? | `compare_amounts()` |
+| `plot_factors()` | What does a higher limit cost? | `factors()` |
+| `plot_large_from()` | Where should large claims start? | `compare_large_from()` |
+
+- **In `plot()`,** the curve is dashed beyond the largest claim, where nothing in the data supports it. The title
+  gives the rarest amount that at least 10 claims are above.
+- **In `plot_fit()`,** dots on the line are a perfect fit. The range shows how far they would stray by chance. With
+  thousands of claims it is very narrow, so small misses fall outside it. The title names the one that costs
+  most, and its size says whether it matters.
+- **In `plot_factors()`,** a pale range means that fewer than 10 claims in your data are larger, so the factor rests on
+  the shape of the tail. It takes the same `base_limit` and `base_deductible` as `factors`.
+- **In `plot_large_from()`,** look for the lowest start from which the dots stay level. If the title says that the
+  tail is clearly heavier or lighter from a higher start, try that as `large_from`. "No clear difference" does not
+  prove that the start is right, most of all with few large claims.
+
+They take the [same options as every chart](charts.md).
+
 ## How far to trust the tail
 
 **`claims_above` is the column to read first.** It counts the claims in your data that are larger. Below
@@ -86,6 +117,9 @@ is no more accurate than counting them, but it also gives a range and goes beyon
 - **Limits hide the information the tail needs.** On simulated heavy claims with limits of 10,000 to
   50,000, 1 claim in 1,000 was typically put 20% too low, against 7% to 11% without limits. Factors up to a limit
   of 100,000 were typically 1% to 3% too low. The ranges still held the truth at least 97% of the time.
+- **The tail's shape leans towards 0.3,** a typical value, when there are few large claims. On the 109 Danish fire
+  losses above 10 million kroner it gives 0.45, where the usual published fit gives 0.50 (McNeil, 1997), so
+  the most extreme amounts come out lower. Above a few hundred large claims it makes little difference.
 - **They cover the fit only.** They do not allow for inflation, claims that are still open, or a kind of
   loss that has not happened yet. Bring amounts to today's cost before fitting.
 - **A tail shape near 1 means the average rests on a few huge claims.** At 1 or more, it is infinite,

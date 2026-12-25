@@ -16,6 +16,8 @@ from pathlib import Path
 
 import polars as pl
 
+from modelling_toolkit.core.checks import did_you_mean
+
 COMPRESSION_SUFFIXES = {".gz", ".zst"}
 DELIMITERS = ",;\t|"
 
@@ -102,7 +104,27 @@ def read_ipc(path: Path, sheet: str | None) -> pl.DataFrame:
 
 @reader(".xlsx", ".xlsm", ".xls", ".xlsb", typed=False, library="fastexcel")
 def read_excel(path: Path, sheet: str | None) -> pl.DataFrame:
+    import fastexcel
+
+    names = fastexcel.read_excel(path).sheet_names
+    if sheet is not None and sheet not in names:
+        hint = did_you_mean(sheet, names)
+        raise ValueError(f"{path.name} has no sheet {sheet!r}.{hint} Sheets: {', '.join(names)}.")
     return pl.read_excel(path, sheet_name=sheet, infer_schema_length=None)
+
+
+def sheet_notes(path: Path, sheet: str | None) -> list[str]:
+    """Say which sheet was read, if the user did not choose from several."""
+    if sheet is not None or find_reader(path).read is not read_excel:
+        return []
+    import fastexcel
+
+    first, *others = fastexcel.read_excel(path).sheet_names
+    if not others:
+        return []
+    return [
+        f"Read the first sheet, {first!r}. For another, pass sheet=. Others: {', '.join(others)}."
+    ]
 
 
 @reader(".json", typed=False)
