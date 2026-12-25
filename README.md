@@ -2,6 +2,12 @@
 
 Fast, cached statistical modelling in Python, with defaults that suit actuarial and business data.
 
+> [!WARNING]
+> **This is an experimental project, and most of its code was written by AI.** Human review is limited.
+> A commit or merged pull request here is no guarantee that anything is reliable or accurate, and that
+> includes the tests, measurements and guides. Check the methods and results yourself before you rely on
+> them, above all for pricing, reserving or any other decision that matters.
+
 ## Install
 
 Needs Python 3.12 or later.
@@ -98,6 +104,7 @@ Every decision can be overridden. `help(LoadData)` lists the options for a step.
 | [Quantiles](docs/quantiles.md) | Predict how large a claim could be, such as its 90th percentile |
 | [Possible causes](docs/causes.md) | See which columns add information about the target, and which only move with them |
 | [Measure a change](docs/change.md) | See how much a new price or rule moved the target |
+| [Reserving](docs/reserving.md) | Estimate what is still to be paid on claims that have already happened |
 | [Developing](docs/developing.md) | Change or extend the toolkit |
 | [`motor_pricing.py`](examples/motor_pricing.py) | See frequency and severity models combined into a price |
 | [`bank_marketing.py`](examples/bank_marketing.py) | See how one leaked column makes a poor model look excellent |
