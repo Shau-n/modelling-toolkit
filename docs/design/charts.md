@@ -92,6 +92,7 @@ areas would need the same new part, add it to `charts/` in a small pull request 
 - **Colour.** Use `chart.palette`, never a colour code. Actual is always `actual`, and a model `expected`.
   Colour never works alone: add a label, a marker or a dash.
 - **Zero.** Bars start there. So do rates over ordered bands. Ratios and dots in rows need not.
+- **Height.** Allow for one line of title and two of subtitle. `Chart` grows by itself if they need more.
 - **Phones.** Web pages draw the chart again at 4.2 inches. Stack panels if `options.is_narrow`.
 - **Awkward data.** Look at 2, 12 and 60 groups, 40-letter names, missing values, one row, zero claims and
   negative amounts.
