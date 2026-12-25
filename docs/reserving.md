@@ -41,6 +41,8 @@ affects, all three methods give 71 to 73 million.
 
 Reserves are not discounted, and leave out claims expenses, reinsurance and any risk margin.
 
+**A full analysis:** [`reserves.py`](../examples/reserves.py).
+
 ## Choosing a method
 
 | Method | What it assumes | Needs | Weak when |
@@ -57,7 +59,7 @@ with what then happened. `reserves.check` has each period. The Bayesian model on
 - **`expected=`** sets the cost per unit of exposure for Bornhuetter-Ferguson, such as a planned loss
   ratio. Without it, the data's own average is used (the Cape Cod method).
 - **`basis="incurred"`** projects incurred cost instead of paid.
-- **`recent=5`** averages only the latest 5 periods.
+- **`recent=5`** averages only the latest 5 periods. The Bayesian model, and so the range, still uses them all.
 - **`tail=1.02`** adds 2% for development after the oldest age. You are asked when it seems to matter.
 
 ## Explaining the answer
@@ -89,7 +91,7 @@ compared its 90% range with what the claims had cost ten years on. A good range 
 The Bayesian average is no more accurate than the chain ladder, only more honest about its error. On paid
 cost for 1998 to 2007 it also leaned low, with 64% of outcomes above its middle. No range allows for something that the data has not seen, such as a new law or a sudden change in inflation.
 
-`percentile()` uses the Bayesian model if it was fitted. Pass `method="chain_ladder"` for the other.
+`percentile()` takes a percentage, such as 75. It uses the Bayesian model if it was fitted. Pass `method="chain_ladder"` for the other.
 
 ## Using it with a model
 
@@ -122,12 +124,16 @@ between small claims, which settle early, and large ones.
 `triangles.table("paid", "factors")` shows the growth from each age to the next. For one sheet of a
 workbook, pass `pl.read_excel(path, sheet_name="Paid")` as the source.
 
-Four things to check in what it prints:
+Six things to check in what it prints:
 
 - **Where years end.** With dates, periods count back from the valuation month, so that the last one is
   complete. Data to June gives years to June. `as_at="2023-12-31"` chooses another date.
 - **Separate amounts or running totals.** Tables are judged by their shape, and transactions are taken as
   separate amounts. `cumulative=` settles it.
+- **Latest amounts missing.** A running total with no value at the latest valuation is taken as unchanged, which
+  makes the reserve too low. You are asked about it.
+- **Zeros in the future.** Spreadsheets often fill the empty half of a finished triangle with zeros. These are
+  read as blanks, with a note, if every amount after the last origin period is zero.
 - **Old years with early payments missing.** These make claims look slower than they are. You are asked
   if the first payment is much later than the first accident.
 - **Whether every claim is there.** A file of payments has no row for a claim with nothing paid, so recent

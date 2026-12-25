@@ -1,5 +1,6 @@
 import sys
 from pathlib import Path
+from pkgutil import resolve_name
 
 import numpy as np
 import polars as pl
@@ -18,7 +19,7 @@ from modelling_toolkit import (
     settings,
 )
 from modelling_toolkit.core import cache
-from modelling_toolkit.models import engines
+from modelling_toolkit.models import boosting, engines
 from modelling_toolkit.models.encoding import encode, learn_encoding
 from modelling_toolkit.models.engines import ebm, glm, iblm
 from modelling_toolkit.models.objectives import infer_objective
@@ -192,6 +193,36 @@ def test_fits_with_different_seeds_are_averaged(engine, tmp_path):
     assert both.terms["importance"].sum() == pytest.approx(1)
     travelled = LoadModel(both.save(tmp_path / "m"))
     assert travelled.predict(frame).to_list() == both.predict(frame).to_list()
+
+
+@pytest.mark.parametrize(
+    ("engine", "library"),
+    [
+        ("xgboost", "xgboost.train"),
+        ("iblm", "xgboost.train"),
+        ("lightgbm", "lightgbm.train"),
+        ("catboost", "catboost.CatBoost.fit"),
+    ],
+)
+def test_trees_are_only_fitted_again_when_every_fit_leaves_out_the_same_rows(
+    engine, library, monkeypatch
+):
+    """That is one fit alone, or any number with dates, when the latest rows are left out."""
+    monkeypatch.setattr(boosting, "MANY_ROWS", 600)
+    frame, _ = simulate("gaussian", 600)
+    days = pl.date_range(pl.date(2024, 1, 1), pl.date(2025, 8, 22), eager=True)
+    dated = frame.with_columns(date=days)
+    calls = []
+    train = resolve_name(library)
+    monkeypatch.setattr(library, lambda *a, **k: calls.append(1) or train(*a, **k))
+    for data, fits, expected in ((frame, 2, 2), (frame, 1, 2), (dated, 2, 4)):
+        calls.clear()
+        model = FitModel(LoadData(data, "y"), engine, params={"fits": fits})
+        assert (model.meta["info"].get("fits", 1), len(calls)) == (fits, expected)
+    monkeypatch.setattr(boosting, "MANY_ROWS", 601)
+    calls.clear()
+    FitModel(LoadData(frame, "y"), engine, params={"fits": 2}, force=True)
+    assert len(calls) == 4, "on little data, every row is worth a second fit"
 
 
 def test_boosting_averages_five_fits_unless_trees_are_fixed():
@@ -552,7 +583,37 @@ def test_neural_networks_repeat_and_stop_early(policies):
     assert first.terms["importance"].sum() == pytest.approx(1)
 
 
-@pytest.mark.parametrize("engine", ["bayesian_network", "neural_network", "kumo"])
-def test_unknown_settings_are_refused(engine, policies):
-    with pytest.raises(ValueError, match="Unknown settings"):
-        FitModel(LoadData(policies, "ClaimNb"), engine, params={"max_depth": 3})
+@pytest.mark.parametrize("engine", ["glm", "gam", "iblm", "ebm"])
+def test_effects_that_add_up_are_in_units_of_the_target(engine):
+    rng = np.random.default_rng(0)
+    group, x = rng.choice(["A", "B"], 3000, p=[0.6, 0.4]), rng.uniform(size=3000)
+    y = 1000 + 300 * (group == "B") + 200 * x + rng.normal(0, 100, 3000)
+    data = LoadData(pl.DataFrame({"group": group, "x": x, "y": y}), "y")
+    model = FitModel(
+        data, engine, objective="gaussian", params={"fits": 1} if engine == "iblm" else None
+    )
+    effects = dict(
+        model.terms.filter(pl.col("feature") == "group").select("level", "coefficient").rows()
+    )
+    assert effects["B"] - effects["A"] == pytest.approx(300, rel=0.05)
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_misspelt_settings_are_refused(engine, policies):
+    with pytest.raises(ValueError, match=f"{engine} has no setting called 'max_dept'"):
+        FitModel(LoadData(policies, "ClaimNb"), engine, params={"max_dept": 3})
+
+
+@pytest.mark.parametrize(
+    ("params", "message"),
+    [
+        ({"only": "DrivAge", "without": "Region"}, "only.*without"),
+        ({"without": "Regoin"}, "Did you mean 'Region'"),
+        ({"only": "Exposure"}, "Exposure"),
+    ],
+)
+def test_stops_at_a_choice_of_columns_that_cannot_be_met(policies, params, message):
+    leaked = ["ClaimCost", "ClaimStatus", "SettledDays"]
+    train = SplitData(LoadData(policies, "ClaimNb", exclude=leaked))[0]
+    with pytest.raises(ValueError, match=message):
+        FitModel(train, "glm", params=params)

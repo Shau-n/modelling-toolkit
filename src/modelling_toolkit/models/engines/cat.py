@@ -12,9 +12,15 @@ from pathlib import Path
 
 import numpy as np
 
-from modelling_toolkit.models.boosting import MAX_TREES, PATIENCE, Boosting, importance_table
+from modelling_toolkit.models.boosting import (
+    MAX_TREES,
+    PATIENCE,
+    Boosting,
+    importance_table,
+    is_enough,
+)
 from modelling_toolkit.models.encoding import Encoding, Inputs
-from modelling_toolkit.models.engines import Fitted, Task, engine, require
+from modelling_toolkit.models.engines import Fitted, Task, arguments_of, engine, require
 from modelling_toolkit.models.objectives import Objective
 
 # Tuned on many datasets in "Better by default" (arXiv 2407.04491), except that its tiny penalty on
@@ -35,7 +41,9 @@ _ALMOST_GAMMA = 1.99
 
 @engine("catboost")
 class CatBoost(Boosting):
+    suits = "Categories with many levels"
     libraries = ("catboost",)
+    extra = "boosting"
     trees = True
     tunable = {
         "learning_rate": (0.03, 0.3),
@@ -43,6 +51,9 @@ class CatBoost(Boosting):
         "reg_lambda": (0.5, 50.0),
         "subsample": (0.5, 1.0),
     }
+
+    def library_settings(self) -> set[str]:
+        return {*arguments_of(require("catboost").CatBoostRegressor.__init__), *_OTHER_NAMES}
 
     def fit_once(self, task: Task) -> Fitted:
         cb = require("catboost")
@@ -69,8 +80,9 @@ class CatBoost(Boosting):
             (loss,) = model.get_best_score()["validation"].values()
             info["validation_loss"] = float(loss)
         everything = _pool(cb, task, start)
-        model = cb.CatBoost({**params, **quiet, "iterations": max(trees, 1)})
-        model.fit(everything)
+        if not (info and trees and is_enough(task)):
+            model = cb.CatBoost({**params, **quiet, "iterations": max(trees, 1)})
+            model.fit(everything)
 
         gains = model.get_feature_importance(everything)
         info = {"trees": trees, **info, "params": params}

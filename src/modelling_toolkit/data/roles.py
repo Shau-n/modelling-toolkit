@@ -49,6 +49,7 @@ _NOT_TIME = re.compile(
     r"birth|dob|expir|end|settle|clos|paid|payment|report|lodge|notif|built|manufact|cancel"
     r"|updat|modif"
 )
+_FIXED_DATE = re.compile(r"birth|dob|built|manufact")
 _TIME_PREFERENCE = ("accident", "loss", "incident", "event", "inception", "effective", "start",
                     "transaction", "period", "month", "date")  # fmt: skip
 
@@ -99,6 +100,16 @@ def infer_time(frame: pl.DataFrame, target: str | None) -> tuple[str | None, lis
     if len(matches) > 1:
         note += f" Other candidates: {', '.join(n for n in matches if n != chosen)}."
     return chosen, [note]
+
+
+def ask_about_dates(frame: pl.DataFrame, features: list[str], time: str) -> list[str]:
+    """Point out dates used as features that keep rising, so that new rows are outside training."""
+    return [
+        f"{name}: a second date. New rows will have later ones than any in training, so a model "
+        f"learns little from it. Replace it with the days since {time}, or exclude it."
+        for name in features
+        if frame.schema[name] in (pl.Date, pl.Datetime) and not _FIXED_DATE.search(normalise(name))
+    ]
 
 
 def _is_calendar_year(column: pl.Series) -> bool:

@@ -22,6 +22,7 @@ from modelling_toolkit.causal.graph import (
     settled_arrows,
 )
 from modelling_toolkit.core.cache import read_frame, run_stage
+from modelling_toolkit.core.checks import did_you_mean, expect_dataset
 from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.core.settings import announce, settings
 from modelling_toolkit.data.association import TargetViews, strength
@@ -79,6 +80,7 @@ def SuggestCauses(
         seed: the default is ``settings.seed``.
         force: ignore the cache.
     """
+    expect_dataset(train, "SuggestCauses")
     if train.roles.target is None:
         raise ValueError("The data has no target. Pass target= to LoadData.")
     if train.stage in ("test", "holdout"):
@@ -358,7 +360,8 @@ def _check_order(steps: list[list[str]], known: list[str | None]) -> None:
     listed = [name for step in steps for name in step]
     unknown = [name for name in listed if name not in known]
     if unknown:
-        raise ValueError(f"order names columns that are not features: {', '.join(unknown)}.")
+        hint = did_you_mean(unknown, [name for name in known if name is not None])
+        raise ValueError(f"order names columns that are not features: {', '.join(unknown)}.{hint}")
     if len(set(listed)) < len(listed):
         raise ValueError("order names a column more than once.")
 
