@@ -228,6 +228,73 @@
    0.31655071
   ]
  },
+ "claim frequency, gam": {
+  "data": {
+   "training rows": 3000,
+   "test rows": 1000,
+   "objective": "poisson",
+   "exposure": "exposure",
+   "time": null,
+   "features": "age, value, vehicle"
+  },
+  "settings": {
+   "degrees_of_freedom": 7.5623187,
+   "dispersion": 1.0042525,
+   "steps": 7,
+   "params": {}
+  },
+  "training": {
+   "actual_vs_expected": 1.0,
+   "deviance": 1.1172951,
+   "deviance_explained": 0.026346305,
+   "gini": 0.14626557,
+   "gini_normalised": 0.17055096,
+   "rmse": 0.77795174,
+   "mae": 0.51328822
+  },
+  "test": {
+   "actual_vs_expected": 0.9728683,
+   "deviance": 1.1066681,
+   "deviance_explained": 0.041874453,
+   "gini": 0.20703763,
+   "gini_normalised": 0.24016878,
+   "rmse": 0.76307098,
+   "mae": 0.51691746
+  },
+  "actual vs expected": {
+   "age": {
+    "18 to 29": 1.0567436,
+    "30 to 41": 0.8645569,
+    "42 to 55": 0.95134387,
+    "56 to 67": 0.83633267,
+    "68 to 79": 1.0771734
+   },
+   "value": {
+    "1.39e+04 to 2.5e+04": 1.1565716,
+    "2.51e+04 to 3.24e+04": 1.1119718,
+    "3.25e+04 to 3.96e+04": 0.84822948,
+    "3.97e+04 to 5.15e+04": 0.70272302,
+    "5.16e+04 to 9.49e+04": 0.8847511,
+    "(missing)": 1.5312082
+   },
+   "vehicle": {
+    "hatch": 1.159276,
+    "sedan": 0.76035465,
+    "ute": 0.82746405,
+    "sports": 1.071365
+   }
+  },
+  "predictions": [
+   0.27529636,
+   0.24518528,
+   0.30368858,
+   0.25425999,
+   0.23988274,
+   0.52055107,
+   0.39672605,
+   0.33483375
+  ]
+ },
  "claim frequency, glm": {
   "data": {
    "training rows": 3000,
@@ -681,6 +748,74 @@
    2028.3453,
    2003.2464,
    3462.7776
+  ]
+ },
+ "claim severity, gam": {
+  "data": {
+   "training rows": 460,
+   "test rows": 154,
+   "objective": "gamma",
+   "exposure": "claims",
+   "time": null,
+   "features": "age, value, vehicle"
+  },
+  "settings": {
+   "degrees_of_freedom": 6.9735005,
+   "dispersion": 0.83473211,
+   "steps": 10,
+   "params": {}
+  },
+  "training": {
+   "actual_vs_expected": 1.0,
+   "deviance": 0.9660337,
+   "deviance_explained": 0.21010744,
+   "gini": 0.28601457,
+   "gini_normalised": 0.5385359,
+   "rmse": 3183.5345,
+   "mae": 2101.6139
+  },
+  "test": {
+   "actual_vs_expected": 0.91913659,
+   "deviance": 1.0282379,
+   "deviance_explained": 0.16578807,
+   "gini": 0.27351248,
+   "gini_normalised": 0.51947375,
+   "rmse": 2916.1231,
+   "mae": 2076.045
+  },
+  "actual vs expected": {
+   "age": {
+    "18 to 25": 1.0232393,
+    "26 to 38": 0.86798456,
+    "39 to 53": 0.96269887,
+    "54 to 67": 0.84032454,
+    "68 to 79": 0.89735876
+   },
+   "value": {
+    "1.61e+04 to 2.54e+04": 1.1065947,
+    "2.57e+04 to 3.47e+04": 1.0529057,
+    "3.52e+04 to 3.99e+04": 0.8329087,
+    "4e+04 to 5.12e+04": 0.80553016,
+    "5.15e+04 to 9.77e+04": 0.96852923,
+    "(missing)": 0.77089242
+   },
+   "vehicle": {
+    "hatch": 0.69926118,
+    "sedan": 1.0512203,
+    "ute": 0.83791471,
+    "sports": 1.2120728
+   }
+  },
+  "predictions": [
+   4094.2133,
+   7107.5465,
+   1316.0346,
+   1707.8927,
+   2773.6677,
+   4729.3939,
+   1714.9042,
+   1630.2389,
+   3333.6191
   ]
  },
  "claim severity, glm": {
@@ -1137,6 +1272,73 @@
    575.64766,
    745.49889,
    766.63157
+  ]
+ },
+ "claim cost, gam": {
+  "data": {
+   "training rows": 3000,
+   "test rows": 1000,
+   "objective": "tweedie",
+   "exposure": "exposure",
+   "time": null,
+   "features": "age, value, vehicle"
+  },
+  "settings": {
+   "degrees_of_freedom": 7.1123392,
+   "dispersion": 11.065666,
+   "steps": 8,
+   "params": {}
+  },
+  "training": {
+   "actual_vs_expected": 1.0,
+   "deviance": 147.11609,
+   "deviance_explained": 0.066414074,
+   "gini": 0.30080571,
+   "gini_normalised": 0.32701738,
+   "rmse": 3540.6522,
+   "mae": 1587.0283
+  },
+  "test": {
+   "actual_vs_expected": 1.0027354,
+   "deviance": 149.47312,
+   "deviance_explained": 0.044433834,
+   "gini": 0.24871176,
+   "gini_normalised": 0.27202013,
+   "rmse": 3471.4204,
+   "mae": 1620.0798
+  },
+  "actual vs expected": {
+   "age": {
+    "18 to 29": 1.4097122,
+    "30 to 41": 0.84217898,
+    "42 to 54": 1.2362544,
+    "55 to 67": 0.72259016,
+    "68 to 79": 0.79888861
+   },
+   "value": {
+    "1.39e+04 to 2.54e+04": 0.85307477,
+    "2.55e+04 to 3.26e+04": 1.4378263,
+    "3.27e+04 to 3.92e+04": 1.0374274,
+    "3.93e+04 to 5.13e+04": 0.812549,
+    "5.14e+04 to 9.49e+04": 0.88367845,
+    "(missing)": 1.4387145
+   },
+   "vehicle": {
+    "hatch": 0.97137828,
+    "sedan": 1.1625462,
+    "ute": 0.82080933,
+    "sports": 0.92041809
+   }
+  },
+  "predictions": [
+   472.19208,
+   494.56919,
+   829.88196,
+   578.31566,
+   522.00841,
+   462.6579,
+   808.73507,
+   660.14791
   ]
  },
  "claim cost, glm": {
@@ -1632,6 +1834,83 @@
    0.11042961
   ]
  },
+ "lapse, gam": {
+  "data": {
+   "training rows": 3000,
+   "test rows": 1000,
+   "objective": "binary",
+   "exposure": null,
+   "time": null,
+   "features": "age, value, claims, cost, vehicle"
+  },
+  "settings": {
+   "degrees_of_freedom": 4.8396636,
+   "dispersion": 1.0,
+   "steps": 11,
+   "params": {}
+  },
+  "training": {
+   "actual_vs_expected": 0.99999971,
+   "deviance": 0.93447001,
+   "deviance_explained": 0.047516379,
+   "gini": 0.25067358,
+   "gini_normalised": 0.31062401,
+   "rmse": 0.38533252,
+   "mae": 0.29718412
+  },
+  "test": {
+   "actual_vs_expected": 1.0148703,
+   "deviance": 0.92848116,
+   "deviance_explained": 0.056372686,
+   "gini": 0.27178866,
+   "gini_normalised": 0.33720677,
+   "rmse": 0.38396859,
+   "mae": 0.29478593
+  },
+  "actual vs expected": {
+   "age": {
+    "18 to 31": 1.0978077,
+    "32 to 42": 0.94587352,
+    "43 to 55": 0.92234097,
+    "56 to 67": 1.0218281,
+    "68 to 79": 1.0726482
+   },
+   "value": {
+    "1.39e+04 to 2.4e+04": 0.84079459,
+    "2.41e+04 to 3.25e+04": 0.89535785,
+    "3.26e+04 to 4.02e+04": 1.1232122,
+    "4.03e+04 to 5.2e+04": 1.1262611,
+    "5.21e+04 to 9.25e+04": 1.1454045,
+    "(missing)": 0.79527797
+   },
+   "claims": {
+    "0": 0.99034389,
+    "1": 1.1267099,
+    "2": 0.9259054,
+    "3": 1.252464
+   },
+   "cost": {
+    "0": 0.99034389,
+    "15.94 to 3.437e+04": 1.1027367
+   },
+   "vehicle": {
+    "hatch": 0.98222476,
+    "sedan": 0.9818351,
+    "ute": 1.2606368,
+    "sports": 0.7721166
+   }
+  },
+  "predictions": [
+   0.27693208,
+   0.33614328,
+   0.1958125,
+   0.15906112,
+   0.1202351,
+   0.097096563,
+   0.18649826,
+   0.097808773
+  ]
+ },
  "lapse, glm": {
   "data": {
    "training rows": 3000,
@@ -2097,6 +2376,68 @@
    300.62738,
    320.7528,
    324.09651
+  ]
+ },
+ "profit, gam": {
+  "data": {
+   "training rows": 720,
+   "test rows": 240,
+   "objective": "gaussian",
+   "exposure": null,
+   "time": "date",
+   "features": "price, weekend, store"
+  },
+  "settings": {
+   "degrees_of_freedom": 7.5899461,
+   "dispersion": 0.10744834,
+   "steps": 6,
+   "params": {}
+  },
+  "training": {
+   "actual_vs_expected": 1.0,
+   "deviance": 1320.716,
+   "deviance_explained": 0.89368434,
+   "gini": null,
+   "gini_normalised": null,
+   "rmse": 36.341656,
+   "mae": 29.96105
+  },
+  "test": {
+   "actual_vs_expected": 1.1776088,
+   "deviance": 2354.8846,
+   "deviance_explained": 0.82868024,
+   "gini": 0.27502339,
+   "gini_normalised": 0.93758328,
+   "rmse": 48.527154,
+   "mae": 40.768796
+  },
+  "actual vs expected": {
+   "price": {
+    "8.03 to 9.05": 1.1850915,
+    "9.06 to 9.85": 1.1517255,
+    "9.86 to 10.61": 1.1435606,
+    "10.62 to 11.41": 1.2016469,
+    "11.42 to 11.99": 1.2286862
+   },
+   "weekend": {
+    "false": 1.1734837,
+    "true": 1.1880056
+   },
+   "store": {
+    "city": 1.1081953,
+    "coast": 1.1513336,
+    "outlet": 1.7155796
+   }
+  },
+  "predictions": [
+   305.92885,
+   312.61177,
+   261.25047,
+   275.39008,
+   326.02865,
+   301.64118,
+   320.93464,
+   326.79889
   ]
  },
  "profit, glm": {
