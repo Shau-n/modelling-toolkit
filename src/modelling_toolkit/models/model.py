@@ -6,11 +6,12 @@ import io
 import json
 import zipfile
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, Unpack
 
 import numpy as np
 import polars as pl
 
+from modelling_toolkit.charts.options import ChartOptions, Options
 from modelling_toolkit.core.cache import Artefact, read_frame, run_stage, this_system
 from modelling_toolkit.core.checks import as_frame
 from modelling_toolkit.core.dataset import Dataset
@@ -20,6 +21,9 @@ from modelling_toolkit.models.engines import find_engine
 from modelling_toolkit.models.features import Feature, add_features
 from modelling_toolkit.models.objectives import Objective, as_numbers
 from modelling_toolkit.models.spatial import predict_with_surface, surface_effect
+
+if TYPE_CHECKING:
+    from modelling_toolkit.charts.chart import Chart
 
 CODE = ("core", "data", "models")
 FILE_VERSION = 1
@@ -134,6 +138,71 @@ class Model:
             return expected, [*notes, f"No {self.exposure} column, so 1 was assumed for each row."]
         exposure = frame[self.exposure].cast(pl.Float64, strict=False)
         return (expected * exposure).alias("expected"), notes
+
+    # --- Charts. ``options`` are those of every chart: see docs/charts.md ---
+
+    def plot(self, **options: Unpack[ChartOptions]) -> Chart:
+        """The same as ``plot_importance``."""
+        return self.plot_importance(**options)
+
+    def plot_importance(self, **options: Unpack[ChartOptions]) -> Chart:
+        """Which features matter most, as ranked bars."""
+        from modelling_toolkit.models import effects, plots
+
+        return plots.draw_importance(self, *effects.importance(self), options)
+
+    def plot_effect(
+        self,
+        feature: str,
+        data: Dataset | pl.DataFrame | Any = None,
+        **options: Unpack[ChartOptions],
+    ) -> Chart:
+        """What a feature does to the prediction, with other features equal.
+
+        Models made of factors ("glm", "gam", "ebm" and "iblm") draw their own relativities. For any
+        other engine, pass ``data``, such as the training set. The effect is then worked out from
+        predictions on it (accumulated local effects), which also lets you compare engines.
+        """
+        from modelling_toolkit.models import effects, plots
+
+        effects.check_feature(self, feature)
+        read = Options.read(options)
+        if data is None:
+            if self.engine == "iblm":
+                return self.plot_corrections(feature, **options)
+            found, source = effects.own_effect(self, feature), ""
+        else:
+            data, source = effects.read_data(data)
+            found = effects.local_effect(self, feature, data, read.highlight)
+        return plots.draw_effect(found, plots.Words.of(self, read, source), options=options)
+
+    def plot_interaction(
+        self, first: str | None = None, second: str | None = None, **options: Unpack[ChartOptions]
+    ) -> Chart:
+        """The extra effect of two features together, as a heatmap. The default is the strongest."""
+        from modelling_toolkit.models import effects, plots
+
+        return plots.draw_pair(self, effects.pair_effect(self, first, second), options)
+
+    def plot_corrections(
+        self, feature: str | None = None, **options: Unpack[ChartOptions]
+    ) -> Chart:
+        """What the GLM inside an "iblm" model misses. The default is the feature it misses most."""
+        from modelling_toolkit.models import effects, plots
+
+        return plots.draw_corrections(self, *effects.corrections(self, feature), options)
+
+    def plot_prediction(
+        self, row: pl.DataFrame | dict[str, Any] | Any, **options: Unpack[ChartOptions]
+    ) -> Chart:
+        """Why one row got its prediction, step by step from a typical row.
+
+        Works for models made of factors: "glm", "gam", "ebm" and "iblm". Pass one row, such as
+        ``test.frame[0]``, or a dictionary of its values.
+        """
+        from modelling_toolkit.models import effects, plots
+
+        return plots.draw_prediction(self, *effects.explain_row(self, row), options)
 
     def actual(self, frame: pl.DataFrame) -> pl.Series:
         """The target as numbers, with the class being predicted as 1."""
