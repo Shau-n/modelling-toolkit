@@ -88,6 +88,9 @@ is no more accurate than counting them, but it also gives a range and goes beyon
 - **Limits hide the information the tail needs.** On simulated heavy claims with limits of 10,000 to
   50,000, 1 claim in 1,000 was typically put 20% too low, against 7% to 11% without limits. Factors up to a limit
   of 100,000 were typically 1% to 3% too low. The ranges still held the truth at least 97% of the time.
+- **The tail's shape leans towards 0.3,** a typical value, when there are few large claims. On the 109 Danish fire
+  losses above 10 million kroner it gives 0.45, where the usual published fit gives 0.50 (McNeil, 1997), so
+  the most extreme amounts come out lower. Above a few hundred large claims it makes little difference.
 - **They cover the fit only.** They do not allow for inflation, claims that are still open, or a kind of
   loss that has not happened yet. Bring amounts to today's cost before fitting.
 - **A tail shape near 1 means the average rests on a few huge claims.** At 1 or more, it is infinite,

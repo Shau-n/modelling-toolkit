@@ -24,7 +24,8 @@ and their order changes with the data, so start with `glm` and `xgboost`.
   With latitude and longitude, add [`+ spatial`](spatial.md).
 - **The GAM** is a GLM that sets its own smoothness and credibility. See [below](#the-gam).
 - **The boosting engines** average five fits, so that the result depends less on the random seed.
-  Each fit finds its own number of trees.
+  Each fit finds its own number of trees on part of the data, then is repeated on all of it if there are
+  under 50,000 rows or the data has dates.
 
 `list_engines()` shows all of them, with what each is for and whether it is installed.
 
@@ -186,6 +187,9 @@ was compared.
 `params` takes any of the library's own settings, and stops if a name is misspelt. The GLM takes `prior_sd`, where a smaller value pulls
 levels closer to the average, and `knot_quantiles`, which places the bends in its curves. To search for good
 values, add [`+ tuning`](tuning.md).
+
+**Effects in `terms`** are relativities for counts and skewed amounts, and odds ratios for yes or no targets. For a `gaussian` target
+they add up instead, so `coefficient` is an amount in units of the target.
 
 **To choose columns** for one model, use `only` or `without`. This shows what a column adds:
 
