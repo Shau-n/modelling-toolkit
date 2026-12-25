@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import numpy as np
 import polars as pl
 
 from modelling_toolkit.evaluation.compare import BASELINE
@@ -19,27 +19,34 @@ _ENOUGH_FOR_TENTHS = 500  # rows
 _MOST_GAPS = 3
 _MOST_FEATURES = 5
 _WORTH_NAMING = 0.05  # of the strongest feature
-_Z = 1.96
+
+_Names = Callable[[str], str]  # a readable name for a column, model or group
 
 
 def explain_build(build: Build) -> str:
     model, results = build.model, build.results
     parts = [
-        f"In short: {_verdict(build)}",
+        f"In short: {verdict(build)}",
         "",
         f"On {results.frame.height:,} rows it had not seen:",
+        *(f"- {finding}" for finding in findings(build)),
     ]
-    parts += [f"- {_total(results)}"]
-    if build.comparison.best != BASELINE:
-        parts += [f"- {_ranking(results)}", f"- {_gaps(results)}"]
-        if top := _strongest_features(model.terms):
-            parts.append(f"- What matters most to it: {', '.join(top)}.")
+    if build.comparison.best != BASELINE and (top := _strongest_features(model.terms)):
+        parts.append(f"- What matters most to it: {', '.join(top)}.")
     parts += ["", "Next:", *(f"{i}. {step}" for i, step in enumerate(_next_steps(build), 1))]
     return "\n".join(parts)
 
 
-def _verdict(build: Build) -> str:
-    comparison, target = build.comparison, build.model.target
+def findings(build: Build, name: _Names = str) -> list[str]:
+    """How the model did on the test set, a sentence or two for each question."""
+    if build.comparison.best == BASELINE:
+        return [_total(build.results)]
+    return [_total(build.results), _ranking(build.results), _gaps(build.results, name)]
+
+
+def verdict(build: Build, name: _Names = str, code: bool = True) -> str:
+    """Whether the model is worth using. ``code`` says how to switch to a simpler one."""
+    comparison, target = build.comparison, name(build.model.target)
     table = comparison.table
     best = comparison.best
     level = table.filter(pl.col("verdict") == "no clear difference")["model"].to_list()
@@ -48,15 +55,13 @@ def _verdict(build: Build) -> str:
             f"nothing here predicts {target} clearly better than giving everyone the average. "
             "Look for more rows or better columns before you use a model."
         )
-    text = f"{best} predicts {target} clearly better than giving everyone the average"
-    if simpler := [name for name in level if _is_simpler(comparison, name, best)]:
-        return (
-            f"{text}, but {simpler[0]} is about as good and easier to explain. "
-            f'To use it: build.comparison.fit("{simpler[0]}").'
-        )
+    text = f"{name(best)} predicts {target} clearly better than giving everyone the average"
+    if simpler := [other for other in level if _is_simpler(comparison, other, best)]:
+        use = f' To use it: build.comparison.fit("{simpler[0]}").' if code else ""
+        return f"{text}, but {name(simpler[0])} is about as good and easier to explain.{use}"
     if level:
-        return f"{text}. {' and '.join(level)} did about as well."
-    others = [name for name in table["model"] if name not in (best, BASELINE)]
+        return f"{text}. {' and '.join(map(name, level))} did about as well."
+    others = [name(other) for other in table["model"] if other not in (best, BASELINE)]
     return f"{text}{f', and than {_join(others)}' if others else ''}."
 
 
@@ -66,21 +71,19 @@ def _is_simpler(comparison, name: str, best: str) -> bool:
 
 
 def _total(results: Evaluation) -> str:
-    frame = results.frame
-    actual, expected = frame["actual"].sum(), frame["expected"].sum()
-    squares = float(((frame["actual"] - frame["expected"]) ** 2).sum())
-    if results.model.objective.name == "poisson":
-        squares = max(squares, expected)
+    whole = results.overall()
+    signed = whole["ae"] is None or results.model.objective.name == "gaussian"
+    value, none = ("difference", 0) if signed else ("ae", 1)
     judged = "within chance"
-    if abs(actual - expected) > _Z * np.sqrt(squares):
+    if not whole[f"{value}_low"] <= none <= whole[f"{value}_high"]:
         judged = "more than chance would explain, so its level is off"
-    if results.model.objective.name == "gaussian":
-        average, mean = (_number(total / frame["weight"].sum()) for total in (actual, expected))
+    if signed:
+        average, mean = _number(whole["actual_rate"]), _number(whole["expected_rate"])
         return f"The average was {average} and it expected {mean}. The gap is {judged}."
-    way = "above" if actual >= expected else "below"
+    way = "above" if whole["ae"] >= 1 else "below"
     return (
-        f"The total was {_number(actual)} and it expected {_number(expected)}. Actual is "
-        f"{abs(actual / expected - 1):.1%} {way}, which is {judged}."
+        f"The total was {_number(whole['actual'])} and it expected {_number(whole['expected'])}. "
+        f"Actual is {abs(whole['ae'] - 1):.1%} {way}, which is {judged}."
     )
 
 
@@ -101,14 +104,14 @@ def _ranking(results: Evaluation) -> str:
     return f"{text}."
 
 
-def _gaps(results: Evaluation) -> str:
+def _gaps(results: Evaluation, name: _Names) -> str:
     table = results.ae_by_feature().filter("stands_out")
     if table.is_empty():
         return "No group of any feature is further from what it expected than chance would explain."
     table = table.with_columns(size=(pl.col("actual") - pl.col("expected")).abs())
     worst = table.sort("size", descending=True).head(_MOST_GAPS)
     named = [
-        f"{row['feature']} {row['level']} (actual {_number(row['actual_rate'])}, "
+        f"{name(row['feature'])} {name(row['level'])} (actual {_number(row['actual_rate'])}, "
         f"expected {_number(row['expected_rate'])})"
         for row in worst.iter_rows(named=True)
     ]
@@ -146,7 +149,10 @@ def _next_steps(build: Build) -> list[str]:
     named = [name for name in _strongest_features(model.terms) if name in train.features]
     feature = next(iter(named), train.features[0])
     steps.append(f'See how it does by group: show(build.results.ae_by("{feature}")).')
-    steps.append('Take the results with you: build.save_tables("results.xlsx").')
+    steps.append(
+        'Take the results with you: build.report("results.html") for charts, and '
+        'build.save_tables("results.xlsx") for the numbers.'
+    )
     steps.append(
         "When you have finished choosing, check it once on the holdout: "
         "EvaluateModel(build.model, build.holdout, final=True)."

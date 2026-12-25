@@ -74,7 +74,7 @@ change to a chart does not fit any model again. A calculation there could leave 
 | `charts/cells.py` | `colour_scale`, then `cells` (heatmaps and triangles) or `coloured_dots` (maps), and `colour_key` |
 | `charts/axes.py` | Scales: `number_axis`, `log_axis`, `ratio_limits`, `time_axis`. Names: `band_positions` with `name_bands`, `row_positions` with `name_rows`. Also `panel_title` and `bare` |
 | `charts/words.py` | `number`, `percent`, `signed`, `listed`, `shorten`, and `find_misses`, the rule for titles |
-| `charts/html.py` | `write_page`, for several charts on one page |
+| `charts/html.py` | `write_page`, for several charts on one page, and `write_report`, for headed parts |
 
 Anything else can be drawn with matplotlib on `chart.panels`. The house style already applies to it. If two
 areas would need the same new part, add it to `charts/` in a small pull request of its own.

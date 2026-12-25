@@ -74,11 +74,13 @@
     if (!event.target.closest?.("figure svg")) hide();
   });
 
-  for (const button of every("nav button")) {
+  for (const button of every(".choose nav button")) {
+    const list = button.closest(".choose");
     button.addEventListener("click", () => {
       hide();
-      every("nav button").forEach((each) => each.setAttribute("aria-pressed", each === button));
-      every("section").forEach((each) => { each.hidden = each.id !== button.dataset.shows; });
+      every("nav button", list).forEach((each) =>
+        each.setAttribute("aria-pressed", each === button));
+      every("section", list).forEach((each) => { each.hidden = each.id !== button.dataset.shows; });
     });
   }
 

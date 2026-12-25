@@ -25,8 +25,9 @@ from chart_specimens import (
 )
 from modelling_toolkit import settings
 from modelling_toolkit.charts.axes import Numbers, _ratio_ticks, band_positions, ratio_limits
+from modelling_toolkit.charts.chart import Chart, draws
 from modelling_toolkit.charts.html import write_page
-from modelling_toolkit.charts.marks import _apart
+from modelling_toolkit.charts.marks import _apart, dots
 from modelling_toolkit.charts.options import Options
 from modelling_toolkit.charts.style import Palette, colour_problems, palette
 from modelling_toolkit.charts.words import find_misses, listed, number, percent, shorten
@@ -437,3 +438,19 @@ def test_alt_text_is_plain_json_safe_text():
     for draw in RESULTS.values():
         alt = draw().alt
         assert json.dumps(alt) and "\n" not in alt and alt.endswith(".")
+
+
+def test_a_chart_grows_until_it_has_room_under_its_words():
+    """A short chart with a long source, at phone width, once stopped a whole web page."""
+
+    @draws
+    def short(*, options):
+        table = pl.DataFrame({"x": [1, 2]})
+        chart = Chart(options, title="A title that needs two lines", subtitle="Words " * 30,
+                      source="Data: a long name of a data set " * 4, reads="Two dots", table=table,
+                      height=1.5)  # fmt: skip
+        dots(chart, chart.panels[0], [1, 2], [1, 2], chart.palette.actual)
+        return chart
+
+    for size in ("page", "phone"):
+        check_layout(short(options={"size": size}))
