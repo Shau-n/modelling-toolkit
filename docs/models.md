@@ -314,7 +314,8 @@ headings for the purpose, limits and sign-off. See [Australian guidance](profess
 
 `model.predict(frame)` returns the expected total for each row, or the rate with `per_unit=True`. It
 accepts raw data, and warns about absent columns, new categories and values outside the training range,
-which are treated like the nearest one in training.
+which are treated like the nearest one in training. Numbers closer to zero than 1e-100, which are
+almost always corrupt, are read as zero in training and scoring.
 
 `model.save("motor.model")` writes one file, and `LoadModel("motor.model")` reads it on Windows or
 Linux with the same predictions. It contains no pickled code, so loading one does not run anything.
