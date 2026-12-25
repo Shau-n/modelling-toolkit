@@ -138,10 +138,10 @@ model.terms.filter(pl.col("feature") == "VehAge")
 ## Seeing what a model does
 
 ```python
-model.plot()                          # which features matter most
-model.plot_effect("DrivAge")          # a relativity curve, or dots for groups, above the exposure
-model.plot_interaction()              # the strongest pair, or name one or both of its features
-model.plot_corrections("VehAge")      # iblm: the GLM's effect, and the corrected one
+model.plot()  # which features matter most
+model.plot_effect("DrivAge")  # a relativity curve, or dots for groups, above the exposure
+model.plot_interaction()  # the strongest pair, or name one or both of its features
+model.plot_corrections("VehAge")  # iblm: the GLM's effect, and the corrected one
 model.plot_prediction(test.frame[0])  # why one row got its prediction, step by step
 ```
 
