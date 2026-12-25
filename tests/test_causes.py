@@ -4,7 +4,7 @@ import numpy as np
 import polars as pl
 import pytest
 
-from modelling_toolkit import LoadData, SplitData, SuggestCauses
+from modelling_toolkit import FitModel, LoadData, SplitData, SuggestCauses
 from modelling_toolkit.causal.graph import orient, settled_arrows
 from modelling_toolkit.causal.suggest import is_fixed
 
@@ -235,3 +235,17 @@ def test_settled_arrows_follow_from_one_another():
     assert set(zip(*np.nonzero(arrows), strict=True)) == {(0, 2), (1, 2), (2, 3)}
     # Three columns that are all linked fit equally well in any order
     assert not settled_arrows([frozenset(), {0}, {0, 1}], nothing[:3, :3]).any()
+
+
+def test_bayesian_network_works_with_suggested_causes():
+    """``a`` acts through ``b``, so knowing how ``b`` came about should not hide its effect."""
+    rng = np.random.default_rng(0)
+    a = rng.normal(size=8000)
+    b = a + rng.normal(size=8000)
+    data = LoadData(pl.DataFrame({"a": a, "b": b, "y": rng.poisson(np.exp(0.5 * b - 1))}), "y")
+    causes = SuggestCauses(data)
+    assert ("b", "y") in causes.edges
+    for edges in (causes.edges, [("a", "b"), ("b", "y")]):
+        model = FitModel(data, "bayesian_network", params={"edges": edges})
+        found = FitModel(data, "bayesian_network").metrics["deviance_explained"]
+        assert model.metrics["deviance_explained"] > 0.9 * found

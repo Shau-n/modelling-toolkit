@@ -8,6 +8,7 @@ import numpy as np
 import polars as pl
 from scipy.stats import beta
 
+from modelling_toolkit.core.checks import expect_columns
 from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.evaluation.bins import equal_bins, range_label
 from modelling_toolkit.models.quantiles import QuantileModel, pinball_loss
@@ -102,8 +103,7 @@ class QuantileEvaluation:
 
     def _count_by(self, column: str, bins: int) -> pl.DataFrame:
         """Rows in each group, and how many are at or below, and equal to, each quantile."""
-        if column not in self._features:
-            raise ValueError(f"{column!r} is not in the data. Columns: {self._features}")
+        expect_columns([column], self._features)
         values = self.frame[column]
         names = list(self.model.levels)
         frame = self.frame.select(

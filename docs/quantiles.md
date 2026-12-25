@@ -21,6 +21,8 @@ results = EvaluateModel(quantiles, test)
 results.coverage_by("InjuryType")
 ```
 
+**With other methods:** [`claim_triage.py`](../examples/claim_triage.py).
+
 ## Checking it
 
 On 22,036 Australian injury claims, tested on the 4,406 in the test set:

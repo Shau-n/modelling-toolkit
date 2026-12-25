@@ -20,6 +20,7 @@ from modelling_toolkit.models.objectives import Objective
 FITS = 5
 MAX_TREES = 3000
 PATIENCE = 50
+MANY_ROWS = 50_000  # from here, trees are not fitted again on all rows. See docs/design/engines.md
 _AVERAGED = b"averaged "
 
 
@@ -33,6 +34,14 @@ class Boosting(Engine):
     rounds = "n_estimators"  # the setting that fixes the length of training
     quick = {"fits": 1}  # enough to show what the engine misses
 
+    def settings(self) -> set[str] | None:
+        library = self.library_settings()
+        return None if library is None else {*library, "fits", self.rounds}
+
+    def library_settings(self) -> set[str] | None:
+        """The names that the library itself takes. None if it cannot say."""
+        return None
+
     def fit(self, task: Task) -> Fitted:
         params = dict(task.params)
         fits = params.pop("fits", 1 if self.rounds in params else FITS)
@@ -41,7 +50,7 @@ class Boosting(Engine):
         parts = [
             self.fit_once(
                 replace(
-                    task, params=params, seed=task.seed + i,
+                    task, params=params, seed=task.seed + i, averaged=fits > 1,
                     validation=lambda fold=i: task.validation(fold),
                 )
             )
@@ -71,6 +80,19 @@ class Boosting(Engine):
         self, state: bytes, inputs: Inputs, encoding: Encoding, objective: Objective
     ) -> np.ndarray:
         raise NotImplementedError
+
+
+def is_enough(task: Task) -> bool:
+    """Whether a fit can stay without the rows that stopped it, and not be repeated on all rows.
+
+    Averaged fits leave out different rows, so together they use all the data. With dates they all
+    leave out the latest rows, which matter most. On less data, every row helps and fits are quick.
+    """
+    return (
+        task.averaged
+        and len(task.target) >= MANY_ROWS
+        and not np.array_equal(task.validation(0), task.validation(1))
+    )
 
 
 def join_states(states: list[bytes]) -> bytes:

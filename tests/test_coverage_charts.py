@@ -211,5 +211,5 @@ def test_ranges_agree_with_the_other_tables():
     )
     assert (table["share_low"] <= table["share_below"]).all()
     assert (table["share_below"] <= table["share_high"]).all()
-    with pytest.raises(ValueError, match="not in the data"):
+    with pytest.raises(ValueError, match="Not in the data"):
         result.coverage_ranges("Cost")

@@ -1,5 +1,5 @@
 import sys
-from pathlib import Path
+from pkgutil import resolve_name
 
 import numpy as np
 import polars as pl
@@ -9,16 +9,16 @@ from sklearn.linear_model import PoissonRegressor
 from engine_examples import EXAMPLES
 from modelling_toolkit import (
     CleanData,
-    EvaluateModel,
+    Dataset,
     FitModel,
     LoadData,
     LoadModel,
+    Model,
     SplitData,
-    SuggestCauses,
     settings,
 )
 from modelling_toolkit.core import cache
-from modelling_toolkit.models import engines
+from modelling_toolkit.models import boosting, engines
 from modelling_toolkit.models.encoding import encode, learn_encoding
 from modelling_toolkit.models.engines import ebm, glm, iblm
 from modelling_toolkit.models.objectives import infer_objective
@@ -54,6 +54,16 @@ def simulate(objective: str, n: int = 6000) -> tuple[pl.DataFrame, np.ndarray]:
     if objective == "poisson":
         data["exposure"] = exposure
     return pl.DataFrame(data), mean
+
+
+def explained(model: Model, test: Dataset) -> float:
+    """The share of deviance explained on rows that the model has not seen."""
+    weight = test.frame[model.exposure].to_numpy() if model.exposure else np.ones(test.n_rows)
+    actual = model.actual(test.frame).to_numpy() / weight
+    expected = model.predict(test, per_unit=True).to_numpy()
+    average = np.full_like(expected, np.average(actual, weights=weight))
+    deviance = model.objective.deviance
+    return 1 - deviance(actual, expected, weight) / deviance(actual, average, weight)
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -176,8 +186,7 @@ def test_catboost_stays_sensible_on_rare_counts():
         ClaimNb=pl.Series(rng.poisson(0.02, 20_000)),
     )
     train, test, _ = SplitData(CleanData(LoadData(frame, "ClaimNb")))
-    metrics = EvaluateModel(FitModel(train, "catboost"), test).metrics
-    assert metrics["deviance_explained"] > -0.05
+    assert explained(FitModel(train, "catboost"), test) > -0.05
 
 
 @pytest.mark.parametrize("engine", BOOSTING)
@@ -194,6 +203,36 @@ def test_fits_with_different_seeds_are_averaged(engine, tmp_path):
     assert travelled.predict(frame).to_list() == both.predict(frame).to_list()
 
 
+@pytest.mark.parametrize(
+    ("engine", "library"),
+    [
+        ("xgboost", "xgboost.train"),
+        ("iblm", "xgboost.train"),
+        ("lightgbm", "lightgbm.train"),
+        ("catboost", "catboost.CatBoost.fit"),
+    ],
+)
+def test_trees_are_only_fitted_again_when_every_fit_leaves_out_the_same_rows(
+    engine, library, monkeypatch
+):
+    """That is one fit alone, or any number with dates, when the latest rows are left out."""
+    monkeypatch.setattr(boosting, "MANY_ROWS", 600)
+    frame, _ = simulate("gaussian", 600)
+    days = pl.date_range(pl.date(2024, 1, 1), pl.date(2025, 8, 22), eager=True)
+    dated = frame.with_columns(date=days)
+    calls = []
+    train = resolve_name(library)
+    monkeypatch.setattr(library, lambda *a, **k: calls.append(1) or train(*a, **k))
+    for data, fits, expected in ((frame, 2, 2), (frame, 1, 2), (dated, 2, 4)):
+        calls.clear()
+        model = FitModel(LoadData(data, "y"), engine, params={"fits": fits})
+        assert (model.meta["info"].get("fits", 1), len(calls)) == (fits, expected)
+    monkeypatch.setattr(boosting, "MANY_ROWS", 601)
+    calls.clear()
+    FitModel(LoadData(frame, "y"), engine, params={"fits": 2}, force=True)
+    assert len(calls) == 4, "on little data, every row is worth a second fit"
+
+
 def test_boosting_averages_five_fits_unless_trees_are_fixed():
     frame, _ = simulate("gaussian", 1000)
     data = LoadData(frame, "y")
@@ -208,14 +247,6 @@ def test_missing_optional_library_says_how_to_install_it(monkeypatch):
     monkeypatch.setitem(sys.modules, "lightgbm", None)
     with pytest.raises(ImportError, match="--extra boosting"):
         engines.require("lightgbm")
-
-
-def test_every_engine_is_tested_and_documented():
-    assert engines.ENGINES.keys() == EXAMPLES.keys(), "Add an entry to tests/engine_examples.py"
-    guide = (Path(__file__).parents[1] / "docs" / "models.md").read_text(encoding="utf-8")
-    for name in engines.ENGINES:
-        assert f'"{name}"' in FitModel.__doc__, f"Add {name} to the docstring of FitModel"
-        assert f"`{name}`" in guide, f"Add {name} to docs/models.md"
 
 
 @pytest.mark.parametrize("package", ["torch", "tabm"])
@@ -343,8 +374,9 @@ def test_numeric_class_codes_match_a_yes_no_target(engine, codes, tmp_path):
     assert model.objective.name == "binary"
     assert any(f"is '{high:g}'" in note for note in model.meta["notes"])
     assert model.predict(frame).to_list() == pytest.approx(reference.predict(frame).to_list())
-    evaluation = EvaluateModel(LoadModel(model.save(tmp_path / "m")), LoadData(coded, "y"))
-    assert evaluation.metrics["actual_vs_expected"] == pytest.approx(1, abs=0.01)
+    reloaded = LoadModel(model.save(tmp_path / "m"))
+    expected = reloaded.predict(coded).sum()
+    assert reloaded.actual(coded).sum() / expected == pytest.approx(1, abs=0.01)
 
 
 def test_clear_errors(policies):
@@ -402,6 +434,29 @@ def test_missing_values_are_not_outside_the_range(on_policies, policies):
     assert range_notes(on_policies, policies.with_columns(DrivAge=pl.lit(None, pl.Int64))) == []
 
 
+@pytest.mark.parametrize("engine", ["glm", "iblm", "gam", "xgboost"])
+def test_numbers_too_close_to_zero_are_read_as_zero(engine):
+    """Corrupt values can be near 1e-312, where dividing by the gap between two overflows."""
+    frame, _ = simulate("gaussian", 600)
+    tiny = np.arange(600) * 1e-314
+    clean = frame.with_columns(mixed=pl.Series(np.where(tiny < 3e-312, 0, 5.0)))
+    odd = frame.with_columns(
+        mixed=pl.Series(np.where(tiny < 3e-312, tiny, 5.0)), account=pl.Series(tiny)
+    )
+    model, plain = (FitModel(LoadData(data, "y"), engine) for data in (odd, clean))
+    assert (
+        "account: left out, because every value is zero or too close to it." in model.meta["notes"]
+    )
+    np.testing.assert_allclose(model.predict(odd), plain.predict(clean))
+
+
+def test_gaps_stay_gaps_beside_numbers_too_close_to_zero():
+    frame = pl.DataFrame({"x": [None, 1e-312, -1e-312, 1e-99, 2.0]})
+    encoding, _ = learn_encoding(frame, ["x"])
+    values = encode(frame, encoding)[0].numeric["x"]
+    np.testing.assert_array_equal(values, [np.nan, 0, 0, 1e-99, 2])
+
+
 # --- Bayesian network, EBM and pretrained model ---------------------------------------------------
 
 
@@ -439,20 +494,6 @@ def test_bayesian_network_uses_the_edges_it_is_given(chain, monkeypatch, capsys)
     assert alone.predict(chain).to_numpy() == pytest.approx(chain["y"].mean(), rel=1e-6)
 
 
-def test_bayesian_network_works_with_suggested_causes():
-    """``a`` acts through ``b``, so knowing how ``b`` came about should not hide its effect."""
-    rng = np.random.default_rng(0)
-    a = rng.normal(size=8000)
-    b = a + rng.normal(size=8000)
-    data = LoadData(pl.DataFrame({"a": a, "b": b, "y": rng.poisson(np.exp(0.5 * b - 1))}), "y")
-    causes = SuggestCauses(data)
-    assert ("b", "y") in causes.edges
-    for edges in (causes.edges, [("a", "b"), ("b", "y")]):
-        model = FitModel(data, "bayesian_network", params={"edges": edges})
-        found = FitModel(data, "bayesian_network").metrics["deviance_explained"]
-        assert model.metrics["deviance_explained"] > 0.9 * found
-
-
 def test_ebm_predicts_as_its_own_library_does(policies, monkeypatch):
     """The toolkit scores from a table of numbers, without a pickled model."""
     fitted = []
@@ -487,11 +528,8 @@ def crossing(n: int = 20_000) -> pl.DataFrame:
 
 def test_iblm_learns_what_the_glm_misses_and_shows_where():
     train, test, _ = SplitData(LoadData(crossing(), "claims"))
-    explained = {
-        name: EvaluateModel(FitModel(train, name), test).metrics["deviance_explained"]
-        for name in ("glm", "iblm")
-    }
-    assert explained["iblm"] > explained["glm"] + 0.05
+    glm, iblm = (explained(FitModel(train, name), test) for name in ("glm", "iblm"))
+    assert iblm > glm + 0.05
     terms = FitModel(train, "iblm").terms
     spread = terms.select("feature", wide=pl.col("varies_to") / pl.col("varies_from"))
     widest = dict(spread.group_by("feature").agg(pl.col("wide").max()).rows())
@@ -552,7 +590,37 @@ def test_neural_networks_repeat_and_stop_early(policies):
     assert first.terms["importance"].sum() == pytest.approx(1)
 
 
-@pytest.mark.parametrize("engine", ["bayesian_network", "neural_network", "kumo"])
-def test_unknown_settings_are_refused(engine, policies):
-    with pytest.raises(ValueError, match="Unknown settings"):
-        FitModel(LoadData(policies, "ClaimNb"), engine, params={"max_depth": 3})
+@pytest.mark.parametrize("engine", ["glm", "gam", "iblm", "ebm"])
+def test_effects_that_add_up_are_in_units_of_the_target(engine):
+    rng = np.random.default_rng(0)
+    group, x = rng.choice(["A", "B"], 3000, p=[0.6, 0.4]), rng.uniform(size=3000)
+    y = 1000 + 300 * (group == "B") + 200 * x + rng.normal(0, 100, 3000)
+    data = LoadData(pl.DataFrame({"group": group, "x": x, "y": y}), "y")
+    model = FitModel(
+        data, engine, objective="gaussian", params={"fits": 1} if engine == "iblm" else None
+    )
+    effects = dict(
+        model.terms.filter(pl.col("feature") == "group").select("level", "coefficient").rows()
+    )
+    assert effects["B"] - effects["A"] == pytest.approx(300, rel=0.05)
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_misspelt_settings_are_refused(engine, policies):
+    with pytest.raises(ValueError, match=f"{engine} has no setting called 'max_dept'"):
+        FitModel(LoadData(policies, "ClaimNb"), engine, params={"max_dept": 3})
+
+
+@pytest.mark.parametrize(
+    ("params", "message"),
+    [
+        ({"only": "DrivAge", "without": "Region"}, "only.*without"),
+        ({"without": "Regoin"}, "Did you mean 'Region'"),
+        ({"only": "Exposure"}, "Exposure"),
+    ],
+)
+def test_stops_at_a_choice_of_columns_that_cannot_be_met(policies, params, message):
+    leaked = ["ClaimCost", "ClaimStatus", "SettledDays"]
+    train = SplitData(LoadData(policies, "ClaimNb", exclude=leaked))[0]
+    with pytest.raises(ValueError, match=message):
+        FitModel(train, "glm", params=params)

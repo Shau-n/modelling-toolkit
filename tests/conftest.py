@@ -1,4 +1,5 @@
 import os
+import subprocess
 from types import SimpleNamespace
 
 import numpy as np
@@ -7,6 +8,7 @@ import pytest
 import torch
 import xgboost
 
+from affected import TESTS, affected_tests, changed_files
 from modelling_toolkit import settings
 from modelling_toolkit.models.engines import kumo
 
@@ -98,3 +100,39 @@ def pytest_addoption(parser):
     parser.addoption(
         "--update-charts", action="store_true", help="approve the charts as they are now drawn"
     )
+    parser.addoption(
+        "--since", metavar="COMMIT", help="only run test files that changes since then can affect"
+    )
+
+
+CHOSEN = pytest.StashKey[set | None]()
+
+
+def pytest_configure(config):
+    since = config.getoption("--since")
+    try:
+        config.stash[CHOSEN] = affected_tests(changed_files(since)) if since else None
+    except subprocess.CalledProcessError as error:
+        raise pytest.UsageError(f"--since {since}: {error.stderr.strip()}") from error
+
+
+def pytest_ignore_collect(collection_path, config):
+    chosen = config.stash[CHOSEN]
+    if chosen is not None and collection_path.match("test_*.py") and collection_path not in chosen:
+        return True
+
+
+def pytest_report_header(config):
+    if not (since := config.getoption("--since")):
+        return None
+    chosen, every = config.stash[CHOSEN], list(TESTS.glob("test_*.py"))
+    if chosen is None:
+        return f"changes since {since} can affect every test file"
+    names = ", ".join(sorted(path.stem.removeprefix("test_") for path in chosen))
+    return f"changes since {since} can affect {len(chosen)} of {len(every)} test files: {names}"
+
+
+def pytest_sessionfinish(session, exitstatus):
+    """No tests is a pass when the changes can affect none."""
+    if session.config.stash[CHOSEN] == set() and exitstatus == pytest.ExitCode.NO_TESTS_COLLECTED:
+        session.exitstatus = pytest.ExitCode.OK

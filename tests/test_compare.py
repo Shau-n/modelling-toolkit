@@ -108,6 +108,17 @@ def test_folds_by_time_train_on_the_past_and_leave_customers_out():
         assert 0 < seen.sum() < len(seen)
 
 
+def test_folds_by_time_say_what_they_cover():
+    train = split(panel())[0]
+    periods = CompareModels(train, ["glm"], folds=3).meta["periods"]
+    months = train.frame["month"]
+    assert len(periods) == 3 and periods[-1].endswith(str(months.max()))
+    starts = [period.split(" to ")[0] for period in periods]
+    assert starts == sorted(starts) and starts[0] > str(months.min())
+    no_dates = split(panel().drop("month"))[0]
+    assert CompareModels(no_dates, ["glm"], folds=3).meta["periods"] is None
+
+
 def test_folds_by_customer_keep_customers_together_and_are_balanced():
     train = split(panel().drop("month"))[0]
     folds = make_folds(train.frame, train, 5, "auto", seed=0)
@@ -220,3 +231,36 @@ def test_mean_model_can_be_fitted_and_evaluated(policies):
     model = FitModel(train, "mean")
     assert EvaluateModel(model, test).metrics["deviance_explained"] == pytest.approx(0)
     assert model.metrics["actual_vs_expected"] == pytest.approx(1)
+
+
+def test_fits_a_compared_model_with_the_same_choices():
+    rng = np.random.default_rng(0)
+    x = rng.normal(size=1500)
+    frame = pl.DataFrame({"x": x, "y": rng.gamma(2, np.exp(x))})
+    train, _, _ = SplitData(LoadData(frame, "y"))
+    params = {"prior_sd": 0.5}
+    comparison = CompareModels(
+        train, {"tight": ("glm", params)}, objective="tweedie", tweedie_power=1.6
+    )
+    model = comparison.fit()
+    # On its own, FitModel would choose gamma for this target
+    assert (model.objective.name, model.objective.power) == ("tweedie", 1.6)
+    chosen = {"objective": "tweedie", "tweedie_power": 1.6}
+    assert model.fingerprint == FitModel(train, "glm", params=params, **chosen).fingerprint
+    assert comparison.fit("mean").engine == "mean"
+    with pytest.raises(ValueError, match="No model called 'tigt'. Did you mean 'tight'"):
+        comparison.fit("tigt")
+
+
+def test_compares_with_and_without_a_column():
+    rng = np.random.default_rng(0)
+    x, z = rng.normal(size=(2, 1500))
+    frame = pl.DataFrame({"x": x, "z": z, "y": x + rng.normal(size=1500)})
+    train, _, _ = SplitData(LoadData(frame, "y"))
+    versions = {"all": "glm", "no x": ("glm", {"without": "x"}), "x": ("glm", {"only": ["x"]})}
+    comparison = CompareModels(train, versions)
+    explained = dict(comparison.table.select("model", "explained").iter_rows())
+    assert explained["no x"] < 0.05 < explained["x"]
+    assert comparison.fit("no x").features == ["z"]
+    with pytest.raises(ValueError, match=r"Not in the data: \['zz'\]"):
+        CompareModels(train, {"a": ("glm", {"without": "zz"})})
