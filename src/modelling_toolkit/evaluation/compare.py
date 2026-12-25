@@ -48,7 +48,8 @@ def CompareModels(
         train: the training set from ``SplitData``. The test and holdout sets are not needed.
         models: engine names, or a dictionary of your own names, each with an engine or an
             ``(engine, params)`` pair, such as ``{"deep": ("xgboost", {"max_depth": 8})}``.
-            Add " + features" to an engine, as in "glm + features", to find features for it.
+            Add " + features" to an engine, as in "glm + features", to find features for it, and
+            " + interactions" to find pairs of features that matter together.
         folds: how many times each model is fitted.
         method: "auto", "time", "group" or "random", as in ``SplitData``.
         objective: shared by all models. The default is inferred from the target.

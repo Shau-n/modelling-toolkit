@@ -64,10 +64,11 @@ class Fitted:
 
 
 class Engine(Protocol):
-    """What an engine must have. ``+ features`` works with any engine, and reads three more
-    attributes if they are there:
+    """What an engine must have. ``+ features`` and ``+ interactions`` work with any engine, and
+    read these attributes if they are there:
 
     quick: settings for a faster fit, used while searching.
+    own_interactions: True if the engine reads ``params["interactions"]`` itself.
     trees: True if the engine splits columns itself, and so has no use for averages of the target.
     checked_rows: the most rows to predict while searching, for an engine that is slow to score.
     """
@@ -85,11 +86,16 @@ class Engine(Protocol):
 
 ENGINES: dict[str, Engine] = {}
 # What can follow an engine's name, as in "glm + features". Each is a setting with an "auto" value.
-EXTRAS = ("features",)
+EXTRAS = ("features", "interactions")
 
 
 def engine(name: str) -> Callable[[type], type]:
+    """Register an engine, and add interactions unless it says that it handles them itself."""
+    from modelling_toolkit.models.corrections import WithInteractions
+
     def register(cls: type) -> type:
+        if not getattr(cls, "own_interactions", False):
+            cls = type(cls.__name__, (WithInteractions, cls), {"__module__": cls.__module__})
         ENGINES[name] = cls()
         return cls
 

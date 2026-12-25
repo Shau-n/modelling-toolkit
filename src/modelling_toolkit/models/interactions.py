@@ -1,13 +1,13 @@
-"""Two-way interactions for the GLM: finding pairs, checking them on other rows, and their terms.
+"""Two-way interactions: finding pairs, checking them on other rows, and their effects.
 
-The search starts from a GLM without interactions. Each pair of features divides the rows into a
-grid, and what the GLM gets wrong in each cell, beyond what the two features explain separately, is
-learned on some rows and scored on others. Pairs that would not reduce the deviance there are
+The search starts from a model without interactions. Each pair of features divides the rows into a
+grid, and what the model gets wrong in each cell, beyond what the two features explain separately,
+is learned on some rows and scored on others. Pairs that would not reduce the deviance there are
 dropped. The strongest is added, and the rest are scored again on what is left, so that two pairs
 telling the same story do not both get in.
 
-A kept pair enters the GLM as a surface through the same knots as the main curves, or as an effect
-for each combination of levels, on top of the main effects and shrunk harder than they are.
+Any engine can use this. ``WithInteractions`` adds a kept pair to an engine's predictions as a
+correction. The GLM fits its pairs together with its main effects instead.
 """
 
 from __future__ import annotations
@@ -15,21 +15,27 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass
 from itertools import combinations
+from statistics import NormalDist
 from typing import Any
 
 import numpy as np
+import polars as pl
 
 from modelling_toolkit.models.encoding import Encoding, Inputs
 from modelling_toolkit.models.engines import Task
+from modelling_toolkit.models.ridge import Fitting, dispersion
 
+KNOT_QUANTILES = (0.01, 0.1, 0.25, 0.5, 0.75, 0.9, 0.99)
 MAX_PAIRS = 5
 # A pair must reduce the deviance on other rows by this many standard errors, and by this share of
 # the deviance of a model with no factors.
 CLEAR = 2.0
 WORTHWHILE = 0.0002
+INTERACTION_SD = 0.5  # weaker evidence than a main effect, so shrunk harder
 CELL_SD = 0.3  # the prior for the effect of a cell during the search, on the link scale
 MOST_FEATURES = 40  # more would be slow, and offer more chances to be fooled
 _MAX_LEVELS = 20
+_CHANCE = 0.05  # of any false pair, in a strict search
 MISSING = "(missing)"
 OTHER = "(other)"
 
@@ -125,6 +131,32 @@ def surface(first: Axis, second: Axis, inputs: Inputs):
     return csc_matrix((shares[used], (rows[used], columns[used])), shape=(inputs.n_rows, size))
 
 
+def fit_surfaces(
+    fitting: Fitting,
+    blocks: list,
+    sides: list[tuple[Axis, Axis]],
+    without: np.ndarray | None = None,
+    offset: np.ndarray | None = None,
+) -> tuple[Any, list[np.ndarray]]:
+    """Fit pairs together with ``blocks``. Returns the model and a table of effects for each."""
+    import tabmat
+
+    surfaces = [surface(first, second, fitting.task.inputs) for first, second in sides]
+    start = sum(block.shape[1] for block in blocks)
+    ends = start + np.cumsum([columns.shape[1] for columns in surfaces])
+    penalty = np.ones(ends[-1])
+    penalty[start:] = (fitting.prior_sd / INTERACTION_SD) ** 2
+    model = fitting.fit(
+        [*blocks, *map(tabmat.SparseMatrix, surfaces)], without, penalty=penalty, offset=offset
+    )
+    tables = []
+    for (first, second), end in zip(sides, ends, strict=True):
+        effects = model.coef_[start:end].reshape(first.size + 1, second.size + 1)
+        tables.append(effects[:-1, :-1])
+        start = end
+    return model, tables
+
+
 def _corners(
     first: Axis, second: Axis, inputs: Inputs
 ) -> tuple[list[np.ndarray], list[np.ndarray]]:
@@ -141,8 +173,12 @@ def _corners(
     return columns, shares
 
 
-def named_pairs(wanted: Iterable[Iterable[str]], axes: dict[str, Axis]) -> list[tuple[str, str]]:
-    """Check pairs named by the user."""
+def named_pairs(
+    wanted: str | Iterable[Iterable[str]], axes: dict[str, Axis]
+) -> list[tuple[str, str]] | None:
+    """The pairs named by the user, or None to search for them."""
+    if wanted == "auto":
+        return None
     if isinstance(wanted, (str, bool)):
         raise ValueError("interactions must be 'auto', a list of pairs of features, or False.")
     pairs = [tuple(pair) for pair in wanted]
@@ -164,9 +200,8 @@ def find_pairs(
     limits: tuple[float, float],
     folds: np.ndarray,
     scored: list[int],
-    prior_weight: float,
-    strength: dict[str, float],
     named: list[tuple[str, str]] | None = None,
+    strict: bool = False,
 ) -> list[Found]:
     """Pairs that improve on ``eta``, a linear predictor fitted without each row's own fold.
 
@@ -174,19 +209,17 @@ def find_pairs(
         limits: the range of ``eta`` to stay within, so that an unlucky cell cannot overflow.
         folds: a number for each row. Effects are learned on the other folds.
         scored: the folds that are scored.
-        prior_weight: the information at which a cell's effect is shrunk by half.
-        strength: how much each feature matters alone. The weakest are left out if there are too
-            many to search.
         named: score these pairs in this order and keep them all, without a search.
+        strict: ask for more standard errors when more pairs are searched, so that noise is unlikely
+            to supply even one. For engines that already find interactions.
     """
-    if named is None:
-        searched = sorted(axes, key=lambda name: -strength[name])[:MOST_FEATURES]
-        searched = [name for name in axes if name in searched]  # the original order
-        candidates = list(combinations(searched, 2))
-    else:
-        candidates = named
+    candidates = list(combinations(_strongest(axes, task), 2)) if named is None else named
+    clear = CLEAR
+    if strict and candidates:
+        clear = max(CLEAR, NormalDist().inv_cdf(1 - _CHANCE / len(candidates)))
     used = dict.fromkeys(name for pair in candidates for name in pair)
     places = {name: axes[name].nearest(task.inputs) for name in used}
+    prior_weight = dispersion(task) / CELL_SD**2  # where a cell's effect is shrunk by half
     mean = np.average(task.target, weights=task.weight)
     losses = task.weight * task.objective.unit_deviance(task.target, np.full(len(eta), mean))
     baseline = float(losses[np.isin(folds, scored)].sum())
@@ -205,7 +238,7 @@ def find_pairs(
         tried = candidates[:1] if named is not None else candidates
         results = [score(pair, [slope, information, slope**2]) for pair in tried]
         if named is None:
-            results = [result for result in results if _is_clear(result[0])]
+            results = [result for result in results if _is_clear(result[0], clear)]
             if not results:
                 break
             results.sort(key=lambda result: -result[0].explained)
@@ -217,8 +250,39 @@ def find_pairs(
     return found
 
 
-def _is_clear(pair: Found) -> bool:
-    return pair.explained > max(CLEAR * pair.margin / 1.96, WORTHWHILE)
+def _strongest(axes: dict[str, Axis], task: Task) -> list[str]:
+    """The features that predict best alone, in their original order, if there are too many."""
+    if len(axes) <= MOST_FEATURES:
+        return list(axes)
+    mean = np.average(task.target, weights=task.weight)
+    error = task.weight * (task.target - mean)
+    strength = {}
+    for name, axis in axes.items():
+        place = axis.nearest(task.inputs)
+        weight = np.bincount(place, task.weight, minlength=axis.size)
+        total = np.bincount(place, error, minlength=axis.size)
+        strength[name] = float((total**2 / (weight + task.weight.sum() / 1000)).sum())
+    chosen = set(sorted(axes, key=lambda name: -strength[name])[:MOST_FEATURES])
+    return [name for name in axes if name in chosen]
+
+
+def divide(task: Task) -> tuple[np.ndarray, list[int]]:
+    """A fold for each row, as for early stopping, and the folds that judge a pair.
+
+    With dates there are two folds, and the latest rows, fold 1, are the only judges.
+    """
+    marks = [task.validation(fold) for fold in range(4)]
+    if (marks[0] == marks[1]).all():
+        return marks[0].astype(int), [1]
+    return np.select(marks, range(4), 4), list(range(5))
+
+
+def _is_clear(pair: Found, clear: float) -> bool:
+    return is_worthwhile(pair.explained, pair.margin / 1.96, clear)
+
+
+def is_worthwhile(explained: float, error: float, clear: float = CLEAR) -> bool:
+    return explained > max(clear * error, WORTHWHILE)
 
 
 def _working(task: Task, eta: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -285,6 +349,54 @@ def interaction_effect(saved: dict[str, Any], inputs: Inputs) -> np.ndarray:
     padded = np.pad(np.array(saved["effects"]), (0, 1)).ravel()
     columns, shares = _corners(first, second, inputs)
     return sum(padded[column] * share for column, share in zip(columns, shares, strict=True))
+
+
+def shares(first: Axis, second: Axis, task: Task) -> np.ndarray:
+    """The share of the exposure nearest to each combination."""
+    cell = first.nearest(task.inputs) * second.size + second.nearest(task.inputs)
+    total = np.bincount(cell, task.weight, minlength=first.size * second.size)
+    return total.reshape(first.size, second.size) / task.weight.sum()
+
+
+def cells(first: Axis, second: Axis, effects: np.ndarray, task: Task) -> pl.DataFrame:
+    """Rows for ``terms``: the effect of each combination that has data."""
+    share = shares(first, second, task).ravel()
+    used = np.flatnonzero(share)
+    levels = [label(a, b) for a in first.labels for b in second.labels]
+    return pl.DataFrame(
+        {
+            "feature": [label(first.feature, second.feature)] * len(used),
+            "level": [levels[i] for i in used],
+            "exposure_share": share[used],
+            "coefficient": effects.ravel()[used],
+            "is_base": [False] * len(used),
+        }
+    )
+
+
+def describe_search(found: list[Found], chosen: bool, total: float | None = None) -> str:
+    """A note for the model. ``total`` is what the pairs explain together, if it was measured."""
+    if not found:
+        return "No two-way interactions were worth adding."
+    names = ", ".join(label(pair.first, pair.second) for pair in found)
+    verb = "Uses" if chosen else "Found"
+    if total is None:
+        total = sum(pair.explained for pair in found)
+    return (
+        f"{verb} two-way interactions {names}. Together they explain "
+        f"{total:+.1%} of deviance on rows they were not learned "
+        "from."
+    )
+
+
+def place_knots(values: np.ndarray, quantiles: tuple[float, ...]) -> list[float]:
+    known = values[~np.isnan(values)]
+    if not len(known):
+        return [0.0, 1.0]
+    knots = np.unique(np.quantile(known, quantiles, method="nearest"))
+    if len(knots) < 2:
+        knots = np.unique([known.min(), knots[0], known.max()])
+    return knots.tolist()
 
 
 def make_axes(encoding: Encoding, curves: dict[str, list[float]]) -> dict[str, Axis]:

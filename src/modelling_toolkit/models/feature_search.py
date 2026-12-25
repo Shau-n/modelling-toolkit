@@ -138,7 +138,10 @@ def _change_with_link(objective: Objective, expected: np.ndarray) -> np.ndarray:
 
 
 def _predict_unseen(wrapper: Engine, task: Task, folds: np.ndarray) -> np.ndarray:
-    task = replace(task, params={**task.params, **getattr(wrapper, "quick", {})})
+    params = {**task.params, **getattr(wrapper, "quick", {})}
+    if not getattr(wrapper, "own_interactions", False):
+        params.pop("interactions", None)  # these would refit the engine several times over
+    task = replace(task, params=params)
     expected = np.empty(len(task.target))
     for fold in np.unique(folds):
         rows = folds == fold

@@ -52,15 +52,16 @@ def FitModel(
     Args:
         train: the training set from ``SplitData``.
         engine: "xgboost", "lightgbm", "catboost", "glm", or "mean" for a model with no factors.
-            Add " + features", as in "glm + features", to find features that improve it.
+            Add " + features", as in "glm + features", to find features that improve it, and
+            " + interactions" to find pairs of features that matter together.
         objective: "poisson", "gamma", "tweedie", "gaussian" or "binary". The default is
             inferred from the target.
         tweedie_power: the variance power of a tweedie objective.
-        params: settings passed to the library, over the defaults. "glm" also takes ``prior_sd``,
-            ``knot_quantiles`` and ``interactions``: "auto", a list of pairs of features, or False.
-            The others average ``fits`` models, 5 by default, and ``n_estimators`` turns off early
-            stopping and averaging. All take ``features``: "auto", or a list of features to add,
-            such as ``["income / debt"]``.
+        params: settings passed to the library, over the defaults. "glm" also takes ``prior_sd``
+            and ``knot_quantiles``. The others average ``fits`` models, 5 by default, and
+            ``n_estimators`` turns off early stopping and averaging. All take ``features``:
+            "auto", or a list of features to add, such as ``["income / debt"]``, and
+            ``interactions``: "auto", or a list of pairs of features.
         seed: the default is ``settings.seed``.
         force: ignore the cache.
     """

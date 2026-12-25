@@ -46,6 +46,15 @@ class Objective:
             return np.exp(eta)
         return 1 / (1 + np.exp(-eta)) if self.link == "logit" else eta
 
+    def link_of(self, mean: np.ndarray) -> np.ndarray:
+        """The linear predictor for a mean, which is kept off the ends of its range."""
+        if self.link == "log":
+            return np.log(np.maximum(mean, 1e-12))
+        if self.link == "logit":
+            mean = np.clip(mean, 1e-6, 1 - 1e-6)
+            return np.log(mean / (1 - mean))
+        return mean
+
     def variance(self, mean: np.ndarray) -> np.ndarray:
         return mean * (1 - mean) if self.power is None else mean**self.power
 

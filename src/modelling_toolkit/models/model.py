@@ -58,7 +58,7 @@ class Model:
 
     @property
     def interactions(self) -> pl.DataFrame:
-        """The GLM's two-way interactions, in the order they were added.
+        """The two-way interactions added to the model, in order.
 
         ``explained`` is the share of deviance each one adds on rows it was not learned from, with
         an approximate 95% interval. ``terms`` has their relativities.

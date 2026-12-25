@@ -11,7 +11,6 @@ from modelling_toolkit.models.features import AVERAGE, RELATIVE, Feature, parse
 from modelling_toolkit.models.objectives import Objective
 
 ONES = np.ones
-ALONE = {"interactions": False}  # which could otherwise explain what a feature would
 
 
 @pytest.fixture
@@ -35,7 +34,7 @@ def split(frame: pl.DataFrame):
 
 def test_finds_the_features_that_matter_and_improves_the_glm(loans):
     train, test, _ = split(loans)
-    plain, better = (FitModel(train, name, params=ALONE) for name in ("glm", "glm + features"))
+    plain, better = (FitModel(train, name) for name in ("glm", "glm + features"))
     assert set(better.added_features[:2]) == {"income / debt", "pay relative to job"}
     actual = test.frame["y"]
     error = [((m.predict(test) - actual) ** 2).mean() for m in (plain, better)]
@@ -51,6 +50,16 @@ def test_every_engine_can_have_features(loans, engine, tmp_path):
     loaded = LoadModel(model.save(tmp_path / "loans.model"))
     raw = test.frame.select(train.features)
     assert loaded.predict(raw).to_list() == pytest.approx(model.predict(test).to_list())
+
+
+@pytest.mark.parametrize("engine", ["glm", "xgboost"])
+def test_features_and_interactions_combine_in_either_order(loans, engine):
+    train, test, _ = split(loans[:1500])
+    names = "features + interactions", "interactions + features"
+    first, second = (FitModel(train, f"{engine} + {name}") for name in names)
+    assert "income / debt" in first.added_features
+    assert any("nteraction" in note for note in first.meta["notes"])
+    assert first.predict(test).to_list() == second.predict(test).to_list()
 
 
 def test_features_are_only_added_when_asked_for(loans):
@@ -174,7 +183,7 @@ def test_exposure_and_large_data_are_handled(monkeypatch):
     frame = pl.DataFrame({
         "y": rng.poisson(rate * exposure), "exposure": exposure, "power": power, "weight": weight
     })  # fmt: skip
-    model = FitModel(split(frame)[0], "glm + features", params=ALONE)
+    model = FitModel(split(frame)[0], "glm + features")
     assert model.added_features == ["weight / power"]
     assert model.metrics["actual_vs_expected"] == pytest.approx(1)
 
