@@ -50,7 +50,7 @@ def comparison(models, *, rows=20_000, folds=5, dated=False, seed=0, rate=0.1, n
             "folds": folds, "periods": periods if dated else None, "objective": objective,
             "power": {"poisson": 1.0, "gaussian": 0.0}[objective], "notes": [],
             "open_decisions": [], "system": "Linux"}  # fmt: skip
-    return Comparison(frame, {model: (model, {}) for model in expected}, meta)
+    return Comparison(frame, {model: (model, {}) for model in expected}, meta, fitter=None)
 
 
 USUAL = {"xgboost": 0.1, "lightgbm": 0.15, "gam": 0.35, "glm": 0.45}

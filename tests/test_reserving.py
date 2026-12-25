@@ -368,3 +368,87 @@ def test_asks_about_history_that_may_be_missing(payments):
 def test_explains_what_is_wrong(options, message):
     with pytest.raises(ValueError, match=message):
         MakeTriangles(table(TAYLOR_ASHE), **options)
+
+
+QUARTERS = [f"{2001 + i // 4}Q{i % 4 + 1}" for i in range(10)]
+MONTH_ENDS = [str(date(2001 + i // 4, 3 * (i % 4) + 3, (31, 30, 30, 31)[i % 4])) for i in range(10)]
+YEAR_ENDS = [f"{year}-12-31" for year in range(2001, 2011)]
+
+
+@pytest.mark.parametrize(
+    ("names", "period"), [(QUARTERS, "quarter"), (MONTH_ENDS, "quarter"), (YEAR_ENDS, "year")]
+)
+def test_a_period_without_rows_does_not_move_the_others(names, period):
+    """Without its place, every later origin is a period older than it looks."""
+    data = table(TAYLOR_ASHE).with_columns(
+        year=pl.col("year").replace_strict(range(2001, 2011), names)
+    )
+    options = {"origin": "year", "age": "age", "paid": "paid"}
+    whole = MakeTriangles(data, **options)
+    assert whole.period == period  # the names say so, which sets the inflation in each period
+    gap = MakeTriangles(data.filter(pl.col("year") != names[3]), **options)
+    assert gap.origins == whole.origins == names
+    assert f"No rows for {names[3]}" in repr(gap)
+    others = np.arange(10) != 3
+    assert np.array_equal(gap.values["paid"][others], whole.values["paid"][others], equal_nan=True)
+
+
+def test_asks_when_the_latest_amounts_are_missing():
+    data = table(TAYLOR_ASHE).with_columns(incurred=pl.col("paid") * 1.0)
+    options = {"origin": "year", "age": "age", "paid": "paid", "incurred": "incurred"}
+    assert "Decision needed" not in repr(MakeTriangles(data, **options))
+    latest = pl.col("year") + pl.col("age") == 2011
+    late = data.with_columns(paid=pl.when(~latest).then("paid"))
+    triangles = MakeTriangles(late, **options)
+    asked = "there is no paid at the latest valuation, "
+    assert asked in repr(triangles)
+    assert asked in repr(EstimateReserves(triangles, simulations=0))
+    one = data.with_columns(paid=pl.when(~latest | (pl.col("year") != 2004)).then("paid"))
+    assert "no paid at the latest valuation of 2004" in repr(MakeTriangles(one, **options))
+
+
+def test_an_empty_running_total_is_not_a_fall_to_zero(payments):
+    running = payments.with_columns(pl.col("amount").cum_sum().over("claim"))
+    last = pl.int_range(pl.len()).over("claim") == pl.len().over("claim") - 1
+    again = running.filter(last).with_columns(
+        paid_on=pl.lit(date(2024, 6, 30)), amount=pl.lit(None, pl.Float64)
+    )
+    a = MakeTriangles(running, cumulative=True, **NAMES)
+    b = MakeTriangles(pl.concat([running, again]), cumulative=True, **NAMES)
+    assert np.allclose(a.values["paid"], b.values["paid"], equal_nan=True)
+    assert "kept the running total before" in repr(b)
+
+
+def test_says_that_the_bayesian_model_uses_every_period():
+    assert "does not change the Bayesian" in repr(EstimateReserves(triangle(RAA), recent=5))
+    assert "does not change the Bayesian" not in repr(EstimateReserves(triangle(RAA)))
+
+
+@pytest.mark.parametrize("running", [True, False])
+def test_zeros_in_the_future_are_blanks(running):
+    blank = table(TAYLOR_ASHE).pivot("age", index="year", values="paid")
+    ages = [name for name in blank.columns if name != "year"]
+    if not running:
+        steps = np.diff(blank.select(ages).to_numpy(), prepend=0)
+        blank = blank.select("year", *(pl.Series(a, v) for a, v in zip(ages, steps.T, strict=True)))
+        blank = blank.with_columns(pl.col(ages).fill_nan(None))
+    filled = blank.with_columns(pl.col(ages).fill_null(0))
+    expected, found = (MakeTriangles({"paid": t}, origin="year") for t in (blank, filled))
+    assert np.array_equal(found.values["paid"], expected.values["paid"], equal_nan=True)
+    assert "were read as blanks" in repr(found)
+    assert "were read as blanks" not in repr(expected)
+
+
+def test_real_amounts_after_the_last_origin_are_kept():
+    """A later valuation, where one origin is still being paid."""
+    cells = [(2001 + i, j + 1, 100.0 if j < 2 else 0.0) for i in range(4) for j in range(4)]
+    data = pl.DataFrame(cells, schema=["year", "age", "paid"], orient="row")
+    options = {"origin": "year", "age": "age", "paid": "paid", "cumulative": False}
+    triangles = MakeTriangles(data, **options)
+    assert not np.isnan(triangles.values["paid"]).any()
+    assert "were read as blanks" not in repr(triangles)
+    settled = data.with_columns(
+        paid=pl.when(pl.col("age") == 1, pl.col("year") < 2004).then("paid")
+    )
+    settled = settled.with_columns(pl.col("paid").fill_null(0))
+    assert not np.isnan(MakeTriangles(settled, **options).values["paid"]).any()
