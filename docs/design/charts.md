@@ -109,6 +109,8 @@ areas would need the same new part, add it to `charts/` in a small pull request 
   is registered under a name of its own, so another version on the computer is not used. Charts then match
   on Windows and Linux, which the image tests rely on. Letters it lacks come from DejaVu Sans, which matplotlib
   includes. Neither has Chinese, Japanese or Korean: set `chart_font` for those.
+- **A `matplotlibrc` file cannot change a chart.** The style starts from matplotlib's own defaults. Without
+  that, one container drew text differently from GitHub's machines, and every image test failed.
 - **A slide is a page-sized chart saved larger.** Its text grows with everything else, and nothing needs a
   second set of text sizes.
 - **Titles allow for how many ranges were looked at.** With 20 bands and no real misses, 64% of charts have a

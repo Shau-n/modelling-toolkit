@@ -229,6 +229,14 @@ def test_shows_itself_in_a_notebook():
     assert look["image/png"] == {"width": 768, "height": 480, "alt": chart.alt}
 
 
+def test_settings_on_the_computer_do_not_change_a_chart(tmp_path):
+    usual = ae_bands().save(tmp_path / "usual.png").read_bytes()
+    theirs = {"text.hinting": "default", "axes.grid": True, "axes.facecolor": "black",
+              "lines.linestyle": ":", "font.size": 30, "figure.dpi": 50}  # fmt: skip
+    with matplotlib.rc_context(theirs):
+        assert ae_bands().save(tmp_path / "theirs.png").read_bytes() == usual
+
+
 def test_leaves_matplotlib_as_it_was(tmp_path):
     before = dict(matplotlib.rcParams)
     ae_bands().save(tmp_path / "a.html")

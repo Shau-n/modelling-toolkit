@@ -31,7 +31,7 @@ def check_image(chart, name: str, config: pytest.Config) -> None:
     if config.getoption("--update-charts"):
         IMAGES.mkdir(exist_ok=True)
         if not approved.exists() or _difference(Image.open(approved), drawn) > 0:
-            drawn.quantize(64, dither=Image.Dither.NONE).save(approved)
+            drawn.save(approved, optimize=True)
         return
     assert approved.exists(), f"There is no picture of {name}. Run pytest with --update-charts."
     difference = _difference(Image.open(approved), drawn)

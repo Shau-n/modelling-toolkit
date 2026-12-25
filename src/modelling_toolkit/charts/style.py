@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from matplotlib import font_manager, get_data_path
+from matplotlib import font_manager, get_data_path, rcParamsDefault
 from matplotlib.colors import LinearSegmentedColormap, is_color_like, to_hex, to_rgb
 
 from modelling_toolkit.core.settings import settings
@@ -149,11 +149,16 @@ def text_on(colour: Any) -> str:
 
 
 def rules() -> dict[str, Any]:
-    """The matplotlib settings to draw and save with. They are never left changed."""
-    return {
+    """The matplotlib settings to draw and save with. They are never left changed.
+
+    They start from matplotlib's own defaults, so that a ``matplotlibrc`` file on the computer, or
+    settings made in a notebook, cannot change how a chart looks.
+    """
+    return _defaults() | {
         "font.family": _families(settings.chart_font),
         "font.size": BODY,
         "text.color": INK,
+        "text.hinting": "no_hinting",  # keeps the same widths at every size
         "text.parse_math": False,  # a column called "Cost ($)" is not an equation
         "axes.labelcolor": MUTED,
         "axes.labelsize": BODY,
@@ -191,6 +196,12 @@ def rules() -> dict[str, Any]:
         "svg.hashsalt": "modelling-toolkit",  # the same chart gives the same file
         "pdf.fonttype": 42,  # keeps text that can be searched and copied
     }
+
+
+@lru_cache
+def _defaults() -> dict[str, Any]:
+    kept = ("backend", "interactive", "toolbar", "datapath")  # how windows open, not how they look
+    return {name: value for name, value in rcParamsDefault.items() if not name.startswith(kept)}
 
 
 @lru_cache
