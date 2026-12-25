@@ -1,4 +1,4 @@
-"""Draw suggested links between features, and mark the likely causes of the target."""
+"""Draw suggested links between features, and mark what adds information about the target."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ _SWEEPS = 10
 def plot_causes(causes: Causes):
     """Arrows are suggested directions. Plain dashed lines are links that could go either way.
 
-    Direct causes of the target are shaded instead of joined to it, which would hide the rest.
+    Direct columns are shaded instead of joined to it, which would hide the rest.
     """
     from matplotlib.figure import Figure
     from matplotlib.lines import Line2D
@@ -63,15 +63,15 @@ def plot_causes(causes: Causes):
     panel.set_xlim(-0.6, columns - 0.4)
     panel.set_ylim(low - 0.6, high + 0.6)
     panel.set_axis_off()
-    panel.set_title(f"Likely causes of {target}\n", loc="left", color=_INK, fontsize=12,
+    panel.set_title(f"What adds information about {target}\n", loc="left", color=_INK, fontsize=12,
                     fontweight="bold")  # fmt: skip
-    panel.text(0, 1.02, f"{causes.meta['name']}. Suggestions from data, not proof. Thicker is "
+    panel.text(0, 1.02, f"{causes.meta['name']}. Possible causes to check, not proof. Thicker is "
                "stronger.", transform=panel.transAxes, color=_MUTED, fontsize=9)  # fmt: skip
     panel.legend(
         [Patch(facecolor=_DIRECT, edgecolor=_ARROW),
          Line2D([], [], color=_ARROW, linewidth=2, marker=">", markevery=[1]),
          Line2D([], [], color=_LINE, linewidth=2, linestyle=(0, (4, 3)))],
-        [f"Likely direct cause of {target}", "Suggested direction", "Linked, direction unknown"],
+        ["Adds information directly", "Suggested direction", "Linked, direction unknown"],
         frameon=False, ncols=3, loc="upper left", bbox_to_anchor=(0, 0), labelcolor=_MUTED,
     )  # fmt: skip
     return figure
@@ -79,16 +79,11 @@ def plot_causes(causes: Causes):
 
 def _layout(names: list[str], links: list[dict[str, Any]]) -> dict[str, tuple[float, float]]:
     """Causes to the left of their effects, each near the average height of what it links to."""
-    after: dict[str, set[str]] = {name: set() for name in names}
-    for row in links:  # strongest first, leaving out any arrow that would close a circle
-        cause, effect = row["cause"], row["effect"]
-        if row["direction"] != "unsettled" and cause not in _reach(effect, after):
-            after[cause].add(effect)
     layer = dict.fromkeys(names, 0)
     for _ in names:
-        for cause, effects in after.items():
-            for effect in effects:
-                layer[effect] = max(layer[effect], layer[cause] + 1)
+        for row in links:
+            if row["direction"] != "unsettled":
+                layer[row["effect"]] = max(layer[row["effect"]], layer[row["cause"]] + 1)
     neighbours: dict[str, list[str]] = {name: [] for name in names}
     for row in links:
         neighbours[row["cause"]].append(row["effect"])
@@ -103,12 +98,3 @@ def _layout(names: list[str], links: list[dict[str, Any]]) -> dict[str, tuple[fl
                 height[name] = i - (len(members) - 1) / 2
     # Neighbouring columns sit at slightly different heights, so that long links miss the boxes.
     return {name: (layer[name], height[name] + 0.3 * (layer[name] % 2)) for name in names}
-
-
-def _reach(start: str, after: dict[str, set[str]]) -> set[str]:
-    found, waiting = {start}, [start]
-    while waiting:
-        new = after[waiting.pop()] - found
-        found |= new
-        waiting += new
-    return found

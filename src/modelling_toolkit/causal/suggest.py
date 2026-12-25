@@ -1,4 +1,4 @@
-"""SuggestCauses: which columns are likely causes of the target, and of one another."""
+"""SuggestCauses: which columns may cause the target, and one another."""
 
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ from modelling_toolkit.causal.graph import (
     choose_parents,
     equal_chance,
     find_graph,
+    orient,
     settled_arrows,
 )
 from modelling_toolkit.core.cache import read_frame, run_stage
@@ -60,7 +61,7 @@ def SuggestCauses(
     seed: int | None = None,
     force: bool = False,
 ) -> Causes:
-    """Suggest likely causes of the target, and links between features.
+    """Suggest possible causes of the target, and links between features.
 
     These are suggestions to check, not proof. They assume that every feature was known before the
     target, and that nothing missing from the data affects two of its columns at once.
@@ -94,15 +95,18 @@ def SuggestCauses(
 
 
 class Causes:
-    """Suggested causes of the target, and links between columns.
+    """What adds information about the target, and how the columns may affect one another.
 
     ``links`` has one row for each pair that is linked even when all other columns are known:
 
-    * ``cause`` and ``effect``, in the more likely direction
-    * ``link_support``, the share of random halves of the data in which the link appears
-    * ``arrow_support``, the share in which the direction is also settled
+    * ``cause`` and ``effect``, in the direction that most halves of the data settled on
+    * ``link_stability``, the share of random halves of the data in which the link appears
+    * ``arrow_stability``, the share in which the direction is also settled
     * ``direction``: "assumed" from timing, "strong", "likely", or "unsettled"
     * ``strength``, from 0 to 1, the share of the effect's variation that only this cause explains
+
+    Stability says how repeatable a finding is, not how likely it is to be a cause. A column that
+    stands in for something missing from the data can be perfectly stable.
     """
 
     def __init__(self, links: pl.DataFrame, meta: dict[str, Any]) -> None:
@@ -113,13 +117,13 @@ class Causes:
     def drivers(self) -> pl.DataFrame:
         """One row per feature: how it relates to the target.
 
-        ``role`` is "direct" if it adds to the prediction whatever else is known, "indirect" if it
-        appears to act through a direct one, "related" if it predicts the target alone but only
+        ``role`` is "direct" if it adds information whatever else is known, "indirect" if it may
+        act through a direct one, "related" if it predicts the target alone but only
         by moving with the direct ones, and "none" if there is no sign of a relationship.
         ``through`` names the direct ones that it is linked to.
         """
         schema = {
-            "column": pl.String, "role": pl.String, "support": pl.Float64,
+            "column": pl.String, "role": pl.String, "stability": pl.Float64,
             "strength": pl.Float64, "strength_alone": pl.Float64, "through": pl.List(pl.String),
         }  # fmt: skip
         return pl.DataFrame(self.meta["drivers"], schema=schema)
@@ -128,7 +132,7 @@ class Causes:
     def edges(self) -> list[tuple[str, str]]:
         """The graph as (cause, effect) pairs without cycles, for a Bayesian network.
 
-        It has a direction for every link, including the unsettled ones.
+        These are the rows of ``links``, including those whose direction is unsettled.
         """
         return [(cause, effect) for cause, effect in self.meta["edges"]]
 
@@ -140,7 +144,9 @@ class Causes:
 
     def __repr__(self) -> str:
         meta, target = self.meta, self.meta["target"]
-        lines = [f"Likely causes of {target} in {meta['name']!r}, {meta['n_rows']:,} rows"]
+        lines = [
+            f"What adds information about {target} in {meta['name']!r}, {meta['n_rows']:,} rows"
+        ]
         by_role = {role: self.drivers.filter(pl.col("role") == role) for role in _ROLES}
         for role, meaning in _ROLES.items():
             rows = by_role[role]
@@ -157,22 +163,22 @@ class Causes:
         )
         lines += [f"  note: {note}" for note in meta["notes"]]
         lines.append(
-            "  These are suggestions, not proof. A cause that is missing from the data can create "
-            "a link or reverse its meaning."
+            "  These are possible causes to check, not proof. Even a direct one may only stand in "
+            "for something missing from the data, as past claims do for driving skill."
         )
         return "\n".join(lines)
 
 
 _ROLES = {
-    "direct": "adds something whatever else is known",
-    "indirect": "seems to act through a direct one",
+    "direct": "adds information whatever else is known",
+    "indirect": "may act through a direct one",
     "related": "adds nothing once the direct ones are known",
 }
 
 
 def _label(row: dict[str, Any]) -> str:
     if row["role"] == "direct":
-        doubt = "" if row["support"] >= STRONG else f" ({row['support']:.0%} support)"
+        doubt = "" if row["stability"] >= STRONG else f" ({row['stability']:.0%} stable)"
         return f"{row['column']}{doubt}"
     through = f" via {' and '.join(row['through'])}" if row["through"] else ""
     return f"{row['column']}{through}"
@@ -229,6 +235,9 @@ def _suggest(
                 linked[parent, child] += 1
         arrows += settled
     linked, arrows = (linked + linked.T) / _HALVES, arrows / _HALVES
+    before = np.pad(before, (0, 1), constant_values=False)
+    before[:-1, -1] = True  # every feature was known before the target
+    parents = orient(parents, arrows, before)
 
     score = search.score(covariance, 1.0)
     links = _describe_links([*names, roles.target], parents, linked, arrows, before, score)
@@ -376,27 +385,23 @@ def _describe_links(
     score: Score,
 ) -> pl.DataFrame:
     rows = []
-    last = len(names) - 1
     for child, chosen in enumerate(parents):
         for parent in chosen:
             strength_here = score.explained(child, chosen - {parent}, parent)
-            cause, effect = parent, child
-            if arrows[child, parent] > arrows[parent, child]:
-                cause, effect = child, parent
-            support = float(arrows[cause, effect])
-            direction = "strong" if support >= STRONG else "likely"
-            if effect == last or before[cause, effect]:
+            stability = float(arrows[parent, child])
+            direction = "strong" if stability >= STRONG else "likely"
+            if before[parent, child]:
                 direction = "assumed"
-            elif support < LIKELY:
+            elif stability < LIKELY:
                 direction = "unsettled"
             rows.append({
-                "cause": names[cause], "effect": names[effect],
-                "link_support": float(linked[cause, effect]), "arrow_support": support,
+                "cause": names[parent], "effect": names[child],
+                "link_stability": float(linked[parent, child]), "arrow_stability": stability,
                 "direction": direction, "strength": strength_here,
             })  # fmt: skip
     schema = {
-        "cause": pl.String, "effect": pl.String, "link_support": pl.Float64,
-        "arrow_support": pl.Float64, "direction": pl.String, "strength": pl.Float64,
+        "cause": pl.String, "effect": pl.String, "link_stability": pl.Float64,
+        "arrow_stability": pl.Float64, "direction": pl.String, "strength": pl.Float64,
     }  # fmt: skip
     table = pl.DataFrame(rows, schema=schema)
     is_target = pl.col("effect") == names[-1]
@@ -407,7 +412,7 @@ def _describe_drivers(
     names: list[str],
     causes: frozenset[int],
     links: pl.DataFrame,
-    support: np.ndarray,
+    stability: np.ndarray,
     score: Score,
 ) -> list[dict[str, Any]]:
     direct = {names[i] for i in causes}
@@ -435,7 +440,7 @@ def _describe_drivers(
         elif score.gains(last, frozenset())[i] > 0:
             role = "related"
         rows.append({
-            "column": name, "role": role, "support": float(support[i]),
+            "column": name, "role": role, "stability": float(stability[i]),
             "strength": score.explained(last, causes - {i}, i),
             "strength_alone": score.explained(last, frozenset(), i),
             "through": sorted(neighbours[name] & direct) if role in ("indirect", "related") else [],

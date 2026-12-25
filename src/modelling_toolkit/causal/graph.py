@@ -172,6 +172,36 @@ def choose_parents(
     return parents, total
 
 
+def orient(parents: Parents, arrows: np.ndarray, before: np.ndarray) -> Parents:
+    """Point each link the way that most halves of the data settled on, without making a cycle.
+
+    One graph is then used for everything. The best graph on all the data picks a direction at
+    random for a link that could go either way, so it is often wrong where the halves agree.
+
+    ``arrows[a, b]`` is the share of the halves in which ``a -> b`` was settled.
+    """
+    earlier = [set(np.flatnonzero(before[:, column]).tolist()) for column in range(len(parents))]
+    chosen: list[set[int]] = [set() for _ in parents]
+    links = [(a, b) for b, found in enumerate(parents) for a in sorted(found)]
+    for a, b in sorted(links, key=lambda ab: -abs(arrows[ab] - arrows[ab[::-1]])):
+        if arrows[b, a] > arrows[a, b]:
+            a, b = b, a
+        if b in _ancestors(a, earlier):
+            a, b = b, a
+        chosen[b].add(a)
+        earlier[b].add(a)
+    return [frozenset(found) for found in chosen]
+
+
+def _ancestors(column: int, parents: Sequence[set[int]]) -> set[int]:
+    found, waiting = set(), [column]
+    while waiting:
+        new = parents[waiting.pop()] - found
+        found |= new
+        waiting += new
+    return found
+
+
 def settled_arrows(parents: Parents, before: np.ndarray) -> np.ndarray:
     """Arrows shared by every graph that fits as well and respects ``before``.
 

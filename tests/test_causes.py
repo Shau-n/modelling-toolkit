@@ -5,7 +5,7 @@ import polars as pl
 import pytest
 
 from modelling_toolkit import LoadData, SplitData, SuggestCauses
-from modelling_toolkit.causal.graph import settled_arrows
+from modelling_toolkit.causal.graph import orient, settled_arrows
 from modelling_toolkit.causal.suggest import is_fixed
 
 ROWS = 20_000
@@ -50,18 +50,19 @@ def suggest(**columns):
 def test_separates_causes_from_columns_that_move_with_them(causes):
     direct = causes.drivers.filter(pl.col("role") == "direct")
     assert set(direct["column"]) == {"DrivAge", "VehPower", "Region"}
-    assert direct["support"].min() >= 0.9
+    assert direct["stability"].min() >= 0.9
     assert role(causes, "Income") == "related"
     through = causes.drivers.filter(pl.col("column") == "Income")["through"][0]
     assert through.to_list() == ["DrivAge"]
     assert role(causes, "Colour") == "none"
 
 
-def test_prints_the_suggestion_with_its_warning(causes):
+def test_prints_what_it_found_without_calling_it_a_cause(causes):
     text = repr(causes)
-    assert "Likely causes of ClaimNb" in text
+    assert "What adds information about ClaimNb" in text
     assert "Income via DrivAge" in text
-    assert "not proof" in text
+    assert "not proof" in text and "stand in for" in text
+    assert "likely cause" not in text.lower()
 
 
 def test_two_separate_causes_settle_the_direction():
@@ -162,9 +163,30 @@ def test_time_explains_a_shared_trend():
     }  # fmt: skip
 
 
-def test_edges_have_no_cycles(causes):
-    waiting = causes.edges
-    assert ("DrivAge", "ClaimNb") in waiting
+@pytest.mark.parametrize("seed", range(6))
+def test_links_and_edges_are_the_same_graph(seed):
+    """Few rows and many links, so that the full data and its halves often disagree."""
+    rng = np.random.default_rng(seed)
+    table = rng.normal(size=(3000, 9))
+    for i in range(1, 9):
+        for parent in rng.choice(i, min(i, 2), replace=False):
+            table[:, i] += rng.uniform(0.2, 0.8) * table[:, parent]
+    causes = suggest(**{f"x{i}": column for i, column in enumerate(table.T)}, y=table.sum(axis=1))
+    assert set(causes.edges) == set(causes.links.select("cause", "effect").rows())
+    assert_no_cycles(causes.edges)
+
+
+def test_the_direction_that_most_halves_settled_on_wins():
+    nothing = np.zeros((3, 3), dtype=bool)
+    arrows = np.zeros((3, 3))
+    arrows[1, 0], arrows[2, 1], arrows[0, 2] = 0.9, 0.8, 0.7  # together, these would be a circle
+    assert orient([frozenset(), {0}, {0, 1}], arrows, nothing) == [{1, 2}, {2}, set()]
+    known = nothing.copy()
+    known[0, 1] = True  # timing outranks the data
+    assert 0 in orient([frozenset(), {0}, {0, 1}], arrows, known)[1]
+
+
+def assert_no_cycles(waiting):
     while waiting:
         effects = {effect for _, effect in waiting}
         left = [edge for edge in waiting if edge[0] in effects]
