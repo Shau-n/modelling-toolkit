@@ -57,6 +57,9 @@ change anywhere flows through to everything after it.
 | `models/encoding.py` | What is learned about features, and matching new data to it |
 | `models/engines.py` | The interface for modelling libraries |
 | `models/glm.py`, `xgb.py`, `lgbm.py`, `cat.py`, `mean.py` | The engines. `mean` has no factors |
+| `models/interactions.py` | What `+ interactions` does: the search for pairs, and their effects |
+| `models/corrections.py` | Adds interactions to every engine that does not handle them itself |
+| `models/ridge.py` | The penalised regression that fits the GLM and interactions |
 | `models/boosting.py` | What the boosting engines share |
 | `models/fit.py`, `models/model.py` | `FitModel`, and the `Model` it returns |
 | `models/metrics.py` | Gini, deviance and other summary statistics |
@@ -101,6 +104,9 @@ does the parsing, so that upgrading it refreshes the cache.
 `@engine("name")`, and import it at the bottom of `models/engines.py`. Encoding, exposure, scaling,
 balancing, caching, saving and evaluation are done for you. `models/xgb.py` is an example. Then run
 `uv run python tests/reference_models.py --update` to record its first approved results.
+It gets `+ interactions` without any work. Set `quick` to cheaper settings for the extra fits that needs. If
+the library has a better way, set `own_interactions = True` and read `params["interactions"]`, as
+`models/glm.py` does.
 
 **A stage:** write a `compute` function that returns a frame and a metadata dictionary, then call
 `run_stage`. `data/clean.py` is the shortest example.
@@ -138,6 +144,16 @@ the shortest working example. Keep reasons and measurements in "Design choices" 
   fitting, so defaults such as XGBoost's `min_child_weight` do not depend on currency or units.
 - **The GLM prior.** `alpha = dispersion / (prior_sd² × total weight)` makes the ridge penalty a
   normal prior on each effect. Its strength relative to the data falls as the data grows.
+- **Interactions are found inside each fit,** so every fold of a comparison searches again. The GLM fits
+  its pairs together with its main effects. For other engines, a pair is a correction to the
+  predictions, because that needs nothing from the library and works for engines added later.
+- **The interaction search** was tested in two ways. On simulated data with no interactions, the GLM
+  added a false pair in up to 7% of runs with 1,000 rows and 2% with 10,000. On 67 public datasets of up
+  to 6,000 rows, it improved on 41 and got slightly worse on 3. A stricter limit of three
+  standard errors gave no false pairs but missed more real ones. More than five pairs hardly helped.
+- **Other engines are held to a stricter limit,** which rises with the number of pairs searched. With
+  the GLM's limit, small datasets with many columns gave XGBoost and LightGBM false pairs that made
+  them worse.
 - **The decisions file is only written when asked,** and `LoadData` never changes it. It holds roles
   and coarse types, not thresholds or fitted values.
 - **Models are compared on identical rows.** One call makes the folds and fits every model on them,
