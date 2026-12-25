@@ -36,8 +36,8 @@ For US motor insurers from 1998 to 2007 (Friedland, 2010, in thousands of dollar
 
 ![Reserve by origin year, and the total with its range](images/reserves.png)
 
-Case estimates back up that note. With `basis="incurred"`, which a change in payment speed does not
-affect, all three methods give 71 to 73 million.
+Case estimates back up that note. With `basis="incurred"`, which a change in payment speed hardly
+affects, all three methods give 71 to 73 million.
 
 Reserves are not discounted, and leave out claims expenses, reinsurance and any risk margin.
 
@@ -52,7 +52,7 @@ Reserves are not discounted, and leave out claims expenses, reinsurance and any 
 
 **None is best everywhere, so compare them.** Large differences usually sit in the latest years.
 Look at A/E first: each method is fitted to the data as it stood 1, 2 and 3 periods ago, and compared
-with what then happened. `reserves.check` has each period.
+with what then happened. `reserves.check` has each period. The Bayesian model only looks back while 9 periods are left.
 
 - **`expected=`** sets the cost per unit of exposure for Bornhuetter-Ferguson, such as a planned loss
   ratio. Without it, the data's own average is used (the Cape Cod method).
@@ -86,8 +86,8 @@ compared its 90% range with what the claims had cost ten years on. A good range 
 | `chain_ladder` (bootstrap) | 72% | 65% | 82% | 85% |
 | `bayesian` | 95% | 94% | 95% | 90% |
 
-The Bayesian average is no more accurate than the chain ladder, only more honest about its error. No range
-allows for something that the data has not seen, such as a new law or a sudden change in inflation.
+The Bayesian average is no more accurate than the chain ladder, only more honest about its error. On paid
+cost for 1998 to 2007 it also leaned low, with 64% of outcomes above its middle. No range allows for something that the data has not seen, such as a new law or a sudden change in inflation.
 
 `percentile()` uses the Bayesian model if it was fitted. Pass `method="chain_ladder"` for the other.
 

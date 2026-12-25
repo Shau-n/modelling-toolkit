@@ -15,7 +15,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-MOST_PERIODS = 15  # beyond this it takes minutes
+MOST_PERIODS = 15  # beyond this it is slow, and does not always settle
 
 _CHAINS, _STEPS, _KEEP_EVERY = 60, 3_000, 10
 _WIDE = 10.0  # the variance of the priors for levels and the pattern, on a log scale

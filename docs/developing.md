@@ -256,7 +256,7 @@ warning at the top of this one, then lead with the shortest working example. Kee
   here in NumPy, with the linear terms integrated out, so it needs no PyMC or Stan. He developed his on data from 1988 to
   1997, and the results for 1998 to 2007 are from data he did not use.
 - **It needs nine periods.** With seven or fewer, a few extreme simulations pulled its average to 1.3 times
-  the outcome or more. Beyond 15 it takes minutes.
+  the outcome or more. With 20 it takes 20 seconds and had not settled.
 - **Reserving ideas tried and left out,** in December 2026:
   - *Claim-by-claim reserving* (Richman and Wüthrich, 2026, arXiv 2603.11660). On 168,000 French fire and damage claims valued
     in 6 to 8 different years, linear models of each claim were hardly closer than the incurred chain ladder (1.4% average error against 1.5%), and
