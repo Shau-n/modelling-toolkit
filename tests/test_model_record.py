@@ -57,13 +57,15 @@ def results(policies):
         policies.with_columns(Sex=pl.Series(sex)), "ClaimNb", exclude=["Sex", "ClaimCost"]
     )
     train, test, _ = SplitData(CleanData(data))
-    return EvaluateModel(FitModel(train, "glm", params={"prior_sd": 0.5}), test)
+    return EvaluateModel(
+        FitModel(train, "glm", params={"prior_sd": 0.5, "without": "Region"}), test
+    )
 
 
 def test_the_record_holds_what_a_reader_needs(results, tmp_path):
     text = results.save_record(tmp_path / "new" / "motor.md").read_text(encoding="utf-8")
     for expected in (
-        "- ClaimCost: excluded by you", '{"prior_sd": 0.5}', "- Seed: 42", "polars ",
+        "- ClaimCost: excluded by you", "- Region: not used in this model", '"prior_sd": 0.5', "- Seed: 42", "polars ",
         results.model.fingerprint, "**DrivAge**, used by the model",
         "**Sex**, not used by the model",
         "| F |", "| M |", "*To complete:* who is accountable",

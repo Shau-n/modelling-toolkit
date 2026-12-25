@@ -37,8 +37,11 @@ jobs:
       # They use the same downloaded data. A failure means that an example no longer runs.
       - if: always()
         run: |
-          uv run --no-sync python examples/motor_pricing.py
-          uv run --no-sync python examples/bank_marketing.py
+          for example in examples/*.py; do
+            echo "::group::$example"
+            uv run --no-sync python "$example"
+            echo "::endgroup::"
+          done
       # One issue at a time. Close it once the cause is fixed.
       - if: failure() && github.event_name == 'schedule'
         env:

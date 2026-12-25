@@ -3,6 +3,7 @@ import json
 import numpy as np
 import polars as pl
 import pytest
+from polars.testing import assert_frame_equal
 from sklearn import metrics as sk
 
 from engine_examples import EXAMPLES
@@ -149,3 +150,48 @@ def test_plots_draw(evaluation, tmp_path):
     }.items():
         figure.savefig(tmp_path / f"{name}.png")
         assert (tmp_path / f"{name}.png").stat().st_size > 5000
+
+
+def test_finds_the_groups_a_model_gets_wrong():
+    rng = np.random.default_rng(0)
+    n = 20_000
+    x, region = rng.normal(size=n), rng.choice(["a", "b", "c", "d"], n)
+    right = 0.2 * np.exp(0.3 * x)
+    frame = pl.DataFrame({"x": x, "region": region, "y": rng.poisson(right)})
+    train, test, _ = SplitData(LoadData(frame, "y"))
+    model = FitModel(train, "glm")
+    assert not EvaluateModel(model, test).ae_by_feature()["stands_out"].any()
+
+    doubled = test.frame.with_columns(
+        y=pl.when(pl.col("region") == "c").then(pl.col("y") * 2).otherwise("y")
+    )
+    results = EvaluateModel(model, test.with_frame(doubled))
+    table = results.ae_by_feature()
+    wrong = table.filter(pl.col("feature") == "region", "stands_out")
+    assert wrong["level"].to_list() == ["c"]
+    one = table.filter(pl.col("feature") == "region").drop("feature", "stands_out")
+    assert_frame_equal(one.rename({"level": "region"}), results.ae_by("region"))
+
+
+def test_large_claims_alone_do_not_make_a_group_stand_out():
+    rng = np.random.default_rng(2)
+    n = 6000
+    frame = pl.DataFrame(rng.normal(size=(n, 4)), schema=list("abcd")).with_columns(
+        y=pl.Series((rng.random(n) < 0.1) * rng.gamma(0.7, 1000, n))
+    )
+    train, test, _ = SplitData(LoadData(frame, "y"))
+    model = FitModel(train, "glm", objective="tweedie")
+    assert not EvaluateModel(model, test).ae_by_feature()["stands_out"].any()
+
+
+def test_groups_dates_by_the_calendar():
+    rng = np.random.default_rng(0)
+    start = np.datetime64("2020-01-01")
+    for days, groups in ((300, 10), (1500, 17), (4000, 11)):
+        dates = pl.Series(start + rng.integers(0, days, 3000)).cast(pl.Date)
+        frame = pl.DataFrame({"date": dates, "x": rng.normal(size=3000), "y": rng.poisson(1, 3000)})
+        data = LoadData(frame, "y")
+        table = EvaluateModel(FitModel(data, "mean", objective="poisson"), data).ae_by("date")
+        assert table.height == groups
+        assert table["date"][0] == "2020-01-01"
+        assert table["rows"].sum() == 3000

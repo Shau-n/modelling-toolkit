@@ -5,10 +5,12 @@ from __future__ import annotations
 import datetime as dt
 import json
 from pathlib import Path
+from statistics import NormalDist
 
 import numpy as np
 import polars as pl
 
+from modelling_toolkit.core.checks import expect_columns, expect_dataset
 from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.core.settings import announce, settings
 from modelling_toolkit.evaluation.bins import equal_bins, range_label
@@ -19,6 +21,7 @@ from modelling_toolkit.models.quantiles import QuantileModel
 
 HOLDOUT_LOG = "holdout_log.jsonl"
 _MAX_EXACT_LEVELS = 20
+_MAX_DATES = 24  # two years of months
 _Z = 1.96
 
 
@@ -33,6 +36,14 @@ def EvaluateModel(
         final: confirm that you mean to use the holdout set. Each use is recorded, because a
             holdout that helps to choose a model no longer gives an unbiased answer.
     """
+    if isinstance(model, Dataset):
+        raise TypeError("The model comes first: EvaluateModel(model, test).")
+    if not isinstance(model, Model):
+        raise TypeError(
+            f"EvaluateModel takes a model from FitModel or FitQuantiles, not a "
+            f"{type(model).__name__}."
+        )
+    expect_dataset(data, "EvaluateModel")
     if model.target not in data.columns:
         raise ValueError(f"The data has no {model.target} column to compare with.")
     if model.exposure is not None and model.exposure not in data.columns:
@@ -84,14 +95,19 @@ class Evaluation:
     def ae_by(self, column: str, bins: int = 10) -> pl.DataFrame:
         """Actual vs expected by the values of any column, whether or not the model used it.
 
-        Numeric columns with many values are cut into bins of equal exposure. The interval is
-        an approximate 95% range for A/E from the spread of individual results.
+        Numeric columns with many values are cut into bins of equal exposure, and dates are
+        grouped by month, quarter or year. The interval is an approximate 95% range for A/E from the
+        spread of individual results.
         """
-        if column not in self._features:
-            raise ValueError(f"{column!r} is not in the data. Columns: {self._features}")
+        return self._ae_by(column, bins).drop("squares")
+
+    def _ae_by(self, column: str, bins: int) -> pl.DataFrame:
+        expect_columns([column], self._features)
         values = self.frame[column]
         if values.dtype.is_numeric() and values.n_unique() > _MAX_EXACT_LEVELS:
             return self._tabulate(equal_bins(values, self.frame["weight"], bins), column)
+        if values.dtype in (pl.Date, pl.Datetime):
+            values = _calendar_groups(values)
         if values.dtype.is_numeric() or values.dtype.is_temporal():
             order = values.rank("dense")
         else:
@@ -100,6 +116,30 @@ class Evaluation:
             ).to_series()  # fmt: skip
         labels = values.cast(pl.String).fill_null("(missing)")
         return self._tabulate(order.fill_null(np.inf).cast(pl.Float64), column, labels)
+
+    def ae_by_feature(self, bins: int = 10) -> pl.DataFrame:
+        """``ae_by`` for every feature of the model in one table, with their names in ``feature``.
+
+        ``stands_out`` marks a group that is further from what was expected than chance would
+        explain, given how many groups there are.
+        """
+        parts = [
+            self._ae_by(name, bins).rename({name: "level"}).with_columns(feature=pl.lit(name))
+            for name in self.model.features
+            if name in self._features
+        ]
+        table = pl.concat(parts)
+        limit = NormalDist().inv_cdf(1 - 0.025 / table.height)
+        # A group with few large results understates its own spread, so allow at least its share of
+        # the spread of all rows.
+        size = "rows" if self.model.objective.name == "gaussian" else "expected"
+        share = pl.col(size) / pl.col(size).sum().over("feature")
+        usual = share * pl.col("squares").sum().over("feature")
+        margin = limit * pl.max_horizontal("squares", usual).sqrt()
+        gap = (pl.col("actual") - pl.col("expected")).abs()
+        return table.with_columns(stands_out=gap > margin).select(
+            "feature", pl.exclude("feature", "squares")
+        )
 
     def lift(self, bins: int = 10) -> pl.DataFrame:
         """Actual and expected rates in bins of equal exposure, from lowest to highest prediction.
@@ -110,7 +150,7 @@ class Evaluation:
         rate = self.frame["expected"] / self.frame["weight"]
         table = self._tabulate(equal_bins(rate, self.frame["weight"], bins), "bin")
         overall = self.frame["actual"].sum() / self.frame["weight"].sum()
-        return table.with_columns(
+        return table.drop("squares").with_columns(
             pl.int_range(1, table.height + 1).cast(pl.String).alias("bin"),
             lift=pl.col("actual_rate") / overall if overall else None,
         )
@@ -180,6 +220,16 @@ class Evaluation:
         return "\n  ".join([summary + format_metrics(self.metrics), *open_decisions])
 
 
+def _calendar_groups(dates: pl.Series) -> pl.Series:
+    """The first day of the month, quarter or year, whichever is the finest with few groups."""
+    grouped = dates
+    for every in ("1mo", "1q", "1y"):
+        if grouped.n_unique() <= _MAX_DATES:
+            return grouped
+        grouped = dates.cast(pl.Date).dt.truncate(every)
+    return grouped
+
+
 def _add_ratios(totals: pl.DataFrame, model: Model) -> pl.DataFrame:
     spread = pl.col("squares")
     if model.objective.name == "poisson":
@@ -194,7 +244,8 @@ def _add_ratios(totals: pl.DataFrame, model: Model) -> pl.DataFrame:
         ae=pl.when(usable).then(ratio),
         ae_low=pl.when(usable).then(ratio - margin),
         ae_high=pl.when(usable).then(ratio + margin),
-    ).drop("squares")
+        squares=spread,
+    )
 
 
 def _record_holdout_use(model: Model, data: Dataset) -> None:

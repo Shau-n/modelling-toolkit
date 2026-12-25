@@ -66,7 +66,7 @@ def test_evaluation_on_unseen_rows(splits):
     average = (by_region["q90"] * by_region["rows"]).sum() / test.n_rows
     assert average == pytest.approx(table["share_below"][1])
     assert results.coverage_by("Age", bins=5).height == 5
-    with pytest.raises(ValueError, match="not in the data"):
+    with pytest.raises(ValueError, match="Not in the data"):
         results.coverage_by("Cost")
     with pytest.raises(ValueError, match="final=True"):
         EvaluateModel(model, holdout)
@@ -151,3 +151,8 @@ def test_rejects_what_it_cannot_fit(splits):
     frame = simulate(500)[0].with_columns(Big=pl.col("Cost") > 2000)
     with pytest.raises(ValueError, match="not an amount"):
         FitQuantiles(LoadData(frame, "Big", exclude="Cost"))
+
+
+def test_chooses_columns(splits):
+    model = FitQuantiles(splits[0], [0.5], params={**QUICK, "without": "Region"})
+    assert model.features == ["Age"]
