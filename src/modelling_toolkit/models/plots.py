@@ -382,8 +382,8 @@ def _wraps(options: Options, names: Any) -> bool:
 
 
 def _extra(options: Options, names: Any) -> float:
-    """The height to add to a chart for names on two lines, and for words on narrow ones."""
-    return 0.1 * len(names) * _wraps(options, names) + 0.6 * options.is_narrow
+    """The height to add to a chart for names on two lines."""
+    return 0.1 * len(names) * _wraps(options, names)
 
 
 def _rows_height(options: Options, names: Any) -> float:
