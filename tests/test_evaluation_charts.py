@@ -389,7 +389,7 @@ def test_periods(results):
 def test_mistakes_are_explained(results):
     with pytest.raises(ValueError, match="two different columns"):
         results.plot_ae_pair("Age", "Age")
-    with pytest.raises(ValueError, match="not in the data"):
+    with pytest.raises(ValueError, match="Not in the data"):
         results.plot_ae_pair("Age", "Colour")
     with pytest.raises(ValueError, match="nothing to check"):
         quantile_residuals(Objective.named("binary"), *np.ones((3, 5)))
