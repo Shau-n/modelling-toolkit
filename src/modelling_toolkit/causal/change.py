@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from datetime import date, datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any, Unpack
 
 import numpy as np
 import polars as pl
@@ -17,6 +17,10 @@ from modelling_toolkit.data.split import by_group
 from modelling_toolkit.models.fit import resolve_objective, usable_rows
 from modelling_toolkit.models.model import CODE as MODEL_CODE
 from modelling_toolkit.models.objectives import Objective, as_numbers
+
+if TYPE_CHECKING:
+    from modelling_toolkit.charts.chart import Chart
+    from modelling_toolkit.charts.options import ChartOptions
 
 CODE = (*MODEL_CODE, "causal")
 PERIODS = {"day": "1d", "week": "1w", "month": "1mo", "quarter": "1q", "year": "1y"}
@@ -128,11 +132,11 @@ class ChangeEffect:
         table = pl.DataFrame({"group": list(shares), "share": list(shares.values())})
         return table.sort("share", descending=True)
 
-    def plot(self):
-        """Draw actual against expected over time. Returns the matplotlib figure."""
+    def plot(self, **options: Unpack[ChartOptions]) -> Chart:
+        """Draw actual against expected over time. ``options`` are those of every chart."""
         from modelling_toolkit.causal.plot import plot_change
 
-        return plot_change(self)
+        return plot_change(self, options=options)
 
     def describe(self, numbers: dict[str, float] | None = None) -> str:
         """An effect and its interval in words. The default is the effect of the change."""

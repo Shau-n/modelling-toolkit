@@ -29,12 +29,19 @@ class Settings:
     engines_dir: a folder of your own engines, one to a file. See docs/engines.md.
     seed: default seed for anything random.
     verbose: print what each stage inferred and whether it came from the cache.
+    chart_colours: your own colours for every chart, as a list such as ``["#1f6fd0", "#dd5a1c"]``,
+        or by name. Names and order: actual, expected, second, fourth, exposure.
+    chart_font: the name of an installed font, or the path of a .ttf or .otf file.
+    chart_labels: readable names for every chart, such as ``{"DrivAge": "Driver age"}``.
     """
 
     cache_dir: Path = field(default_factory=_default_cache_dir)
     engines_dir: Path | str | None = field(default_factory=_default_engines_dir)
     seed: int = 42
     verbose: bool = True
+    chart_colours: dict[str, str] | list[str] = field(default_factory=dict)
+    chart_font: str | None = None
+    chart_labels: dict[str, str] = field(default_factory=dict)
 
 
 settings = Settings()

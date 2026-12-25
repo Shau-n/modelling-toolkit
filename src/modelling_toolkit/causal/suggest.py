@@ -6,7 +6,7 @@ import re
 from collections.abc import Sequence
 from functools import cached_property
 from itertools import permutations
-from typing import Any
+from typing import TYPE_CHECKING, Any, Unpack
 
 import numpy as np
 import polars as pl
@@ -30,6 +30,10 @@ from modelling_toolkit.data.roles import normalise
 from modelling_toolkit.models.fit import resolve_objective, usable_rows
 from modelling_toolkit.models.model import CODE as MODEL_CODE
 from modelling_toolkit.models.objectives import as_numbers
+
+if TYPE_CHECKING:
+    from modelling_toolkit.charts.chart import Chart
+    from modelling_toolkit.charts.options import ChartOptions
 
 CODE = (*MODEL_CODE, "causal")
 STRONG, LIKELY = 0.9, 0.6
@@ -136,11 +140,11 @@ class Causes:
         """
         return [(cause, effect) for cause, effect in self.meta["edges"]]
 
-    def plot(self):
-        """Draw the graph. Returns the matplotlib figure."""
+    def plot(self, **options: Unpack[ChartOptions]) -> Chart:
+        """Draw the graph. ``options`` are those of every chart: see docs/charts.md."""
         from modelling_toolkit.causal.plot import plot_causes
 
-        return plot_causes(self)
+        return plot_causes(self, options=options)
 
     def __repr__(self) -> str:
         meta, target = self.meta, self.meta["target"]

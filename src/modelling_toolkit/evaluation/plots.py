@@ -1,117 +1,142 @@
-"""Charts of actual vs expected, for one model or two."""
+"""Charts of actual vs expected for one model."""
 
 from __future__ import annotations
 
+import numpy as np
 import polars as pl
 
-_ACTUAL, _EXPECTED, _SECOND = "#257de0", "#f47230", "#0f9d76"
-_INK, _MUTED, _GRID, _AXIS, _BARS = "#191919", "#666666", "#e7e7e7", "#c2c2c2", "#d4d4d4"
-_MAX_LEVELS = 25
+from modelling_toolkit.charts.axes import (
+    band_positions,
+    name_bands,
+    name_rows,
+    number_axis,
+    row_positions,
+)
+from modelling_toolkit.charts.chart import Chart, draws
+from modelling_toolkit.charts.marks import (
+    dot_look,
+    dots,
+    exposure_below,
+    exposure_beside,
+    key,
+    line,
+    line_look,
+)
+from modelling_toolkit.charts.options import Options
+from modelling_toolkit.charts.words import number
+
+_BIN = "bin"
 
 
+@draws
 def plot_actual_expected(
     table: pl.DataFrame,
     column: str,
+    *,
+    options: Options,
     title: str,
-    labels: tuple[str, str, str],
-    weights: bool = True,
-    joined: bool = True,
-):
-    """Draw actual and expected rates, with exposure in its own panel rather than a second axis.
+    subtitle: str,
+    source: str,
+    rate: str,
+    weight: str | None,
+) -> Chart:
+    """Rates by ordered band, with exposure in its own panel. ``weight`` names it, if wanted."""
+    names, count = table[column].to_list(), table.height
+    shown = "Bin of equal exposure, low to high" if column == _BIN else options.name(column)
+    below = "" if weight is None else ", above bars of exposure"
+    chart = Chart(
+        options,
+        title=title,
+        subtitle=subtitle,
+        source=source,
+        reads=f"Dots for actual and a line for expected, in {count} bands of {shown}{below}",
+        table=table,
+        rows=1 if weight is None else 2,
+        heights=None if weight is None else [3.4, 1],
+        share_x=True,
+        groups=names,
+    )
+    top, bottom = chart.panels[0], chart.panels[-1]
+    colours = chart.palette
+    x = band_positions(names)
+    line(chart, top, x, table["expected_rate"], colours.expected, names=names)
+    line(chart, top, x, table["actual_rate"], colours.actual, names=names, width=1.2, lone=False)
+    each = [chart.colour(name, colours.actual) for name in names]
+    dots(chart, top, x, table["actual_rate"], each)
+    looks = [("Actual", line_look(colours.actual, marker="o"))]
+    key(chart, top, [*looks, ("Expected", line_look(colours.expected))])
+    top.set_ylabel(rate)
+    number_axis(top, zero=_from_zero(table))
+    _add_tips(chart, top, table, column, x, table["actual_rate"], weight)
+    if weight is not None:
+        exposure_below(chart, bottom, x, table["exposure"], weight)
+    name_bands(chart, bottom, x, names, shown)
+    return chart
 
-    ``joined`` draws lines between points, which only makes sense for ordered values.
-    """
-    from matplotlib.figure import Figure
-    from matplotlib.ticker import FuncFormatter
 
-    subtitle, rate_label, weight_label = labels
-    if table.height > _MAX_LEVELS:
-        subtitle += f", largest {_MAX_LEVELS} of {table.height} levels"
-        table = table.head(_MAX_LEVELS)
-    x = range(table.height)
+@draws
+def plot_actual_expected_groups(
+    table: pl.DataFrame,
+    column: str,
+    *,
+    options: Options,
+    title: str,
+    subtitle: str,
+    source: str,
+    rate: str,
+    weight: str,
+) -> Chart:
+    """One row for each group, because nothing joins one group to the next."""
+    every = table.height
     names = table[column].to_list()
-
-    # A bare Figure works without a display and is not kept alive by pyplot.
-    figure = Figure(figsize=(max(7, min(13, 0.55 * table.height + 3)), 5), layout="constrained")
-    figure.set_facecolor("white")
-    if weights:
-        top, bottom = figure.subplots(2, 1, sharex=True, height_ratios=[3, 1])
-        bottom.bar(x, table["exposure"], width=0.5, color=_BARS)
-        bottom.set_ylabel(weight_label, color=_MUTED)
-        bottom.yaxis.set_major_formatter(FuncFormatter(lambda value, _: _compact(value)))
-        panels = [top, bottom]
-    else:
-        top = bottom = figure.subplots()
-        panels = [top]
-
-    for name, colour in (("expected", _EXPECTED), ("actual", _ACTUAL)):
-        top.plot(
-            x, table[f"{name}_rate"], color=colour, linewidth=2 if joined else 0,
-            label=name.capitalize(),
-            marker="o", markersize=8, markeredgecolor="white", markeredgewidth=1.5,
-        )  # fmt: skip
-    _dress(top, title, subtitle, rate_label, table["actual_rate"].min() >= 0)
-
-    crowded = sum(len(name) for name in names) > 80
-    angle = {"rotation": 45, "ha": "right"} if crowded else {}
-    bottom.set_xticks(list(x), names, **angle)
-    bottom.set_xlabel("Bin, equal exposure" if column == "bin" else column, color=_MUTED)
-    _tidy(panels)
-    return figure
-
-
-def plot_double_lift(
-    table: pl.DataFrame, first: str, second: str, *, title: str, subtitle: str, rate_label: str
-):
-    """Draw actual rates and those of two models, across bins of their disagreement."""
-    from matplotlib.figure import Figure
-
-    figure = Figure(figsize=(max(7, min(13, 0.55 * table.height + 3)), 5), layout="constrained")
-    figure.set_facecolor("white")
-    panel = figure.subplots()
-    x = range(table.height)
-    lines = ((second, _SECOND, "s"), (first, _EXPECTED, "D"), ("actual", _ACTUAL, "o"))
-    for name, colour, marker in lines:
-        panel.plot(
-            x, table[f"{name}_rate"], color=colour, linewidth=2,
-            label="Actual" if name == "actual" else name,
-            marker=marker, markersize=8, markeredgecolor="white", markeredgewidth=1.5,
-        )  # fmt: skip
-    _dress(panel, title, subtitle, rate_label, table["actual_rate"].min() >= 0)
-    label = table.columns[1]
-    names = table[label].to_list()
-    crowded = sum(len(name) for name in names) > 80
-    panel.set_xticks(list(x), names, **({"rotation": 45, "ha": "right"} if crowded else {}))
-    sign = "÷" if label == "ratio" else "minus"
-    panel.set_xlabel(f"{first} {sign} {second}, bins of equal exposure", color=_MUTED)
-    _tidy([panel])
-    return figure
+    table = table[options.rows_to_show(names)]
+    if table.height < every:
+        subtitle += f". Largest {table.height} of {every} groups"
+    kept = table[column].to_list()
+    chart = Chart(
+        options,
+        title=title,
+        subtitle=subtitle,
+        source=source,
+        reads=f"Two dots, actual and expected, for each of {table.height} groups of "
+        f"{options.name(column)}, beside bars of exposure",
+        table=table,
+        columns=2,
+        widths=[4.5, 1],
+        share_y=True,
+        height=options.rows_height(table.height),
+        groups=kept,
+    )
+    left, right = chart.panels
+    colours = chart.palette
+    y = row_positions(kept)
+    dots(chart, left, table["expected_rate"], y, colours.expected, marker="D", size=6.5)
+    each = [chart.colour(name, colours.actual) for name in kept]
+    dots(chart, left, table["actual_rate"], y, each)
+    key(chart, left, [("Actual", dot_look(colours.actual)),
+                      ("Expected", dot_look(colours.expected, "D"))])  # fmt: skip
+    left.set_xlabel(rate)
+    number_axis(left, "x")
+    _add_tips(chart, left, table, column, table["actual_rate"], y, weight)
+    exposure_beside(chart, right, y, table["exposure"], weight)
+    name_rows(chart, left, y, kept)
+    return chart
 
 
-def _dress(panel, title: str, subtitle: str, rate_label: str, from_zero: bool) -> None:
-    panel.set_ylabel(rate_label, color=_MUTED)
-    if from_zero:
-        panel.set_ylim(bottom=0)
-    panel.set_title(f"{title}\n", loc="left", color=_INK, fontsize=12, fontweight="bold")
-    panel.text(0, 1.03, subtitle, transform=panel.transAxes, color=_MUTED, fontsize=9)
-    handles, texts = panel.get_legend_handles_labels()
-    panel.legend(
-        handles[::-1], texts[::-1], frameon=False, ncols=3, loc="lower right",
-        bbox_to_anchor=(1, 1), labelcolor=_MUTED,
-    )  # fmt: skip
+def _from_zero(table: pl.DataFrame) -> bool:
+    lowest = pl.min_horizontal(pl.col("actual_rate", "expected_rate").min())
+    return (table.select(lowest).item() or 0) >= 0
 
 
-def _tidy(panels: list) -> None:
-    for panel in panels:
-        panel.grid(axis="y", color=_GRID, linewidth=0.8)
-        panel.set_axisbelow(True)
-        panel.tick_params(colors=_MUTED, length=0)
-        panel.spines[["top", "right", "left"]].set_visible(False)
-        panel.spines["bottom"].set_color(_AXIS)
-
-
-def _compact(value: float) -> str:
-    for size, suffix in ((1e9, "B"), (1e6, "M"), (1e4, "K")):
-        if abs(value) >= size:
-            return f"{value / (1e3 if suffix == 'K' else size):g}{suffix}"
-    return f"{value:,g}"
+def _add_tips(chart: Chart, panel, table: pl.DataFrame, column: str, x, y, weight) -> None:
+    name = "Bin" if column == _BIN else chart.name(column)
+    for row, across, up in zip(
+        table.iter_rows(named=True), np.asarray(x), np.asarray(y), strict=True
+    ):
+        lines = [f"{name} {chart.name(row[column])}", f"Actual {number(row['actual_rate'])}",
+                 f"Expected {number(row['expected_rate'])}"]  # fmt: skip
+        if row["ae"] is not None:
+            ends = f"{number(row['ae_low'])} to {number(row['ae_high'])}"
+            lines.append(f"A/E {row['ae']:.2f} (95% range {ends})")
+        lines.append(f"{weight or 'Exposure'} {number(row['exposure'])}")
+        chart.tip(panel, across, up, lines)

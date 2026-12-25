@@ -203,7 +203,7 @@ def test_result_is_cached_and_repeatable(motor, causes, capsys):
 
 
 def test_plot_draws_every_linked_column(causes):
-    drawn = {text.get_text() for text in causes.plot().axes[0].texts}
+    drawn = {text.get_text() for text in causes.plot().figure.axes[0].texts}
     assert {"DrivAge", "VehPower", "Region", "Income", "Fuel"} <= drawn
 
 
