@@ -222,6 +222,11 @@ def latest_values(values: np.ndarray) -> np.ndarray:
     return values[np.arange(len(values)), last]
 
 
+def latest_diagonal(values: np.ndarray) -> int:
+    """The latest period with data, counted from the first origin."""
+    return int(((~np.isnan(values)).sum(axis=1) + np.arange(len(values))).max()) - 1
+
+
 def align(given: ByOrigin, origins: list[str], what: str) -> np.ndarray:
     """Put values given by origin period, or in order, into an array."""
     if isinstance(given, Mapping):

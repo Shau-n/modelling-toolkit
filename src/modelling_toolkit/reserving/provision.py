@@ -12,7 +12,7 @@ import numpy as np
 import polars as pl
 
 from modelling_toolkit.core.settings import announce
-from modelling_toolkit.reserving.triangles import MONTHS, increments, latest_values
+from modelling_toolkit.reserving.triangles import MONTHS, increments, latest_diagonal, latest_values
 
 if TYPE_CHECKING:
     from modelling_toolkit.reserving.estimate import Reserves
@@ -28,19 +28,26 @@ def payments_ahead(reserves: Reserves, method: str) -> np.ndarray:
     The tail is put in the period after the oldest age.
     """
     values = reserves.triangles.values[reserves.basis]
+    return lay_out_payments(
+        values, reserves.projected[method], reserves.by_origin[method].to_numpy()
+    )
+
+
+def lay_out_payments(values: np.ndarray, complete: np.ndarray, owed: np.ndarray) -> np.ndarray:
+    """As ``payments_ahead``, from a triangle, the same one completed, and the reserve."""
     known = ~np.isnan(values)
     rows, columns = np.indices(values.shape)
-    latest = (known.sum(axis=1) + np.arange(len(values))).max() - 1
-    later = np.where(known, 0, increments(reserves.projected[method]))
+    latest = latest_diagonal(values)
+    later = np.where(known, 0, increments(complete))
     ahead = np.zeros((len(values), int((rows + columns).max() - latest) + 2))
     np.add.at(ahead, (rows[~known], (rows + columns - latest - 1)[~known]), later[~known])
-    tail = reserves.by_origin[method].to_numpy() - later.sum(axis=1)
+    tail = owed - later.sum(axis=1)
     place = np.maximum(np.arange(len(values)) + values.shape[1] - latest - 1, 0)
     np.add.at(ahead, (np.arange(len(values)), place), tail)
     return ahead
 
 
-def _years_ahead(reserves: Reserves, periods: int) -> np.ndarray:
+def years_ahead(reserves: Reserves, periods: int) -> np.ndarray:
     """Years from now to the middle of each period."""
     return (np.arange(periods) + 0.5) * MONTHS[reserves.triangles.period] / 12
 
@@ -72,7 +79,7 @@ def make_provision(
         present = nominal
         if yields is not None:
             ahead = payments_ahead(reserves, method)
-            present = ahead @ _discount(yields, _years_ahead(reserves, ahead.shape[1]))
+            present = ahead @ discount(yields, years_ahead(reserves, ahead.shape[1]))
         central = float(present.sum()) * (1 + expenses)
         share = _margin_share(reserves, nominal, present, level, variation)
         rows.append({
@@ -101,7 +108,7 @@ def make_provision(
     return pl.DataFrame(rows)
 
 
-def _discount(yields: float | Sequence[float], years: np.ndarray) -> np.ndarray:
+def discount(yields: float | Sequence[float], years: np.ndarray) -> np.ndarray:
     """The value now of 1 paid at each time, from one yield or one for each year ahead."""
     curve = np.atleast_1d(np.asarray(yields, dtype=float))
     if curve.ndim != 1 or not curve.size or not (np.isfinite(curve) & (curve > -1)).all():
@@ -161,7 +168,7 @@ def find_sensitivity(reserves: Reserves) -> pl.DataFrame:
     def inflate(rate: float) -> Callable[[str], float]:
         def reserve(method: str) -> float:
             ahead = payments_ahead(reserves, method)
-            return float((ahead @ (1 + rate) ** _years_ahead(reserves, ahead.shape[1])).sum())
+            return float((ahead @ (1 + rate) ** years_ahead(reserves, ahead.shape[1])).sum())
 
         return reserve
 

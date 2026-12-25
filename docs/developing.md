@@ -102,6 +102,7 @@ Imports go one way. The last column says which folders each one uses.
 | `reserving/bayes.py` | The Bayesian reserving model and its sampler | |
 | `reserving/estimate.py` | `EstimateReserves`, and the `Reserves` it returns | |
 | `reserving/provision.py` | Discounting, expenses, a margin and sensitivities | |
+| `reserving/reconcile.py` | Why a reserve moved since the last valuation | |
 | `reserving/explain.py`, `plot.py` | Reserves in words, and the charts | |
 | **`severity/`** | **Claim size curves** | `core` |
 | `severity/curves.py` | The severity curves and their tail: shares above, quantiles and limited means | |

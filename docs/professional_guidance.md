@@ -6,7 +6,10 @@
 Which rules and guidance bear on what the toolkit does, and which parts of the toolkit help. **Using it does
 not make work compliant.** You decide what applies, and you sign the work. This is not legal advice.
 
-Read on 25 December 2026, by AI, from the linked pages. Check a clause at its source before you cite it.
+Read on 25 December 2026, by AI. The clauses of PS 302 and PG 1, the new CPS 320 and the Privacy Principles were
+matched to the wording of the documents. **Not confirmed word for word:** the GPS 340 paragraph numbers, which come
+from two summaries that agree, and the discrimination Acts, which were read only through the Institute's guidance.
+Check a clause at its source before you cite it.
 
 ## What applies
 
@@ -45,7 +48,7 @@ went to ASIC in October 2026, and we found no approval yet.
 | Hold the greater of 75% sufficiency and half a standard deviation above the mean (GPS 340, 15 and 23) | `provision()` takes the larger of the two | Risks the triangle does not show, through `variation=`, and diversification between classes |
 | Test key assumptions, and say that the tests are not limits (PS 302, 12.1.4 and 12.1.5) | `sensitivity()` | Whether these are reasonable changes for your class |
 | Compare actual with expected (PS 302, 8.1) | `check`, and A/E in the summary. They compare with what each method would have said, not your last report | Your previous basis, and the reasons |
-| Reconcile to the previous valuation (PS 302, 13.2 and 13.3) | Nothing | All of it |
+| Reconcile to the previous valuation, by cause (PS 302, 13.2.1 and 13.3) | `reconcile(previous)` splits the change into payments, experience, basis and discount rates | Why they changed, reserves from incurred cost, and a hindsight review of premium liabilities (13.2.3) |
 | Results gross and net of recoveries, by class (PS 302, 11.2.1). Premium liabilities (GPS 340, 8) | One set of triangles at a time | Recoveries, reinsurance and premium liabilities |
 
 The margin is not an AASB 17 risk adjustment, which rests on what the insurer requires for bearing the risk.

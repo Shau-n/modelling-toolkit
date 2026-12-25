@@ -16,5 +16,9 @@
 - **Protected attributes are noted, not removed.** Using age can be lawful, and removing a column
   does not remove what stands in for it. It is a note and not a "Decision needed", because no argument settles it.
 - **A model record never replaces a file,** because the user writes in it.
-- **Left out:** reconciling two valuations, which needs the last one's basis, and an automatic test for stand-ins,
-  because a pass would be read as proof. Existing functions show the figures.
+- **A reconciliation applies the last valuation's assumptions to today's data.** What that leaves is experience, and
+  the rest of the change is basis. New factors that only follow new data count as basis, as PS 302 (13.3) says.
+  For Bornhuetter-Ferguson, experience is therefore only in the payments. The Bayesian model cannot hold its
+  assumptions fixed, so its two parts stay together.
+- **Left out:** an automatic test for stand-ins, because a pass would be read as proof. Existing functions show
+  the figures.

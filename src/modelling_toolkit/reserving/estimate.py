@@ -186,7 +186,7 @@ class Reserves:
 
     ``explain()`` puts the results into words, and ``plot()`` and ``plot_development()`` draw them.
     ``provision()`` adds discounting, expenses and a margin, and ``sensitivity()`` changes one
-    assumption at a time.
+    assumption at a time. ``reconcile()`` says why the reserve moved since the last valuation.
     """
 
     triangles: Triangles
@@ -268,6 +268,38 @@ class Reserves:
         from modelling_toolkit.reserving.provision import find_sensitivity
 
         return find_sensitivity(self)
+
+    def reconcile(
+        self,
+        previous: Reserves,
+        *,
+        yields: float | Sequence[float] | None = None,
+        previous_yields: float | Sequence[float] | None = None,
+    ) -> pl.DataFrame:
+        """Why each method's reserve moved since the last valuation. Both must use paid cost.
+
+        ``previous`` plus these columns is ``current``. Expenses and margins are left out.
+
+        * ``interest``: a period's unwinding of the discount
+        * ``expected_payments``: what the last valuation expected to be paid by now
+        * ``experience``: the last valuation's assumptions, applied to what is known now
+        * ``basis``: this valuation's assumptions instead of those. ``experience_and_basis`` has
+          both for the Bayesian model, which cannot separate them
+        * ``discount_rates``: the new yields instead of the old
+        * ``new_periods``: origin periods that the last valuation did not have
+
+        ``shortfall`` is how far the last estimate now looks too low, or too high if negative. It
+        is ``actual_payments`` over those expected, plus experience, basis and discount rates.
+
+        Args:
+            previous: the last valuation's reserves. ``EstimateReserves(triangles.before(1))``
+                makes them again from today's data, with the options you used then.
+            yields, previous_yields: as in ``provision``, for each valuation. The default is not
+                to discount. The old yields are taken to apply from the new date.
+        """
+        from modelling_toolkit.reserving.reconcile import reconcile_reserves
+
+        return reconcile_reserves(self, previous, yields, previous_yields)
 
     def explain(self) -> str:
         """What each method did, why they differ and what the range means, in words."""
