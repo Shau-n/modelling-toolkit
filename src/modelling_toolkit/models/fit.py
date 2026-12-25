@@ -132,11 +132,13 @@ def _describe_fit(
     train: Dataset, params: dict[str, Any], seed: int, libraries: tuple[str, ...]
 ) -> dict[str, Any]:
     """What a reader needs to repeat the fit, for ``Evaluation.save_record``."""
+    used = choose_columns(train, params)
+    dropped = {name: "not used in this model" for name in train.features if name not in used}
     names = ("modelling-toolkit", *dict.fromkeys((*LIBRARIES, *libraries)))
     return {
         "data_fingerprint": train.fingerprint,
         "data_notes": train.notes,
-        "excluded": {name: item.reason for name, item in train.roles.excluded.items()},
+        "excluded": {name: item.reason for name, item in train.roles.excluded.items()} | dropped,
         "params": json.loads(json.dumps(params, default=str)),
         "seed": seed,
         "fitted_at": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
