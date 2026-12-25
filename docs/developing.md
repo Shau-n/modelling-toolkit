@@ -1,5 +1,8 @@
 # Developing
 
+> **Experimental, and mostly written by AI with limited human review.** Check anything you rely on. See the
+> [warning in the README](../README.md).
+
 ## Commands
 
 ```bash
@@ -133,8 +136,8 @@ can also stay [outside the toolkit](engines.md).
 **A stage:** write a `compute` function that returns a frame and a metadata dictionary, then call
 `run_stage`. `data/clean.py` is the shortest example.
 
-**A guide:** each topic has one file in `docs/`, and one row in the README's table of guides. Lead with
-the shortest working example. Keep reasons and measurements in "Design choices" below.
+**A guide:** each topic has one file in `docs/`, and one row in the README's table of guides. Copy the
+warning at the top of this one, then lead with the shortest working example. Keep reasons and measurements in "Design choices" below.
 
 ## Design choices
 
