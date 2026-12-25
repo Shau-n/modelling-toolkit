@@ -97,6 +97,7 @@ Every decision can be overridden. `help(LoadData)` lists the options for a step.
 | [Interactions](docs/interactions.md) | Find pairs of features that matter together, with any engine |
 | [Quantiles](docs/quantiles.md) | Predict how large a claim could be, such as its 90th percentile |
 | [Possible causes](docs/causes.md) | See which columns add information about the target, and which only move with them |
+| [Measure a change](docs/change.md) | See how much a new price or rule moved the target |
 | [Developing](docs/developing.md) | Change or extend the toolkit |
 | [`motor_pricing.py`](examples/motor_pricing.py) | See frequency and severity models combined into a price |
 | [`bank_marketing.py`](examples/bank_marketing.py) | See how one leaked column makes a poor model look excellent |
