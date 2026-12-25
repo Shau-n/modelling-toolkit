@@ -43,6 +43,8 @@ time before the change, where there is nothing to find. If it finds something, d
 
 All take the [same options](charts.md) as every chart.
 
+**With other methods:** [`seat_belt_law.py`](../examples/seat_belt_law.py).
+
 ## Choose a method
 
 | `method` | Expected without the change | Use it when |
@@ -64,6 +66,8 @@ California's 1988 tobacco law, by synthetic control. `effect.comparison` lists t
   apart these units drift by chance. By default it is the column in `affected`, if at least three
   of its values were not affected. Otherwise customers or rows are used, and a note says
   what the interval then leaves out.
+- **Totals work too,** with one row for each group and month. The interval then comes from how far the two
+  sides drifted apart from month to month, so it needs at least 8 periods before the change.
 - **`objective`** decides the kind of answer. Counts and skewed amounts give a percentage. Averages and yes or
   no targets give a difference. Pass `objective="tweedie"` for a percentage.
 - **`period`** is a month by default. Periods are counted from the day of the change.

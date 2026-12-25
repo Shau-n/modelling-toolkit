@@ -124,9 +124,9 @@ class Evaluation:
     def ae_by(self, column: str, bins: int = 10) -> pl.DataFrame:
         """Actual vs expected by the values of any column, whether or not the model used it.
 
-        Numeric columns with many values are cut into bins of equal exposure. ``ae_low`` and
-        ``ae_high`` are a 95% range for A/E: what the true ratio could be, given how much results
-        vary by chance.
+        Numeric columns with many values are cut into bins of equal exposure, and dates are
+        grouped by month, quarter or year. ``ae_low`` and ``ae_high`` are a 95% range for A/E: what
+        the true ratio could be, given how much results vary by chance.
         """
         return self._ae_by(column, bins).drop(_INSIDE)
 
@@ -142,6 +142,8 @@ class Evaluation:
         values = self.frame[column]
         if values.dtype.is_numeric() and values.n_unique() > most_levels:
             return self._cut(values, bins)
+        if values.dtype in (pl.Date, pl.Datetime):
+            values = _calendar_groups(values)
         if values.dtype.is_numeric() or values.dtype.is_temporal():
             order = values.rank("dense")
         else:
@@ -605,6 +607,16 @@ def _name_periods(periods: pl.Series, every: str) -> pl.Series:
         quarter = "Q" + periods.dt.quarter().cast(pl.String)
         return quarter + " " + periods.dt.year().cast(pl.String)
     return periods.dt.strftime(_PERIODS[every])
+
+
+def _calendar_groups(dates: pl.Series) -> pl.Series:
+    """The first day of the month, quarter or year, whichever is the finest with few groups."""
+    grouped = dates
+    for every in ("1mo", "1q", "1y"):
+        if grouped.n_unique() <= _MOST_PERIODS:
+            return grouped
+        grouped = dates.cast(pl.Date).dt.truncate(every)
+    return grouped
 
 
 def _record_holdout_use(model: Model, data: Dataset) -> None:

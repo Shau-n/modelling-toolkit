@@ -55,6 +55,8 @@ Every chart takes the [same options](charts.md), and saves as a picture or a web
 - **A title names a month only if chance does not easily explain it,** judging by the years shown. February is
   often low because it is short. Give the data an exposure to allow for that.
 
+**With other methods:** [`seat_belt_law.py`](../examples/seat_belt_law.py).
+
 ## What it does with your data
 
 | Your data | What happens | To change it |

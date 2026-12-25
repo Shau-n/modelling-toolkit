@@ -81,6 +81,8 @@ new periods. `shortfall` is how far the last estimate now looks too low.
 
 [Australian guidance](professional_guidance.md) says which standards may apply, and what is left to you.
 
+**A full analysis:** [`reserves.py`](../examples/reserves.py).
+
 ## Choosing a method
 
 | Method | What it assumes | Needs | Weak when |

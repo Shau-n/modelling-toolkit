@@ -20,6 +20,8 @@ are found by name, such as `lat` and `long`. If yours are called something else:
 FitModel(train, "glm", params={"spatial": {"columns": ["y_coord", "x_coord"], "method": "kriging"}})
 ```
 
+**A full analysis:** [`house_prices.py`](../examples/house_prices.py).
+
 ## What it does
 
 The engine is fitted without the coordinates, and a surface explains what is left at each place. For

@@ -15,7 +15,7 @@ import numpy as np
 
 LEAST_DONORS = 5
 _LEVEL = 0.95
-_LEAST_BEFORE_SERIES = 8
+LEAST_BEFORE_SERIES = 8
 _LEAST_BEFORE_SYNTHETIC = 5
 _SPARE = 4  # periods needed beyond the number of parameters in a time series
 _SWEEPS = 500
@@ -79,6 +79,8 @@ def difference_in_differences(panel: Panel) -> Estimate:
 
     The spread of single units around their group says how far apart two groups drift by chance.
     """
+    if len(panel.affected) == 2 and panel.start >= LEAST_BEFORE_SERIES:
+        return _against_one_series(panel)
     level, movement = _levels(panel)
     others = ~panel.affected
     after = slice(panel.start, None)
@@ -86,7 +88,10 @@ def difference_in_differences(panel: Panel) -> Estimate:
     if panel.ratio:
         base = level[others] @ weight
         if (base <= 0).any():
-            raise NotEnoughData("The comparison group has nothing but zeros before the change.")
+            raise NotEnoughData(
+                "In some period after the change, no comparison unit has anything above zero from "
+                "before it."
+            )
         later = total / base
         expected = level[:, None] * np.concatenate([movement, later]) * panel.weight
     else:
@@ -109,6 +114,33 @@ def difference_in_differences(panel: Panel) -> Estimate:
         return sum(spread(size[group]).sum() / size[group].sum() ** 2 for group in groups)
 
     return _estimate(panel, expected[panel.affected].sum(0), variance, len(level) - 2)
+
+
+def _against_one_series(panel: Panel) -> Estimate:
+    """The same, for one total on each side in each period.
+
+    There are no units to compare, so the spread is how far the two drifted apart from period to
+    period before the change, allowing for good or bad runs that last.
+    """
+    start, others = panel.start, ~panel.affected
+    before = slice(None, start)
+    total, weight = panel.total[panel.affected].sum(0), panel.weight[panel.affected].sum(0)
+    rest = panel.total[others].sum(0) / panel.weight[others].sum(0)
+    if panel.ratio:
+        size = rest * weight
+        if (size <= 0).any() or total[before].sum() <= 0:
+            raise NotEnoughData(
+                "A percentage needs a comparison group above zero in every period, and an affected "
+                "group above zero before the change."
+            )
+        size = expected = size * total[before].sum() / size[before].sum()
+        error = (total / expected - 1)[before]
+    else:
+        apart = (total - rest * weight)[before].sum() / weight[before].sum()
+        size, expected = weight, (rest + apart) * weight
+        error = ((total - expected) / weight)[before]
+    variance = _lasting_variance(np.ones((len(size), 1)), size, error)
+    return _estimate(panel, expected, variance, start - 1)
 
 
 def synthetic_control(panel: Panel) -> Estimate:
@@ -179,13 +211,11 @@ def interrupted_time_series(panel: Panel) -> Estimate:
 
     The interval allows for error in the trend, and for good or bad runs that last several periods.
     """
-    from scipy.linalg import matmul_toeplitz
-
     start = panel.start
     total, weight = panel.total[panel.affected].sum(0), panel.weight[panel.affected].sum(0)
-    if start < _LEAST_BEFORE_SERIES:
+    if start < LEAST_BEFORE_SERIES:
         raise NotEnoughData(
-            f"A time series needs {_LEAST_BEFORE_SERIES} periods before the change, and there are "
+            f"A time series needs {LEAST_BEFORE_SERIES} periods before the change, and there are "
             f"{start}. A comparison group (affected=) needs fewer."
         )
     if panel.ratio and total[:start].sum() <= 0:
@@ -201,19 +231,7 @@ def interrupted_time_series(panel: Panel) -> Estimate:
         mean = design @ beta
         size, error = weight, y - mean[:start]
 
-    # The effect is a weighted sum of the errors in every period, so its variance is exact once the
-    # correlation between neighbouring periods is known.
-    fitted = np.linalg.solve((x.T * size[:start]) @ x, x.T * size[:start])
-    correlation, scale = _persistence(x, error, size[:start])
-    lasting = correlation ** np.arange(len(size))
-
-    def variance(window: slice) -> float:
-        combination = np.zeros(len(size))
-        combination[window] = size[window] / size[window].sum()
-        combination[:start] = -(combination[window] @ design[window]) @ fitted
-        combination /= size**0.5
-        return scale * float(combination @ matmul_toeplitz(lasting, combination))
-
+    variance = _lasting_variance(design, size, error)
     spare = start - x.shape[1]
     return _estimate(panel, mean * weight, variance, spare, seasonal=seasonal)
 
@@ -285,6 +303,33 @@ def _spread(residual: np.ndarray, size: np.ndarray) -> Callable[[np.ndarray], np
     share = size / typical
     (own, chance), _ = nnls(np.column_stack([share, np.ones_like(share)]), residual**2 / share)
     return lambda sizes: own * (sizes / typical) ** 2 + chance * sizes / typical
+
+
+def _lasting_variance(
+    design: np.ndarray, size: np.ndarray, error: np.ndarray
+) -> Callable[[slice], float]:
+    """The variance of the effect over some periods, when good or bad runs can last several.
+
+    ``design`` and ``size`` cover every period, and ``error`` those before the change. The effect is
+    a weighted sum of the errors in every period, so its variance is exact once the correlation
+    between neighbouring periods is known.
+    """
+    from scipy.linalg import matmul_toeplitz
+
+    start = len(error)
+    x = design[:start]
+    fitted = np.linalg.solve((x.T * size[:start]) @ x, x.T * size[:start])
+    correlation, scale = _persistence(x, error, size[:start])
+    lasting = correlation ** np.arange(len(size))
+
+    def variance(window: slice) -> float:
+        combination = np.zeros(len(size))
+        combination[window] = size[window] / size[window].sum()
+        combination[:start] = -(combination[window] @ design[window]) @ fitted
+        combination /= size**0.5
+        return scale * float(combination @ matmul_toeplitz(lasting, combination))
+
+    return variance
 
 
 def _persistence(x: np.ndarray, error: np.ndarray, size: np.ndarray) -> tuple[float, float]:

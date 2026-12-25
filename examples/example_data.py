@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sys
+import urllib.request
 from pathlib import Path
 
 import polars as pl
@@ -14,6 +16,17 @@ sys.path.insert(0, str(ROOT))
 
 from audit.public_data import MANIFEST, download, parse_arff  # noqa: E402
 
+# Datasets that come with R packages, at one fixed version, with the MD5 of each file
+R_DATASETS = (
+    "https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/"
+    "1dcc2bf5f955cc1224a3e1307256e1fe86b68dae/csv"
+)
+CHECKSUMS = {
+    "datasets/Seatbelts": "9cc573b318b60395d6d4479ee86780d4",
+    "evir/danish": "f2a7122e57b7e0623924dd3385d441b8",
+    "insuranceData/dataCar": "32c27697a04ddaf8b88004a63b33e018",
+    "insuranceData/dataOhlsson": "9b85b1da1f592b49fde706f78cbf582a",
+}
 BANK_COLUMNS = (
     "age", "job", "marital", "education", "in_default", "balance", "housing_loan", "personal_loan",
     "contact_type", "day", "month", "call_seconds", "contacts_this_campaign",
@@ -35,15 +48,74 @@ def bank_marketing() -> pl.DataFrame:
     return frame.with_columns(pl.col("subscribed").replace({"1": "no", "2": "yes"}))
 
 
+def australian_motor() -> pl.DataFrame:
+    """One-year motor policies from 2004 or 2005, with claims (de Jong and Heller, 2008)."""
+    frame = _read_r("insuranceData/dataCar").drop("X_OBSTAT_")
+    return frame.rename({"numclaims": "claims", "claimcst0": "cost", "clm": "has_claim"})
+
+
+def swedish_motorcycles() -> pl.DataFrame:
+    """Motorcycle policies from 1994 to 1998, with claims (Ohlsson and Johansson, 2010)."""
+    frame = _read_r("insuranceData/dataOhlsson")
+    frame.columns = [
+        "rider_age", "sex", "zone", "power_class", "bike_age", "bonus_class", "years", "claims",
+        "cost",
+    ]  # fmt: skip
+    return frame.filter(pl.col("years") > 0)
+
+
+def workers_compensation() -> pl.DataFrame:
+    """Injury claims reported from 1988 to 2006, simulated to look real (Colin Priest, CC0)."""
+    frame = _read(42876, md5="96c58ad3dd50c2c72d96961d6728b017")
+    names = {"UltimateIncurredClaimCost": "Cost", "InitialCaseEstimate": "FirstEstimate"}
+    dates = pl.col("DateTimeOfAccident", "DateReported").str.head(10).str.to_date()
+    return frame.with_columns(dates).rename({"DateTimeOfAccident": "DateOfAccident", **names})
+
+
+def danish_fires() -> pl.DataFrame:
+    """Fire losses above 1 million kroner from 1980 to 1990, in millions (McNeil, 1997)."""
+    return _read_r("evir/danish").rename({"dat": "loss"})
+
+
+def british_road_casualties() -> pl.DataFrame:
+    """People killed or seriously injured in cars each month, by seat, from 1969 to 1984."""
+    frame = _read_r("datasets/Seatbelts").select("front", "rear")
+    months = pl.date_range(pl.date(1969, 1, 1), pl.date(1984, 12, 1), "1mo", eager=True)
+    return frame.with_columns(month=months).unpivot(
+        index="month", variable_name="seat", value_name="casualties"
+    )
+
+
+def miami_houses() -> pl.DataFrame:
+    """Houses sold in Miami in 2016, with their price and where they are (Bourassa, 2021)."""
+    frame = _read(44983).drop("PARCELNO")  # it is damaged in this copy
+    return frame.rename({name: name.lower() for name in frame.columns})
+
+
 def save_chart(chart, name: str) -> None:
     chart.save(OUTPUT / f"{name}.png")
 
 
-def _read(number: int) -> pl.DataFrame:
-    datasets = json.loads(MANIFEST.read_text(encoding="utf-8"))
+def _read_r(name: str) -> pl.DataFrame:
     folder = ROOT / "audit" / "data"
     folder.mkdir(exist_ok=True)
-    path = download(next(item for item in datasets if item["id"] == number), folder)
+    path = folder / f"{name.split('/')[-1]}.csv"
+    if not path.exists():
+        with urllib.request.urlopen(f"{R_DATASETS}/{name}.csv", timeout=90) as response:
+            path.write_bytes(response.read())
+    if hashlib.md5(path.read_bytes()).hexdigest() != CHECKSUMS[name]:
+        path.unlink()
+        raise ValueError(f"{name} is not the file that was expected. Run it again to retry.")
+    return pl.read_csv(path, null_values="NA", infer_schema_length=None).drop("rownames")
+
+
+def _read(number: int, md5: str | None = None) -> pl.DataFrame:
+    folder = ROOT / "audit" / "data"
+    folder.mkdir(exist_ok=True)
+    if md5 is None:
+        datasets = json.loads(MANIFEST.read_text(encoding="utf-8"))
+        md5 = next(item["md5"] for item in datasets if item["id"] == number)
+    path = download({"id": number, "md5": md5}, folder)
     if path is None:
         raise ConnectionError(f"Could not download dataset {number} from www.openml.org.")
     table = parse_arff(path.read_text(encoding="utf-8"))
