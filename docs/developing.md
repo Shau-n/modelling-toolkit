@@ -65,9 +65,12 @@ change anywhere flows through to everything after it.
 | `evaluation/compare.py` | `CompareModels`, its intervals and double lift |
 | `evaluation/evaluate.py` | `EvaluateModel`, its tables and the holdout log |
 | `evaluation/bins.py`, `plots.py` | Bins of equal exposure, and charts |
+| `causal/encode.py` | Columns as numbers, and how they vary together in each half of the data |
+| `causal/graph.py` | The search for a graph, and which of its arrows are settled |
+| `causal/suggest.py`, `plot.py` | `SuggestCauses`, the `Causes` it returns, and the chart |
 | `workflow.py` | `BuildModel` |
 
-Imports go one way: `workflow` uses `evaluation`, which uses `models`, which uses `data`, which uses `core`. `core` does not import from `data`, except inside three `Dataset` methods.
+Imports go one way: `workflow` uses `evaluation`, which uses `models`, which uses `data`, which uses `core`. `causal` uses `models` and `data`. `core` does not import from `data`, except inside three `Dataset` methods.
 
 ## Rules to keep
 
@@ -172,5 +175,19 @@ the shortest working example. Keep reasons and measurements in "Design choices" 
 - **Intervals for a comparison** come from the difference in deviance on each row, added up by
   customer. In a simulation with 1 to 8 rows for each customer, the 95% interval held the true
   value 94% of the time, against 86% when every row was treated as independent.
+- **Causes are searched for with one covariance matrix.** Numbers enter as three curves of their rank
+  and categories as levels, so mixed and curved data work and rows cost little. The search is BOSS
+  (Andrews et al., 2023) with basis functions (Ramsey et al., 2025). On purely categorical networks, a
+  test on full contingency tables (PC) was slightly more precise, but it cannot use numbers.
+- **Each link points the way that most halves of the data settled on.** `links`, `edges` and the chart
+  share this one graph. The best graph on all the data picks a direction at random where either fits.
+  In 150 datasets with known causes, it disagreed with the halves on about 5% of the links that they
+  had settled, and the halves were right about four times in five.
+- **Links between features count at most 10,000 rows as evidence.** In simulations of 100,000 rows,
+  using them all lowered the share of correct links from 95% to 83%, because small misfits then look
+  like links. The target uses every row, because the causes of rare events are weak.
+- **A cause of the target has to pass a chi-squared threshold, not BIC.** With claims simulated on
+  20,000 real motor policies, BIC found 76% of the causes and this found 95%, with no false ones. BIC
+  asks too much of categories with many levels.
 - **Fold hashes differ from split hashes.** With the same seed, every training customer would fall
   in the same few folds.
