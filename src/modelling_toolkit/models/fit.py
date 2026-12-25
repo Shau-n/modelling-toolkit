@@ -37,6 +37,8 @@ VALIDATION_FOLDS = 5
 LATEST_SHARE = 0.15
 FEATURE_FOLDS = 5
 _FEATURE_SEED_OFFSET = 3  # the splits, early stopping and CompareModels use 0 to 2
+# Columns of ``terms`` that are in units of the target when effects add up instead of multiplying
+_AMOUNTS = ("coefficient", "std_error", "glm_coefficient", "varies_from", "varies_to")
 
 
 def FitModel(
@@ -105,10 +107,6 @@ def FitModel(
     model = Model.from_artefact(artefact)
     announce(f"{'Reloaded from cache' if artefact.hit else 'Fitted'}: {model!r}")
     return model
-
-
-# Columns of ``terms`` that are in units of the target when effects add up instead of multiplying
-_AMOUNTS = ("coefficient", "std_error", "glm_coefficient", "varies_from", "varies_to")
 
 
 def usable_rows(data: Dataset) -> pl.DataFrame:
