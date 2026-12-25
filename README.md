@@ -96,6 +96,7 @@ Every decision can be overridden. `help(LoadData)` lists the options for a step.
 | [Features](docs/features.md) | Find ratios, group comparisons and target averages that improve a model |
 | [Interactions](docs/interactions.md) | Find pairs of features that matter together, with any engine |
 | [Possible causes](docs/causes.md) | See which columns add information about the target, and which only move with them |
+| [Measure a change](docs/change.md) | See how much a new price or rule moved the target |
 | [Forecasting](docs/forecasting.md) | Forecast claims, premium or a rate by month, quarter or year |
 | [Developing](docs/developing.md) | Change or extend the toolkit |
 | [`motor_pricing.py`](examples/motor_pricing.py) | See frequency and severity models combined into a price |

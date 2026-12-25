@@ -71,7 +71,10 @@ change anywhere flows through to everything after it.
 | `evaluation/bins.py`, `plots.py` | Bins of equal exposure, and charts |
 | `causal/encode.py` | Columns as numbers, and how they vary together in each half of the data |
 | `causal/graph.py` | The search for a graph, and which of its arrows are settled |
-| `causal/suggest.py`, `plot.py` | `SuggestCauses`, the `Causes` it returns, and the chart |
+| `causal/suggest.py` | `SuggestCauses`, and the `Causes` it returns |
+| `causal/effect.py` | What to expect without a change, by three methods, and their intervals |
+| `causal/change.py` | `MeasureChange`, and the `ChangeEffect` it returns |
+| `causal/plot.py` | Charts of causes and of a change |
 | `forecasting/series.py` | One value for each period, from dated rows |
 | `forecasting/methods.py` | The forecasting methods, and how they are combined |
 | `forecasting/forecast.py`, `plot.py` | `ForecastSeries`, the `Forecast` it returns, and the chart |
@@ -225,6 +228,17 @@ the shortest working example. Keep reasons and measurements in "Design choices" 
 - **A cause of the target has to pass a chi-squared threshold, not BIC.** With claims simulated on
   20,000 real motor policies, BIC found 76% of the causes and this found 95%, with no false ones. BIC
   asks too much of categories with many levels.
+- **A change is measured without CausalPy,** which covers the same three designs. It needs PyMC below
+  version 6, and has no exposure or claims distribution. On deaths in England and Wales from 2020, a time series gave
+  4,448 extra a month here and 4,268 in CausalPy 0.9. For California's tobacco law, difference in
+  differences gave the published -27.3 packs, and synthetic control gave -17.1. Published
+  versions of the latter run from -11.1 to -19.6 (Arkhangelsky et al., 2021).
+- **The spread between units sets the interval for a change,** not the number of rows. The variance of a
+  unit has one part that falls with its size and one that does not (Ferman and Pinto, 2019), which also
+  works for one affected unit. It is never narrower than chance in the affected group's own rows allows. In simulations with no effect, 95% intervals held the truth 90 to 98% of
+  the time for difference in differences and 93 to 98% for synthetic control.
+- **One change date at a time.** Comparing groups that changed at different dates in one regression can
+  give the wrong sign.
 - **Fold hashes differ from split hashes.** With the same seed, every training customer would fall
   in the same few folds.
 - **Forecasts are a median of three methods.** Chosen on 1,020 series from the M4 competition. No single
@@ -238,4 +252,4 @@ the shortest working example. Keep reasons and measurements in "Design choices" 
 - **Weekly series** mix a yearly season in ETS and Theta with an ARIMA that has none. This was chosen on
   80 M4 series and checked on 117 others, where the miss was 63% lower than repeating the last year.
 - **Forecasting needs pandas 2,** because `statsforecast` does not allow pandas 3. It is therefore optional,
-  and the development environment uses pandas 2 as well. Nothing else in the toolkit needs it to.
+  and the development environment uses pandas 2 as well. Nothing else in the toolkit needs pandas 2.
