@@ -1175,6 +1175,7 @@ dependencies = [
     { name = "numpy" },
     { name = "polars" },
     { name = "scipy" },
+    { name = "threadpoolctl" },
     { name = "xgboost" },
 ]
 
@@ -1227,6 +1228,7 @@ requires-dist = [
     { name = "statsforecast", marker = "extra == 'forecasting'", specifier = ">=2.1" },
     { name = "structured-data-models", marker = "extra == 'neural'", specifier = ">=0.4" },
     { name = "tabm", marker = "extra == 'neural'", specifier = ">=0.0.3" },
+    { name = "threadpoolctl", specifier = ">=3.5" },
     { name = "torch", marker = "extra == 'neural'", specifier = ">=2.7", index = "https://download.pytorch.org/whl/cpu" },
     { name = "xgboost", specifier = ">=3.0" },
 ]

@@ -12,6 +12,7 @@ dependencies = [
     "numpy>=2.0",
     "polars>=2.0",
     "scipy>=1.14",
+    "threadpoolctl>=3.5",
     "xgboost>=3.0",
 ]
 
