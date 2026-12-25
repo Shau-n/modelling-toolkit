@@ -19,6 +19,8 @@ For 406,808 French motor policies, it takes 2 seconds:
 
 ![What adds information about motor claims](images/motor_causes.png)
 
+**With other methods:** [`choosing_factors.py`](../examples/choosing_factors.py).
+
 ## Reading it
 
 | Role in `drivers` | Meaning | What to do |

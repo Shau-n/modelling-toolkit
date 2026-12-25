@@ -73,6 +73,28 @@ def dots(
     )  # fmt: skip
     panel.autoscale_view()
 
+    def show_whole() -> None:
+        """Raise the end of an axis that would cut through the last dot.
+
+        Matplotlib leaves room in proportion to the spread of the data. That is too little on an
+        axis from zero, if the values are close together.
+        """
+        to_data = panel.transAxes + panel.transData.inverted()
+        places = (panel.transData - panel.transAxes).transform(np.column_stack([x, y]))
+        radii = (size / 2 + 0.55) / 72 * panel.figure.dpi / np.array(panel.bbox.size)
+        ends = [1.0, 1.0]
+        for i, radius in enumerate(radii):
+            inside = places[places[:, i] <= 1.001, i]  # some charts leave far values out
+            if inside.size and inside.max() + radius > 1:
+                ends[i] = inside.max() / (1 - radius)
+        right, top = to_data.transform(ends)
+        if ends[0] > 1:
+            panel.set_xlim(right=right)
+        if ends[1] > 1:
+            panel.set_ylim(top=top)
+
+    chart.before_layout(show_whole)
+
 
 def line(
     chart: Chart, panel: Axes, x: Any, y: Any, colour: str, *, names: Sequence[Any] | None = None,

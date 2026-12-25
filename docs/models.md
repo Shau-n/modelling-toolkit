@@ -24,18 +24,22 @@ and their order changes with the data, so start with `glm` and `xgboost`.
   With latitude and longitude, add [`+ spatial`](spatial.md).
 - **The GAM** is a GLM that sets its own smoothness and credibility. See [below](#the-gam).
 - **The boosting engines** average five fits, so that the result depends less on the random seed.
-  Each fit finds its own number of trees.
+  Each fit finds its own number of trees on part of the data, then is repeated on all of it if there are
+  under 50,000 rows or the data has dates.
+
+`list_engines()` shows all of them, with what each is for and whether it is installed.
 
 ## More engines
 
-Most of these need an extra install. Without it, the toolkit is as small and quick as before.
+Most of these need an extra install. Without it, the toolkit is as small and quick as before. `--inexact`
+keeps the extras that you already have, which `uv` would otherwise remove.
 
 | Engine | Use it for | Install |
 | --- | --- | --- |
 | `iblm` | Seeing what your GLM misses, and where. A GLM that XGBoost corrects | nothing |
-| `ebm` | Accuracy close to boosting, from curves you can read and file | `uv sync --extra boosting` |
-| `kumo` | The best accuracy on small data, or a quick test of how much signal there is | `uv sync --extra neural` |
-| `tabm`, `neural_network` | A second opinion that is not made of trees | `uv sync --extra neural` |
+| `ebm` | Accuracy close to boosting, from curves you can read and file | `uv sync --inexact --extra boosting` |
+| `kumo` | The best accuracy on small data, or a quick test of how much signal there is | `uv sync --inexact --extra neural` |
+| `tabm`, `neural_network` | A second opinion that is not made of trees | `uv sync --inexact --extra neural` |
 | `bayesian_network` | Seeing how features depend on one another, not accuracy | nothing |
 
 ```python
@@ -172,15 +176,28 @@ comparison = CompareModels(
         "quick": ("xgboost", {"fits": 1}),  # 2 to 5 times faster, but depends more on the seed
     },
 )
-engine, params = comparison.specifications[comparison.best]
-model = FitModel(train, engine, params=params)
+model = comparison.fit()  # the best, or name another: comparison.fit("quick")
 ```
+
+`comparison.fit` uses the settings, distribution and seed of the comparison, so the model is the one that
+was compared.
 
 `BuildModel(..., models={...})` takes the same dictionary and fits the winner for you.
 
-`params` takes any of the library's own settings. The GLM takes `prior_sd`, where a smaller value pulls
+`params` takes any of the library's own settings, and stops if a name is misspelt. The GLM takes `prior_sd`, where a smaller value pulls
 levels closer to the average, and `knot_quantiles`, which places the bends in its curves. To search for good
 values, add [`+ tuning`](tuning.md).
+
+**Effects in `terms`** are relativities for counts and skewed amounts, and odds ratios for yes or no targets. For a `gaussian` target
+they add up instead, so `coefficient` is an amount in units of the target.
+
+**To choose columns** for one model, use `only` or `without`. This shows what a column adds:
+
+```python
+CompareModels(train, {"all": "glm", "no region": ("glm", {"without": "Region"})})
+```
+
+To leave a column out of everything, use `exclude` in `LoadData`.
 
 **The distribution** is inferred from the target. Set it with `objective`, which can be `poisson`,
 `gamma`, `tweedie`, `gaussian` or `binary`. A target with a few whole numbers, such as 1 to 5, stops
@@ -232,14 +249,22 @@ worst = results.plot().table["feature"]
 write_page("fit.html", {name: results.plot_ae(name) for name in worst}, title="Fit", choose=True)
 ```
 
+**To see every feature at once,** use `ae_by_feature()`. `stands_out` marks the groups that are further
+from what was expected than chance would explain. It allows for how many groups there are, so a model that
+is right has about a 5% chance of any.
+
 Use the test set to check the model you chose. The holdout is for one last check, so it needs
 `final=True`, and each use is logged in the cache folder.
+
+`results.save_record("motor_record.md")` writes the data, settings, versions and results to one file, with
+headings for the purpose, limits and sign-off. See [Australian guidance](professional_guidance.md).
 
 ## Scoring new data
 
 `model.predict(frame)` returns the expected total for each row, or the rate with `per_unit=True`. It
 accepts raw data, and warns about absent columns, new categories and values outside the training range,
-which are treated like the nearest one in training.
+which are treated like the nearest one in training. Numbers closer to zero than 1e-100, which are
+almost always corrupt, are read as zero in training and scoring.
 
 `model.save("motor.model")` writes one file, and `LoadModel("motor.model")` reads it on Windows or
 Linux with the same predictions. It contains no pickled code, so loading one does not run anything.
