@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
+from scipy.stats import t
 
 from modelling_toolkit.reserving.triangles import increments, latest_values
 
@@ -20,6 +21,7 @@ class Development:
     variances: np.ndarray  # Mack's sigma squared
     weights: np.ndarray  # for each factor, the total it was averaged over
     tail: float
+    used: np.ndarray | None = None  # which steps were averaged, by origin and age
 
     @property
     def developed(self) -> np.ndarray:
@@ -63,7 +65,25 @@ def develop(values: np.ndarray, recent: int | None = None, tail: float = 1.0) ->
             variances[j] = min(one**2 / two, one, two)
         else:
             variances[j] = variances[j - 1] if j else 0.0
-    return Development(factors, variances, weights, tail)
+    return Development(factors, variances, weights, tail, used)
+
+
+def next_period_range(running: np.ndarray, ages: np.ndarray, development: Development) -> float:
+    """How far cost in the next period can be from what the chain ladder expects, 95% of the time.
+
+    ``running`` and ``ages`` are where each origin is now. The error is Mack's. Each variance comes
+    from few origins, so the range uses a t distribution (Satterthwaite's approximation).
+    """
+    size = len(development.factors)
+    growing = np.bincount(ages, weights=np.maximum(running, 0), minlength=size)[:size]
+    weights = development.weights
+    shared = np.divide(growing**2, weights, out=np.zeros(size), where=weights > 0)
+    parts = development.variances * (growing + shared)
+    if parts.sum() <= 0:
+        return 0.0
+    spare = np.maximum(development.used.sum(axis=0) - 1, 1)
+    freedom = parts.sum() ** 2 / (parts**2 / spare).sum()
+    return float(t.ppf(0.975, freedom) * np.sqrt(parts.sum()))
 
 
 def chain_ladder(values: np.ndarray, development: Development) -> Projection:
