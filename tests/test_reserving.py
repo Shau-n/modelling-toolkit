@@ -422,3 +422,33 @@ def test_an_empty_running_total_is_not_a_fall_to_zero(payments):
 def test_says_that_the_bayesian_model_uses_every_period():
     assert "does not change the Bayesian" in repr(EstimateReserves(triangle(RAA), recent=5))
     assert "does not change the Bayesian" not in repr(EstimateReserves(triangle(RAA)))
+
+
+@pytest.mark.parametrize("running", [True, False])
+def test_zeros_in_the_future_are_blanks(running):
+    blank = table(TAYLOR_ASHE).pivot("age", index="year", values="paid")
+    ages = [name for name in blank.columns if name != "year"]
+    if not running:
+        steps = np.diff(blank.select(ages).to_numpy(), prepend=0)
+        blank = blank.select("year", *(pl.Series(a, v) for a, v in zip(ages, steps.T, strict=True)))
+        blank = blank.with_columns(pl.col(ages).fill_nan(None))
+    filled = blank.with_columns(pl.col(ages).fill_null(0))
+    expected, found = (MakeTriangles({"paid": t}, origin="year") for t in (blank, filled))
+    assert np.array_equal(found.values["paid"], expected.values["paid"], equal_nan=True)
+    assert "were read as blanks" in repr(found)
+    assert "were read as blanks" not in repr(expected)
+
+
+def test_real_amounts_after_the_last_origin_are_kept():
+    """A later valuation, where one origin is still being paid."""
+    cells = [(2001 + i, j + 1, 100.0 if j < 2 else 0.0) for i in range(4) for j in range(4)]
+    data = pl.DataFrame(cells, schema=["year", "age", "paid"], orient="row")
+    options = {"origin": "year", "age": "age", "paid": "paid", "cumulative": False}
+    triangles = MakeTriangles(data, **options)
+    assert not np.isnan(triangles.values["paid"]).any()
+    assert "were read as blanks" not in repr(triangles)
+    settled = data.with_columns(
+        paid=pl.when(pl.col("age") == 1, pl.col("year") < 2004).then("paid")
+    )
+    settled = settled.with_columns(pl.col("paid").fill_null(0))
+    assert not np.isnan(MakeTriangles(settled, **options).values["paid"]).any()

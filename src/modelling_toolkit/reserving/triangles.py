@@ -505,6 +505,8 @@ def _from_table(
     known = cells.filter(pl.any_horizontal(pl.col(list(measures)).is_not_null()))
     if known.is_empty():
         raise ValueError("The table has no amounts.")
+    if valued is None and as_at is None:
+        known = _drop_future_zeros(known, list(measures), labels, notes)
     last = int((known["row"] + known["column"]).max())
     if as_at is not None:
         wanted = str(as_at)
@@ -535,6 +537,30 @@ def _from_table(
             grid = np.nan_to_num(grid).cumsum(axis=1)
         values[measure] = np.where(future, np.nan, grid)
     return labels, values, period
+
+
+def _drop_future_zeros(
+    known: pl.DataFrame, measures: list[str], labels: list[str], notes: list[str]
+) -> pl.DataFrame:
+    """Leave out zeros that fill the part of a triangle that has not happened yet.
+
+    That is after the latest origin period, and only if every amount there is zero although amounts
+    were still arriving just before. Otherwise the table may be of claims that are all settled.
+    """
+    diagonal = known["row"] + known["column"]
+    now = known["row"].max()
+    empty = pl.all_horizontal(pl.col(measures).fill_null(0) == 0)
+    is_zero = known.select(empty).to_series()
+    if not (diagonal > now).any() or not is_zero.filter(diagonal > now).all():
+        return known
+    if is_zero.filter(diagonal == now).all():
+        return known
+    notes.append(
+        f"Zeros after {labels[now]}, the last origin period, were read as blanks, because every "
+        "amount there is zero. If they are real, and nothing more was paid, there is no reserve "
+        "to estimate."
+    )
+    return known.filter(diagonal <= now)
 
 
 def _ask_about_latest(

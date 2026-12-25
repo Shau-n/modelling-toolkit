@@ -122,7 +122,7 @@ between small claims, which settle early, and large ones.
 `triangles.table("paid", "factors")` shows the growth from each age to the next. For one sheet of a
 workbook, pass `pl.read_excel(path, sheet_name="Paid")` as the source.
 
-Five things to check in what it prints:
+Six things to check in what it prints:
 
 - **Where years end.** With dates, periods count back from the valuation month, so that the last one is
   complete. Data to June gives years to June. `as_at="2023-12-31"` chooses another date.
@@ -130,6 +130,8 @@ Five things to check in what it prints:
   separate amounts. `cumulative=` settles it.
 - **Latest amounts missing.** A running total with no value at the latest valuation is taken as unchanged, which
   makes the reserve too low. You are asked about it.
+- **Zeros in the future.** Spreadsheets often fill the empty half of a finished triangle with zeros. These are
+  read as blanks, with a note, if every amount after the last origin period is zero.
 - **Old years with early payments missing.** These make claims look slower than they are. You are asked
   if the first payment is much later than the first accident.
 - **Whether every claim is there.** A file of payments has no row for a claim with nothing paid, so recent
