@@ -135,6 +135,38 @@ model.terms.filter(pl.col("feature") == "VehAge")
 - `params` takes the settings of both models, such as `{"prior_sd": 0.5, "max_depth": 3}`.
 - **Large yes or no data is slow,** because XGBoost has no quick way to start from a GLM there.
 
+## Seeing what a model does
+
+```python
+model.plot()                          # which features matter most
+model.plot_effect("DrivAge")          # a relativity curve, or dots for groups, above the exposure
+model.plot_interaction()              # the strongest pair, or name one or both of its features
+model.plot_corrections("VehAge")      # iblm: the GLM's effect, and the corrected one
+model.plot_prediction(test.frame[0])  # why one row got its prediction, step by step
+```
+
+| Chart | Works for |
+| --- | --- |
+| `plot`, which is `plot_importance` | Every engine but `mean` |
+| `plot_effect(feature)` | `glm`, `gam`, `ebm` and `iblm`, which state their own effects |
+| `plot_effect(feature, train)` | Every engine. The effect is worked out from predictions |
+| `plot_interaction` | `ebm`, and any model with [`+ interactions`](interactions.md) |
+| `plot_prediction` | `glm`, `gam`, `ebm` and `iblm` |
+
+- **Pass data to compare engines.** `plot_effect("DrivAge", train)` measures the GLM and XGBoost in the same
+  way. It uses accumulated local effects, which only ask about small moves from where each row already is.
+  So it never needs the price of an 18-year-old with 20 years of driving, as partial dependence does.
+- **Only the GAM has a range.** The title names an effect only if its range is clear of chance. The rest have
+  no range, and say so. The shading in `plot_corrections` is how rows differ, not how sure the model is.
+- **An effect is not a cause,** and one with a strong pair varies. The subtitle names the other feature.
+- **A curve can run off the chart** at an end with under 0.25% of the exposure. Its range is often so wide that
+  it would flatten the rest. The numbers are in `chart.table`.
+- **Importance is a share of the model, not of the truth,** and is measured differently by each kind of engine.
+  The subtitle says how. Compare the order of features between engines, not the percentages.
+
+They take the [same options as every chart](charts.md#options). Why they are drawn this way is in
+[design/effects.md](design/effects.md).
+
 ## Reading a comparison
 
 ```
