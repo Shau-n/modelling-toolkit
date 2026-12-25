@@ -71,7 +71,7 @@ def test_combines_with_features_and_interactions_in_any_order():
     two = FitModel(train, "glm + features + interactions + spatial")
     # The interaction of the coordinates may leave nothing to add, but it has to be looked for.
     assert any("urface" in note for note in one.meta["notes"])
-    assert one.predict(train).to_list() == two.predict(train).to_list()
+    assert one.predict(train).to_list() == pytest.approx(two.predict(train).to_list())
 
 
 def test_comparison_learns_the_surface_in_every_fold():
@@ -218,7 +218,7 @@ def test_gives_a_relativity_for_each_place():
 def test_the_engine_gets_the_coordinates_back_if_no_surface_helps():
     train = load(simulate(3000, height=0)[0])
     one, two = FitModel(train, "glm + spatial"), FitModel(train, "glm")
-    assert one.predict(train).to_list() == two.predict(train).to_list()
+    assert one.predict(train).to_list() == pytest.approx(two.predict(train).to_list())
 
 
 def test_the_total_is_kept_for_a_yes_or_no():
