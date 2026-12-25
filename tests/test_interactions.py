@@ -9,7 +9,8 @@ from modelling_toolkit.models import glm
 from modelling_toolkit.models.encoding import Inputs
 from modelling_toolkit.models.interactions import Axis, describe, interaction_effect, surface
 
-PLAIN = {"interactions": False}
+GLM = "glm + interactions"
+FAST = {"n_estimators": 40, "learning_rate": 0.1}
 
 
 def simulate(objective: str = "poisson", *, pair: bool = True, seed: int = 0, n: int = 12_000):
@@ -42,7 +43,7 @@ def pairs(model) -> list[tuple[str, str]]:
 @pytest.mark.parametrize("objective", ["poisson", "gamma", "gaussian", "binary"])
 def test_finds_the_true_pair_and_predicts_better(objective):
     train, test, _ = SplitData(LoadData(simulate(objective), "y"))
-    model, plain = FitModel(train, "glm"), FitModel(train, "glm", params=PLAIN)
+    model, plain = FitModel(train, GLM), FitModel(train, "glm")
     assert pairs(model) == [("age", "region")]
     assert model.interactions["low"][0] > 0
     assert "age × region" in repr(model)
@@ -58,7 +59,7 @@ def test_finds_the_true_pair_and_predicts_better(objective):
 def test_finds_nothing_when_effects_are_separate():
     for seed in range(8):
         data = LoadData(simulate(pair=False, seed=seed, n=4000), "y")
-        assert pairs(FitModel(data, "glm")) == [], f"seed {seed}"
+        assert pairs(FitModel(data, GLM)) == [], f"seed {seed}"
 
 
 def test_only_the_latest_rows_judge_a_pair_when_there_are_dates():
@@ -66,8 +67,8 @@ def test_only_the_latest_rows_judge_a_pair_when_there_are_dates():
     old, new = simulate(seed=1), simulate(pair=False, seed=2, n=4000)
     dates = pl.date(2024, 1, 1) + pl.duration(days=pl.int_range(pl.len()) // 20)
     frame = pl.concat([old, new])
-    assert pairs(FitModel(LoadData(frame, "y"), "glm")) == [("age", "region")]
-    assert pairs(FitModel(LoadData(frame.with_columns(date=dates), "y"), "glm")) == []
+    assert pairs(FitModel(LoadData(frame, "y"), GLM)) == [("age", "region")]
+    assert pairs(FitModel(LoadData(frame.with_columns(date=dates), "y"), GLM)) == []
 
 
 def test_named_pairs_are_kept_and_scored():
@@ -95,7 +96,7 @@ def test_explains_pairs_it_cannot_use(wanted, message):
 
 
 def test_terms_list_the_relativities_of_a_pair():
-    model = FitModel(LoadData(simulate(), "y"), "glm")
+    model = FitModel(LoadData(simulate(), "y"), GLM)
     cells = model.terms.filter(pl.col("feature") == "age × region")
     assert cells["exposure_share"].sum() == pytest.approx(1)
     old = cells.filter(pl.col("level").str.starts_with("79"))
@@ -138,7 +139,7 @@ def test_scores_raw_data_with_gaps_and_new_levels(tmp_path):
         )
     )
     train, test, _ = SplitData(CleanData(LoadData(frame, "y")))
-    model = FitModel(train, "glm")
+    model = FitModel(train, GLM)
     assert ("age", "region") in pairs(model)
     expected = model.predict(test).to_numpy()
     raw = test.frame.select(frame.columns)
@@ -162,10 +163,11 @@ def test_pairs_are_chosen_again_in_each_fold(monkeypatch):
 
     monkeypatch.setattr(glm, "find_pairs", spy)
     data = LoadData(simulate(n=5000), "y")
-    comparison = CompareModels(data, {"glm": "glm", "plain": ("glm", PLAIN)}, folds=4)
+    comparison = CompareModels(data, ["glm", GLM], folds=4)
     assert len(sizes) == 4
     assert max(sizes) < 0.8 * 5000
-    assert comparison.best == "glm"
+    assert comparison.best == GLM
+    assert comparison.specifications[GLM] == ("glm", {"interactions": "auto"})
 
 
 def test_a_level_can_be_missing_from_the_rows_a_fold_learns_from():
@@ -177,7 +179,7 @@ def test_a_level_can_be_missing_from_the_rows_a_fold_learns_from():
     spikes = {f"spike {i}": pl.when(row == 11 * i).then(1.0).otherwise(0.0) for i in range(5)}
     data = LoadData(frame.with_columns(**flags, **spikes), "y")
     assert len(data.features) == 50
-    model = FitModel(data, "glm")
+    model = FitModel(data, GLM)
     assert model.metrics["actual_vs_expected"] == pytest.approx(1, abs=0.01)
     assert model.metrics["deviance_explained"] > 0.2
 
@@ -202,3 +204,67 @@ def test_rare_levels_and_gaps_share_a_place():
     codes = np.array([0, 18, 19, 49, -1])
     assert axis.size == 20
     assert axis.nearest(Inputs({}, {"c": codes}, 5)).tolist() == [0, 18, 19, 19, 19]
+
+
+@pytest.mark.parametrize("engine", ["xgboost", "lightgbm", "catboost"])
+def test_every_engine_can_use_named_pairs(engine, tmp_path):
+    train, test, _ = SplitData(LoadData(simulate(), "y"))
+    params = {**FAST, "interactions": [("region", "age")]}
+    model, plain = FitModel(train, engine, params=params), FitModel(train, engine, params=FAST)
+    assert pairs(model) == [("region", "age")]
+    cells = model.terms.filter(pl.col("feature") == "region × age")
+    assert cells["exposure_share"].sum() == pytest.approx(1)
+    assert model.terms["importance"].sum() == pytest.approx(1)
+    change = model.predict(test).to_numpy() / plain.predict(test).to_numpy()
+    assert change.std() > 0
+    copy = LoadModel(model.save(tmp_path / "saved.model"))
+    assert copy.predict(test.frame).to_numpy() == pytest.approx(model.predict(test).to_numpy())
+
+
+@pytest.mark.parametrize("objective", ["poisson", "gamma", "gaussian", "binary"])
+def test_corrects_an_engine_that_cannot_combine_features(objective):
+    """Trees with one split are additive, so they miss the pair."""
+    train, test, _ = SplitData(LoadData(simulate(objective), "y"))
+    stumps = {"max_depth": 1, "n_estimators": 150, "learning_rate": 0.1}
+    model = FitModel(train, "xgboost + interactions", params=stumps)
+    plain = FitModel(train, "xgboost", params=stumps)
+    assert ("age", "region") in pairs(model)
+    actual = model.actual(test.frame).to_numpy()
+    losses = [
+        model.objective.unit_deviance(actual, m.predict(test).to_numpy()).mean()
+        for m in (model, plain)
+    ]
+    assert losses[0] < losses[1]
+
+
+def test_adds_nothing_to_an_engine_that_misses_nothing():
+    train, test, _ = SplitData(LoadData(simulate(n=6000), "y"))
+    model = FitModel(train, "xgboost + interactions", params=FAST)
+    assert pairs(model) == []
+    assert "No two-way interactions" in repr(model)
+    assert model.predict(test).equals(FitModel(train, "xgboost", params=FAST).predict(test))
+
+
+def test_other_engines_stop_early_on_rows_they_can_see_when_there_are_dates():
+    frame = simulate(n=3000).with_columns(
+        date=pl.date(2024, 1, 1) + pl.duration(days=pl.int_range(pl.len()) // 10)
+    )
+    params = {"interactions": [("age", "region")], "fits": 2}
+    for data in (LoadData(frame, "y"), LoadData(frame.drop("date"), "y")):
+        assert pairs(FitModel(data, "xgboost", params=params)) == [("age", "region")]
+
+
+def test_an_extreme_value_cannot_make_a_correction_explode():
+    frame = simulate("gamma", n=3000)
+    frame = frame.with_columns(y=pl.when(pl.int_range(pl.len()) < 3).then(1e7).otherwise("y"))
+    params = {**FAST, "interactions": [("age", "region"), ("value", "fuel")]}
+    data = LoadData(frame, "y")
+    model, plain = FitModel(data, "xgboost", params=params), FitModel(data, "xgboost", params=FAST)
+    change = np.log(model.predict(frame).to_numpy() / plain.predict(frame).to_numpy())
+    assert np.abs(change).max() < 5
+
+
+def test_names_what_can_follow_an_engine():
+    data = LoadData(simulate(n=500), "y")
+    with pytest.raises(ValueError, match="Cannot add 'magic' to glm. Available: interactions"):
+        FitModel(data, "glm + magic")

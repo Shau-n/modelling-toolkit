@@ -13,7 +13,6 @@ import argparse
 import csv
 import hashlib
 import json
-import os
 import re
 import sys
 import tempfile
@@ -321,8 +320,6 @@ def main() -> int:
         return 0
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
     options.data.mkdir(parents=True, exist_ok=True)
-    # There is a process for each core, so more threads would only compete with one another.
-    os.environ.setdefault("OMP_NUM_THREADS", "1")
     with ProcessPoolExecutor() as pool:
         found = pool.map(partial(audit, folder=options.data), manifest)
         results = {str(d["id"]): r for d, r in zip(manifest, found, strict=True)}

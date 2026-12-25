@@ -4,7 +4,7 @@
 
 | Engine | Use it for | Deviance explained | Time for 5 folds |
 | --- | --- | --- | --- |
-| `glm` | A model you can explain, with a relativity for each level | 6.7% | 39 s |
+| `glm` | A model you can explain, with a relativity for each level | 5.3% | 8 s |
 | `xgboost` | The default when accuracy matters most | 8.3% | 84 s |
 | `lightgbm` | Larger data | 8.5% | 110 s |
 | `catboost` | Smaller data, or categories with many levels | 8.2% | 15 min |
@@ -15,8 +15,8 @@ and their order changes with the data, so start with `glm` and `xgboost`.
 
 - **The GLM** fits curves to numbers, and pulls thin levels towards the average, as credibility does.
   It has no standard errors or p-values, because that pull makes the usual ones invalid. Judge
-  factors by actual vs expected on the test set. It also finds
-  [two-way interactions](interactions.md). Without them it explains 5.3% here, in 8 s.
+  factors by actual vs expected on the test set. Add [`+ interactions`](interactions.md) to let the effect
+  of one feature depend on another.
 - **The boosting engines** average five fits, so that the result depends less on the random seed.
   Each fit finds its own number of trees.
 
@@ -24,7 +24,7 @@ and their order changes with the data, so start with `glm` and `xgboost`.
 
 ```
 xgboost: explains 8.3%, A/E 0.999
-glm: explains 6.7%, A/E 1.000, 1.6 points behind (1.5 to 1.7)
+glm: explains 5.3%, A/E 1.000, 3.1 points behind (2.9 to 3.3)
 mean: explains 0.0%, A/E 1.000, 8.3 points behind (8.0 to 8.7)
 xgboost is clearly the best of these.
 ```
@@ -64,8 +64,7 @@ model = FitModel(train, engine, params=params)
 `BuildModel(..., models={...})` takes the same dictionary and fits the winner for you.
 
 `params` takes any of the library's own settings. The GLM takes `prior_sd`, where a smaller value pulls
-levels closer to the average, `knot_quantiles`, which places the bends in its curves, and
-[`interactions`](interactions.md).
+levels closer to the average, and `knot_quantiles`, which places the bends in its curves.
 
 **The distribution** is inferred from the target. Set it with `objective`, which can be `poisson`,
 `gamma`, `tweedie`, `gaussian` or `binary`. A target with a few whole numbers, such as 1 to 5, stops

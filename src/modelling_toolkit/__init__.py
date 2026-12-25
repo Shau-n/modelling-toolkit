@@ -1,5 +1,6 @@
 """Fast, cached statistical modelling with sensible defaults."""
 
+from modelling_toolkit.causal.suggest import Causes, SuggestCauses
 from modelling_toolkit.core.cache import cache_info, clear_cache
 from modelling_toolkit.core.dataset import Dataset, Roles
 from modelling_toolkit.core.settings import settings
@@ -15,6 +16,7 @@ from modelling_toolkit.workflow import Build, BuildModel
 __all__ = [
     "Build",
     "BuildModel",
+    "Causes",
     "CleanData",
     "CompareModels",
     "Comparison",
@@ -27,6 +29,7 @@ __all__ = [
     "Model",
     "Roles",
     "SplitData",
+    "SuggestCauses",
     "cache_info",
     "clear_cache",
     "settings",
