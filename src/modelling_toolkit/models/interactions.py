@@ -234,7 +234,7 @@ def find_pairs(
 
     found: list[Found] = []
     while candidates and (named is not None or len(found) < MAX_PAIRS):
-        slope, information = _working(task, np.clip(eta, *limits))
+        slope, information = working(task, np.clip(eta, *limits))
         tried = candidates[:1] if named is not None else candidates
         results = [score(pair, [slope, information, slope**2]) for pair in tried]
         if named is None:
@@ -285,7 +285,7 @@ def is_worthwhile(explained: float, error: float, clear: float = CLEAR) -> bool:
     return explained > max(clear * error, WORTHWHILE)
 
 
-def _working(task: Task, eta: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def working(task: Task, eta: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """First derivative of the log likelihood for each row, and its information."""
     target, weight, objective = task.target, task.weight, task.objective
     mean = objective.inverse_link(eta)
