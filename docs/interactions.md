@@ -35,6 +35,10 @@ slightly worse on 3.
 Elsewhere nothing changed, but fitting took about twice as long. CatBoost was not measured. It is still a
 quick test of whether an engine is missing something.
 
+**The newer engines** seldom need it either. EBM always looks for pairs in its own way, so `+ interactions`
+changes nothing there, and you can name pairs for it as above. `kumo` and `tabm` took two to three times
+as long to fit with it in a small simulated test.
+
 ## Reading the result
 
 With costs recorded, the GLM finds three pairs:

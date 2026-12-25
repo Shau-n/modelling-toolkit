@@ -80,8 +80,10 @@ def _pairs(wanted: Any, features: list[str]) -> Any:
     """The library's own setting for pairs, which knows features by position and not by name."""
     if wanted is None or wanted == "auto":
         return INTERACTIONS
-    if isinstance(wanted, (str, int, float)):
-        return int(wanted) if isinstance(wanted, bool) else wanted
+    if wanted is False:
+        return 0
+    if isinstance(wanted, (str, int, float)) and wanted is not True:
+        return wanted
     named = named_pairs(wanted, dict.fromkeys(features))
     return [(features.index(first), features.index(second)) for first, second in named]
 

@@ -156,7 +156,21 @@
    "features": "age, value, vehicle"
   },
   "settings": {
-   "interactions": 3,
+   "pairs": 3,
+   "interactions": [
+    {
+     "first": "age",
+     "second": "value"
+    },
+    {
+     "first": "age",
+     "second": "vehicle"
+    },
+    {
+     "first": "value",
+     "second": "vehicle"
+    }
+   ],
    "fits": 5,
    "params": {
     "interactions": "1x"
@@ -596,7 +610,21 @@
    "features": "age, value, vehicle"
   },
   "settings": {
-   "interactions": 3,
+   "pairs": 3,
+   "interactions": [
+    {
+     "first": "age",
+     "second": "value"
+    },
+    {
+     "first": "age",
+     "second": "vehicle"
+    },
+    {
+     "first": "value",
+     "second": "vehicle"
+    }
+   ],
    "fits": 5,
    "params": {
     "interactions": "1x"
@@ -1039,7 +1067,21 @@
    "features": "age, value, vehicle"
   },
   "settings": {
-   "interactions": 3,
+   "pairs": 3,
+   "interactions": [
+    {
+     "first": "age",
+     "second": "value"
+    },
+    {
+     "first": "age",
+     "second": "vehicle"
+    },
+    {
+     "first": "value",
+     "second": "vehicle"
+    }
+   ],
    "fits": 5,
    "params": {
     "interactions": "1x"
@@ -1500,7 +1542,29 @@
    "features": "age, value, claims, cost, vehicle"
   },
   "settings": {
-   "interactions": 5,
+   "pairs": 5,
+   "interactions": [
+    {
+     "first": "age",
+     "second": "value"
+    },
+    {
+     "first": "age",
+     "second": "cost"
+    },
+    {
+     "first": "age",
+     "second": "vehicle"
+    },
+    {
+     "first": "value",
+     "second": "claims"
+    },
+    {
+     "first": "value",
+     "second": "cost"
+    }
+   ],
    "fits": 5,
    "params": {
     "interactions": "1x"
@@ -1968,7 +2032,21 @@
    "features": "price, weekend, store"
   },
   "settings": {
-   "interactions": 3,
+   "pairs": 3,
+   "interactions": [
+    {
+     "first": "price",
+     "second": "weekend"
+    },
+    {
+     "first": "price",
+     "second": "store"
+    },
+    {
+     "first": "weekend",
+     "second": "store"
+    }
+   ],
    "fits": 5,
    "params": {
     "interactions": "1x"
