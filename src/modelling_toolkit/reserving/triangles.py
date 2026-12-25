@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -129,8 +129,8 @@ def MakeTriangles(
     else:
         if claim is not None or reported is not None:
             raise ValueError("Counting claims needs dates. For a table, name a count column.")
-        labels, cells = _from_table(
-            frame, origin, valued, age, measures, cumulative, as_at, notes
+        labels, cells, period = _from_table(
+            frame, origin, valued, age, measures, period, cumulative, as_at, notes
         )  # fmt: skip
     if column is not None:
         exposure = _exposure_column(frame, origin, column)
@@ -227,6 +227,11 @@ def latest_values(values: np.ndarray) -> np.ndarray:
     """The last known running total of each origin period."""
     last = (~np.isnan(values)).sum(axis=1) - 1
     return values[np.arange(len(values)), last]
+
+
+def latest_diagonal(values: np.ndarray) -> int:
+    """The latest period with data, counted from the first origin."""
+    return int(((~np.isnan(values)).sum(axis=1) + np.arange(len(values))).max()) - 1
 
 
 def align(given: ByOrigin, origins: list[str], what: str) -> np.ndarray:
@@ -334,10 +339,7 @@ def _from_dates(
     work = frame.select(
         _as_date(frame[origin], first=True).alias("_origin"),
         _as_date(frame[valued], first=False).alias("_valued"),
-        *(
-            pl.col(name).cast(pl.Float64).fill_null(0).alias(f"_{m}")
-            for m, name in measures.items()
-        ),
+        *(pl.col(name).cast(pl.Float64).alias(f"_{m}") for m, name in measures.items()),
         *([] if claim is None else [pl.col(claim).alias("_claim")]),
         *([] if reported is None else [_as_date(frame[reported], first=False).alias("_reported")]),
     )
@@ -361,9 +363,19 @@ def _from_dates(
         amounts = work.filter(~late & work["_valued"].is_not_null())
         if cumulative:
             key = "_claim" if claim is not None else "_origin"
-            # The order of two valuations on one day is the order of the rows.
-            amounts = amounts.sort(key, "_valued", maintain_order=True).with_columns(
-                pl.col(f"_{m}") - pl.col(f"_{m}").shift(1).over(key).fill_null(0) for m in measures
+            # The order of two valuations on one day is the order of the rows. An empty running
+            # total is not a fall to zero, so it keeps the one before.
+            for m, column in measures.items():
+                if empty := amounts[f"_{m}"].null_count():
+                    notes.append(f"{empty:,} rows with no {column} kept the running total before.")
+            amounts = (
+                amounts.sort(key, "_valued", maintain_order=True)
+                .with_columns(pl.col(f"_{m}").forward_fill().over(key) for m in measures)
+                .with_columns(pl.col(f"_{m}").fill_null(0) for m in measures)
+                .with_columns(
+                    pl.col(f"_{m}") - pl.col(f"_{m}").shift(1).over(key).fill_null(0)
+                    for m in measures
+                )
             )
             notes.append("Amounts were read as running totals, as cumulative=True says.")
         else:
@@ -470,12 +482,16 @@ def _from_table(
     valued: str | None,
     age: str | None,
     measures: dict[str, str],
+    period: str,
     cumulative: bool | None,
     as_at: date | int | str | None,
     notes: list[str],
-) -> tuple[list[str], dict[str, np.ndarray]]:
+) -> tuple[list[str], dict[str, np.ndarray], str]:
     """A table that is already added up by origin and development period."""
-    labels, rows = _number_periods(frame[origin], None if valued is None else frame[valued])
+    labels, rows, found = _number_periods(frame[origin], None if valued is None else frame[valued])
+    if found and found != period:
+        notes.append(f"{origin} holds {PLURAL[found]}, so period={found!r} was used.")
+        period = found
     if valued is not None:
         places = {label: i for i, label in enumerate(labels)}
         diagonal = _plain(frame[valued]).replace_strict(places, return_dtype=pl.Int64)
@@ -499,6 +515,8 @@ def _from_table(
     known = cells.filter(pl.any_horizontal(pl.col(list(measures)).is_not_null()))
     if known.is_empty():
         raise ValueError("The table has no amounts.")
+    if valued is None and as_at is None:
+        known = _drop_future_zeros(known, list(measures), labels, notes)
     last = int((known["row"] + known["column"]).max())
     if as_at is not None:
         wanted = str(as_at)
@@ -522,12 +540,63 @@ def _from_table(
     for measure in measures:
         grid = _grid(known, measure, size)
         running = _is_running(grid, measure, notes) if cumulative is None else cumulative
+        _ask_about_latest(grid, measure, running, labels, last, notes)
         if running:
             grid = np.stack([_carry_forward(row) for row in grid])
         else:
             grid = np.nan_to_num(grid).cumsum(axis=1)
         values[measure] = np.where(future, np.nan, grid)
-    return labels, values
+    return labels, values, period
+
+
+def _drop_future_zeros(
+    known: pl.DataFrame, measures: list[str], labels: list[str], notes: list[str]
+) -> pl.DataFrame:
+    """Leave out zeros that fill the part of a triangle that has not happened yet.
+
+    That is after the latest origin period, and only if every amount there is zero although amounts
+    were still arriving just before. Otherwise the table may be of claims that are all settled.
+    """
+    diagonal = known["row"] + known["column"]
+    now = known["row"].max()
+    empty = pl.all_horizontal(pl.col(measures).fill_null(0) == 0)
+    is_zero = known.select(empty).to_series()
+    if not (diagonal > now).any() or not is_zero.filter(diagonal > now).all():
+        return known
+    if is_zero.filter(diagonal == now).all():
+        return known
+    notes.append(
+        f"Zeros after {labels[now]}, the last origin period, were read as blanks, because every "
+        "amount there is zero. If they are real, and nothing more was paid, there is no reserve "
+        "to estimate."
+    )
+    return known.filter(diagonal <= now)
+
+
+def _ask_about_latest(
+    grid: np.ndarray, measure: str, running: bool, labels: list[str], last: int, notes: list[str]
+) -> None:
+    """Point out origins with no amount at the latest valuation, which look as if nothing happened.
+
+    A separate amount may be absent because nothing was paid, unless none has one.
+    """
+    rows = np.arange(len(labels))
+    absent = np.isnan(grid[rows, np.minimum(last - rows, grid.shape[1] - 1)])
+    some = ~np.isnan(grid).all(axis=1)  # an origin with nothing at all has a note of its own
+    rows, absent = rows[some], absent[some]
+    if not absent.any() or not (running or absent.all()):
+        return
+    if absent.all():
+        where = "at the latest valuation"
+    else:
+        names = [labels[i] for i in rows[absent]]
+        where = f"at the latest valuation of {', '.join(names[:5])}"
+        where += f" and {len(names) - 5} more" if len(names) > 5 else ""
+    notes.append(
+        f"Decision needed: there is no {measure} {where}, so it was taken as unchanged "
+        "since the one before. If it is only missing, the reserve is too low. Add it, or pass "
+        "as_at= for an earlier valuation."
+    )
 
 
 def _plain(column: pl.Series) -> pl.Series:
@@ -536,21 +605,63 @@ def _plain(column: pl.Series) -> pl.Series:
     return column.cast(pl.Date).cast(pl.String) if _is_date(column) else column.cast(pl.String)
 
 
-def _number_periods(origin: pl.Series, valued: pl.Series | None) -> tuple[list[str], pl.Series]:
-    """Put period names in order. Gaps between years are filled, but not between other names."""
+def _number_periods(
+    origin: pl.Series, valued: pl.Series | None
+) -> tuple[list[str], pl.Series, str | None]:
+    """Put period names in order, and say how long a period is if the names show it.
+
+    Gaps are filled between years, half-years, quarters and months, but not between other names.
+    """
     together = _plain(origin) if valued is None else pl.concat([_plain(origin), _plain(valued)])
     if together.null_count():
         raise ValueError("Every row needs its valuation period.")
-    names = together.unique().to_list()
+    names, found = together.unique().to_list(), None
     if all(re.fullmatch(r"\d{4}", name) for name in names):
         years = [int(name) for name in names]
         labels = [str(year) for year in range(min(years), max(years) + 1)]
+    elif calendar := _fill_calendar(names):
+        labels, found = calendar
     elif all(name.isdigit() for name in names):
         labels = sorted(names, key=int)
     else:
         labels = sorted(names)
     places = {label: i for i, label in enumerate(labels)}
-    return labels, _plain(origin).replace_strict(places, return_dtype=pl.Int64)
+    return labels, _plain(origin).replace_strict(places, return_dtype=pl.Int64), found
+
+
+def _month_end(month: int) -> str:
+    return str(date((month + 1) // 12, (month + 1) % 12 + 1, 1) - timedelta(days=1))
+
+
+# How a period is written: its pattern, the months in it (None if the name does not say), and how to
+# write it from the months since year 0.
+_NAMES: tuple[tuple[str, int | None, Callable[[int], str]], ...] = (
+    (r"(\d{4})Q([1-4])", 3, lambda m: f"{m // 12}Q{m % 12 // 3 + 1}"),
+    (r"(\d{4})-Q([1-4])", 3, lambda m: f"{m // 12}-Q{m % 12 // 3 + 1}"),
+    (r"(\d{4}) Q([1-4])", 3, lambda m: f"{m // 12} Q{m % 12 // 3 + 1}"),
+    (r"(\d{4})H([12])", 6, lambda m: f"{m // 12}H{m % 12 // 6 + 1}"),
+    (r"(\d{4})-(0[1-9]|1[0-2])", None, lambda m: f"{m // 12}-{m % 12 + 1:02}"),
+    (r"((?:19|20)\d{2})(0[1-9]|1[0-2])", None, lambda m: f"{m // 12}{m % 12 + 1:02}"),
+    (r"(\d{4})-(0[1-9]|1[0-2])-01", None, lambda m: f"{m // 12}-{m % 12 + 1:02}-01"),
+    (r"(\d{4})-(0[1-9]|1[0-2])-\d{2}", None, _month_end),
+)
+
+
+def _fill_calendar(names: list[str]) -> tuple[list[str], str | None] | None:
+    """Every period from the first to the last, and its length. None if the names are not dates."""
+    for pattern, length, write in _NAMES:
+        found = [re.fullmatch(pattern, name) for name in names]
+        if not all(found):
+            continue
+        months = sorted(int(m[1]) * 12 + (int(m[2]) - 1) * (length or 1) for m in found)
+        if [write(month) for month in months] != sorted(names):
+            return None  # such as two dates in one month, or dates in the middle of one
+        if len(months) == 1:
+            return names, None
+        step = length or int(np.gcd.reduce(np.diff(months)))
+        labels = [write(month) for month in range(months[0], months[-1] + 1, step)]
+        return labels, next((name for name, size in MONTHS.items() if size == step), None)
+    return None
 
 
 def _grid(cells: pl.DataFrame, measure: str, size: tuple[int, int]) -> np.ndarray:

@@ -13,6 +13,7 @@ from modelling_toolkit.models.boosting import (
     PATIENCE,
     Boosting,
     importance_table,
+    is_enough,
     smallest_leaf,
 )
 from modelling_toolkit.models.encoding import Encoding, Inputs
@@ -77,11 +78,12 @@ class LightGBM(Boosting):
             trees = booster.best_iteration
             ((loss, *_),) = [list(scores.values()) for scores in booster.best_score.values()]
             info["validation_loss"] = float(loss)
-        booster = lgb.train(params, _dataset(lgb, task), trees)
+        if not (info and is_enough(task)):
+            booster = lgb.train(params, _dataset(lgb, task), trees)
 
-        gains = booster.feature_importance("gain")
+        gains = booster.feature_importance("gain", iteration=trees)
         info = {"trees": trees, **info, "params": params}
-        state = booster.model_to_string().encode()
+        state = booster.model_to_string(num_iteration=trees).encode()
         return Fitted(state, importance_table(task.encoding, gains), info)
 
     def predict_once(

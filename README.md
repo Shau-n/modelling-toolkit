@@ -122,10 +122,9 @@ Every decision can be overridden. `help(LoadData)` lists the options for a step.
 
 | Examples and development | Read it to |
 | --- | --- |
-| [`motor_pricing.py`](examples/motor_pricing.py) | See frequency and severity models combined into a price |
-| [`bank_marketing.py`](examples/bank_marketing.py) | See how one leaked column makes a poor model look excellent |
 | [Charts](docs/charts.md) | Label, highlight, resize, recolour and save any chart |
+| [Worked examples](examples/README.md) | Follow a full analysis on public data, for each area and for several together |
+| [Australian guidance](docs/professional_guidance.md) | See which professional standards and laws may apply, and what is left to you |
 | [Developing](docs/developing.md) | Change or extend the toolkit |
 
-The two examples download public data. Run one with `uv run python examples/motor_pricing.py`, or
-a cell at a time in VS Code.
+**Short of time?** Run `uv run python examples/first_model.py`, then change the file and the target.

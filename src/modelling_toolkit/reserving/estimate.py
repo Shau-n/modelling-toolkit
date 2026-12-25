@@ -76,7 +76,8 @@ def EstimateReserves(
             ratio of 0.65, as one number or by origin period. The default is the data's own average
             (the Cape Cod method).
         inflation: for the average cost, the yearly rate of past and future claims inflation.
-        recent: average only this many of the latest periods. The default is all of them.
+        recent: average only this many of the latest periods. The default is all of them. The
+            Bayesian model always uses them all.
         tail: growth in cost after the oldest age in the triangle, as 1.02 for 2%.
         simulations: how many outcomes to simulate, for the chain ladder and the Bayesian model. Use
             0 for none, which leaves out the Bayesian model.
@@ -135,6 +136,11 @@ def EstimateReserves(
                     "that variation is in proportion to the amount."
                 )
     if fitted.posterior is not None:
+        if recent is not None:
+            notes.append(
+                f"recent={recent} does not change the Bayesian model, which always uses every "
+                "period."
+            )
         simulated["bayesian"] = fitted.posterior.ultimate * tail - settled
         if fitted.posterior.mixing > _SETTLED:
             notes.append(
@@ -147,6 +153,11 @@ def EstimateReserves(
         notes.append(
             f"Expected cost is {fitted.prior[0]:,.4g} per unit of exposure, the average in this "
             "data. Pass expected= to use your own, such as a planned loss ratio."
+        )
+    if "average_cost" in methods and not inflation:
+        notes.append(
+            "The average cost allows for no claims inflation. Pass inflation=, such as 0.04, if "
+            "costs rise."
         )
     last = development.factors[-1]
     if tail == 1 and abs(last - 1) >= 0.005:
@@ -170,6 +181,8 @@ def EstimateReserves(
         posterior=fitted.posterior,
         average_costs=fitted.averages,
         notes=notes,
+        options=options,
+        expected=fitted.prior,
     )
     announce(repr(reserves))
     return reserves
@@ -187,6 +200,8 @@ class Reserves:
     * ``simulated``: for "chain_ladder" and "bayesian", reserves by simulation and origin period
 
     ``explain()`` puts the results into words, and ``plot()`` and ``plot_development()`` draw them.
+    ``provision()`` adds discounting, expenses and a margin, and ``sensitivity()`` changes one
+    assumption at a time. ``reconcile()`` says why the reserve moved since the last valuation.
     """
 
     triangles: Triangles
@@ -200,6 +215,8 @@ class Reserves:
     average_costs: np.ndarray | None = None
     posterior: Posterior | None = None
     notes: list[str] = field(default_factory=list)
+    options: _Options | None = None
+    expected: np.ndarray | None = None  # cost per unit of exposure, for Bornhuetter-Ferguson
 
     @property
     def factors(self) -> pl.DataFrame:
@@ -232,6 +249,78 @@ class Reserves:
         if method not in self.simulated:
             raise ValueError(f"There are no simulations for {method}, only {list(self.simulated)}.")
         return float(np.percentile(self.simulated[method].sum(axis=1), level))
+
+    def provision(
+        self,
+        *,
+        yields: float | Sequence[float] | None = None,
+        expenses: float = 0.0,
+        level: float = 75,
+        variation: float | None = None,
+    ) -> pl.DataFrame:
+        """Each method's reserve, discounted, with claims handling expenses and a risk margin.
+
+        The margin is the larger of what is enough at ``level`` and half a standard deviation,
+        which is the minimum in APRA's GPS 340. It is for one class of business, before
+        reinsurance and any diversification benefit.
+
+        Args:
+            yields: risk-free yields a year, as one rate or a list of zero-coupon rates with one
+                for each year ahead. Payments are taken as made in the middle of each period, and
+                the tail in the period after the oldest age. The default is not to discount.
+            expenses: claims handling expenses as a share of claims, such as 0.05.
+            level: how often the provision should be enough, in percent.
+            variation: your own standard deviation as a share of the reserve, such as 0.12, to
+                allow for risks that the triangle does not show. The total is then taken as
+                lognormal. The default is the simulations, as in ``percentile``.
+        """
+        from modelling_toolkit.reserving.provision import make_provision
+
+        return make_provision(self, yields, expenses, level, variation)
+
+    def sensitivity(self, *, yields: float | Sequence[float] | None = None) -> pl.DataFrame:
+        """How each reserve moves when one assumption changes: inflation, tail, average or cost.
+
+        With ``yields``, as in ``provision``, reserves are discounted and yields change too.
+
+        The changes are examples, not limits on what could happen. The Bayesian model is not
+        fitted again, so it has no row for a different average.
+        """
+        from modelling_toolkit.reserving.provision import find_sensitivity
+
+        return find_sensitivity(self, yields)
+
+    def reconcile(
+        self,
+        previous: Reserves,
+        *,
+        yields: float | Sequence[float] | None = None,
+        previous_yields: float | Sequence[float] | None = None,
+    ) -> pl.DataFrame:
+        """Why each method's reserve moved since the last valuation. Both must use paid cost.
+
+        ``previous`` plus these columns is ``current``. Expenses and margins are left out.
+
+        * ``interest``: a period's unwinding of the discount
+        * ``expected_payments``: what the last valuation expected to be paid by now
+        * ``experience``: the last valuation's assumptions, applied to what is known now
+        * ``basis``: this valuation's assumptions instead of those. ``experience_and_basis`` has
+          both for the Bayesian model, which cannot separate them
+        * ``discount_rates``: the new yields instead of the old
+        * ``new_periods``: origin periods that the last valuation did not have
+
+        ``shortfall`` is how far the last estimate now looks too low, or too high if negative. It
+        is ``actual_payments`` over those expected, plus experience, basis and discount rates.
+
+        Args:
+            previous: the last valuation's reserves. ``EstimateReserves(triangles.before(1))``
+                makes them again from today's data, with the options you used then.
+            yields, previous_yields: as in ``provision``, for each valuation. The default is not
+                to discount. The old yields are taken to apply from the new date.
+        """
+        from modelling_toolkit.reserving.reconcile import reconcile_reserves
+
+        return reconcile_reserves(self, previous, yields, previous_yields)
 
     def explain(self) -> str:
         """What each method did, why they differ and what the range means, in words."""

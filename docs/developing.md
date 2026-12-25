@@ -11,7 +11,13 @@ uv run pytest -n auto  # or leave out -n for a few tests
 uv run ruff check . && uv run ruff format .
 ```
 
-Every pull request runs these on Linux and Windows. `-n auto` runs tests side by side, about twice as fast.
+`-n auto` runs tests side by side, about twice as fast. To run only the tests that your changes can affect,
+committed or not, add `--since main`.
+
+**A pull request runs only the tests it can affect,** on Linux and Windows. A change to reserving runs the
+reserving and chart tests, and a change to the guides runs a few quick ones. `tests/affected.py` works this
+out from what each test imports, so there is no list to keep. A change to `core/`, the libraries or the
+checks runs everything, and so does `main` after each merge. If a test fails there, fix it first.
 
 **If you change a default on purpose,** the reference tests fail until you approve the new results:
 
@@ -57,7 +63,7 @@ Imports go one way. The last column says which folders each one uses.
 | **`data/`** | **Loading, cleaning, splitting, and the rules for each column** | `core` |
 | `data/readers.py` | File formats | |
 | `data/parse.py` | Types for data that arrived as text | |
-| `data/roles.py` | Exposure, time, identifier and leakage rules, with their thresholds | |
+| `data/roles.py` | Exposure, time, identifier, leakage and protected attribute rules, with their thresholds | |
 | `data/association.py` | Exact copies of the target, and how strongly a column alone predicts it | |
 | `data/load.py`, `clean.py`, `split.py` | The stages | |
 | `data/decisions.py` | The decisions file, and how new data differs from it | |
@@ -84,6 +90,7 @@ Imports go one way. The last column says which folders each one uses.
 | `evaluation/compare.py` | `CompareModels`, its intervals and double lift | |
 | `evaluation/evaluate.py` | `EvaluateModel`, its tables and the holdout log | |
 | `evaluation/coverage.py` | What `EvaluateModel` returns for quantiles | |
+| `evaluation/record.py` | The model record that `save_record` writes | |
 | `evaluation/bins.py`, `plots.py` | Bins of equal exposure, and charts | |
 | **`workflow.py`** | **`BuildModel`** | `evaluation` |
 | `explain.py` | What `BuildModel` found in words, and its tables as a workbook | |
@@ -103,6 +110,8 @@ Imports go one way. The last column says which folders each one uses.
 | `reserving/methods.py`, `bootstrap.py` | The reserving methods, Mack's standard error and the simulation | |
 | `reserving/bayes.py` | The Bayesian reserving model and its sampler | |
 | `reserving/estimate.py` | `EstimateReserves`, and the `Reserves` it returns | |
+| `reserving/provision.py` | Discounting, expenses, a margin and sensitivities | |
+| `reserving/reconcile.py` | Why a reserve moved since the last valuation | |
 | `reserving/explain.py`, `plot.py` | Reserves in words, and the charts | |
 | **`severity/`** | **Claim size curves** | `core` |
 | `severity/curves.py` | The severity curves and their tail: shares above, quantiles and limited means | |
@@ -164,6 +173,9 @@ If it needs another library, list that in `LIBRARIES`.
 
 **A stage:** write a `compute` function that returns a frame and a metadata dictionary, then call
 `run_stage`. `data/clean.py` is the shortest example.
+
+**An example:** add a file to `examples/` and a row to its README. Take public data from `example_data.py`,
+which checks that a download has not changed. All of them run once a week with the audit.
 
 **A guide:** each topic has one file in `docs/`, and one row in the README's tables of guides. Copy the
 warning at the top of this one, then lead with the shortest working example. Keep reasons and

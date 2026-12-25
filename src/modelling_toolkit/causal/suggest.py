@@ -27,7 +27,7 @@ from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.core.settings import announce, settings
 from modelling_toolkit.data.association import TargetViews, strength
 from modelling_toolkit.data.clean import MISSING_SUFFIX
-from modelling_toolkit.data.roles import normalise
+from modelling_toolkit.data.roles import is_personal_age, normalise
 from modelling_toolkit.models.fit import resolve_objective, usable_rows
 from modelling_toolkit.models.model import CODE as MODEL_CODE
 from modelling_toolkit.models.objectives import as_numbers
@@ -51,9 +51,6 @@ _PAIR_SAMPLE = 20_000
 
 # Nothing else in the data can change these. A vehicle's age is not one: people choose their car.
 _FIXED = re.compile(r"(^|_)(sex|gender|birth|birthday|dob|yob|ethnicity|race)(_|$)")
-_AGE = re.compile(r"(^|_)age(_|$)")
-_PERSON = re.compile(r"^age$|(^|_)(driv|driver|insured|customer|person|holder|policyholder|client"
-                     r"|patient|member|owner|applicant|claimant)(_|$)")  # fmt: skip
 
 Order = Sequence[str | Sequence[str]]
 
@@ -147,6 +144,12 @@ class Causes:
         from modelling_toolkit.causal.plot import plot_causes
 
         return plot_causes(self, options=options)
+
+    def plot_drivers(self, **options: Unpack[ChartOptions]) -> Chart:
+        """Draw how much each feature says about the target, and how repeatable that is."""
+        from modelling_toolkit.causal.plot import plot_drivers
+
+        return plot_drivers(self, options=options)
 
     def __repr__(self) -> str:
         meta, target = self.meta, self.meta["target"]
@@ -352,8 +355,7 @@ def _values(column: pl.Series) -> np.ndarray:
 
 def is_fixed(name: str) -> bool:
     """Whether a name is that of something that no other column could change, such as a sex."""
-    plain = normalise(name)
-    return bool(_FIXED.search(plain) or _AGE.search(plain) and _PERSON.search(plain))
+    return bool(_FIXED.search(normalise(name))) or is_personal_age(name)
 
 
 def _check_order(steps: list[list[str]], known: list[str | None]) -> None:

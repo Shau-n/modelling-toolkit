@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 from collections.abc import Sequence
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Unpack
 
 import numpy as np
@@ -42,6 +43,7 @@ _PERIODS = {"1d": "%-d %b %Y", "1w": "%-d %b %Y", "1mo": "%b %Y", "1q": "", "1y"
 # Columns of the tables that only charts use
 _INSIDE = ["total_variance", "actual_rate_low", "actual_rate_high",
            "difference", "difference_low", "difference_high"]  # fmt: skip
+_MAX_DATES = 24  # two years of months
 
 
 def EvaluateModel(
@@ -123,9 +125,9 @@ class Evaluation:
     def ae_by(self, column: str, bins: int = 10) -> pl.DataFrame:
         """Actual vs expected by the values of any column, whether or not the model used it.
 
-        Numeric columns with many values are cut into bins of equal exposure. ``ae_low`` and
-        ``ae_high`` are a 95% range for A/E: what the true ratio could be, given how much results
-        vary by chance.
+        Numeric columns with many values are cut into bins of equal exposure, and dates are
+        grouped by month, quarter or year. ``ae_low`` and ``ae_high`` are a 95% range for A/E: what
+        the true ratio could be, given how much results vary by chance.
         """
         return self._ae_by(column, bins).drop(_INSIDE)
 
@@ -141,6 +143,8 @@ class Evaluation:
         values = self.frame[column]
         if values.dtype.is_numeric() and values.n_unique() > most_levels:
             return self._cut(values, bins)
+        if values.dtype in (pl.Date, pl.Datetime):
+            values = _calendar_groups(values)
         if values.dtype.is_numeric() or values.dtype.is_temporal():
             order = values.rank("dense")
         else:
@@ -165,21 +169,17 @@ class Evaluation:
         ``stands_out`` marks a group that is further from what was expected than chance would
         explain, given how many groups there are.
         """
-        from modelling_toolkit.charts.words import find_misses
-
+        names = [name for name in self.model.features if name in self._features]
+        tables = {name: self._ae_by(name, bins) for name in names}
+        clear = set(_clear_misses(tables, ratio=not self._signed))
         parts = [
-            self._ae_by(name, bins).rename({name: "level"}).with_columns(feature=pl.lit(name))
-            for name in self.model.features
-            if name in self._features
+            table.rename({name: "level"}).with_columns(
+                feature=pl.lit(name),
+                stands_out=pl.Series([(name, row) in clear for row in range(table.height)]),
+            )
+            for name, table in tables.items()
         ]
-        table = pl.concat(parts)
-        value = "difference" if self._signed else "ae"
-        ranges = table.select(value, f"{value}_low", f"{value}_high")
-        clear = find_misses(*ranges.get_columns(), none=0 if self._signed else 1).clear
-        stands_out = pl.int_range(table.height).is_in(list(clear))
-        return table.with_columns(stands_out=stands_out).select(
-            "feature", pl.exclude("feature", *_INSIDE)
-        )
+        return pl.concat(parts).select("feature", pl.exclude("feature", *_INSIDE))
 
     def lift(self, bins: int = 10) -> pl.DataFrame:
         """Actual and expected rates in bins of equal exposure, from lowest to highest prediction.
@@ -222,7 +222,9 @@ class Evaluation:
         tables = {column: self._ae_by(column, bins) for column in columns}
         if about.ratio:
             tables = {name: t.filter(pl.col("expected") > 0) for name, t in tables.items()}
-        furthest = _furthest_misses(tables, about.ratio)
+        furthest: dict[str, int] = {}
+        for name, row in _clear_misses(tables, about.ratio):
+            furthest.setdefault(name, row)
         strays = (_stray(t, name, about.ratio, furthest.get(name)) for name, t in tables.items())
         rows = [row for row in strays if row is not None]
         if not rows:
@@ -421,6 +423,16 @@ class Evaluation:
             options=options,
         )  # fmt: skip
 
+    def save_record(self, path: str | Path) -> Path:
+        """Write a record of the data, the model and these results, for you to complete.
+
+        It is a Markdown file with headings for what only you can say, such as the purpose, the
+        limits and who checked it. An existing file is never replaced.
+        """
+        from modelling_toolkit.evaluation.record import write_record
+
+        return write_record(self, Path(path))
+
     def _about(self, options: ChartOptions) -> About:
         """What charts call things, using any readable names."""
         from modelling_toolkit.evaluation.plots import About
@@ -536,8 +548,8 @@ class Evaluation:
         return "\n  ".join([summary + format_metrics(self.metrics), *open_decisions])
 
 
-def _furthest_misses(tables: dict[str, pl.DataFrame], ratio: bool) -> dict[str, int]:
-    """The row of the furthest clear miss of each column that has one.
+def _clear_misses(tables: dict[str, pl.DataFrame], ratio: bool) -> list[tuple[str, int]]:
+    """The column and row of each clear miss, by the rule for chart titles, furthest first.
 
     All of the bands are judged together. With ten columns judged one at a time, a model that is
     right would often have a clear miss in one of them.
@@ -548,12 +560,10 @@ def _furthest_misses(tables: dict[str, pl.DataFrame], ratio: bool) -> dict[str, 
     ranges = [value, f"{value}_low", f"{value}_high"]
     places = [(name, row) for name, table in tables.items() for row in range(table.height)]
     if not places:
-        return {}
+        return []
     together = pl.concat([table.select(ranges) for table in tables.values()])
-    furthest: dict[str, int] = {}
-    for i in find_misses(*together.get_columns(), none=1 if ratio else 0).clear:
-        furthest.setdefault(*places[i])
-    return furthest
+    found = find_misses(*together.get_columns(), none=1 if ratio else 0)
+    return [places[i] for i in found.clear]
 
 
 def _stray(
@@ -594,6 +604,16 @@ def _name_periods(periods: pl.Series, every: str) -> pl.Series:
         quarter = "Q" + periods.dt.quarter().cast(pl.String)
         return quarter + " " + periods.dt.year().cast(pl.String)
     return periods.dt.strftime(_PERIODS[every])
+
+
+def _calendar_groups(dates: pl.Series) -> pl.Series:
+    """The first day of the month, quarter or year, whichever is the finest with few groups."""
+    grouped = dates
+    for every in ("1mo", "1q", "1y"):
+        if grouped.n_unique() <= _MAX_DATES:
+            return grouped
+        grouped = dates.cast(pl.Date).dt.truncate(every)
+    return grouped
 
 
 def _record_holdout_use(model: Model, data: Dataset) -> None:

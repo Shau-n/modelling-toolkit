@@ -70,12 +70,19 @@ def _is_simpler(comparison, name: str, best: str) -> bool:
     return find_engine(engines[0]).readable and not find_engine(engines[1]).readable
 
 
-def _total(results: Evaluation) -> str:
+def _level_is_off(results: Evaluation) -> bool:
+    """Whether the 95% range of the total leaves out what was expected."""
     whole = results.overall()
     signed = whole["ae"] is None or results.model.objective.name == "gaussian"
     value, none = ("difference", 0) if signed else ("ae", 1)
+    return not whole[f"{value}_low"] <= none <= whole[f"{value}_high"]
+
+
+def _total(results: Evaluation) -> str:
+    whole = results.overall()
+    signed = whole["ae"] is None or results.model.objective.name == "gaussian"
     judged = "within chance"
-    if not whole[f"{value}_low"] <= none <= whole[f"{value}_high"]:
+    if _level_is_off(results):
         judged = "more than chance would explain, so its level is off"
     if signed:
         average, mean = _number(whole["actual_rate"]), _number(whole["expected_rate"])
@@ -136,10 +143,15 @@ def _strongest_features(terms: pl.DataFrame) -> list[str]:
 
 
 def _next_steps(build: Build) -> list[str]:
-    model, train = build.model, build.train
+    model, train, results = build.model, build.train, build.results
     steps = list(train.open_decisions)
     if build.comparison.best == BASELINE:
         return [*steps, "See what each column says alone: build.train.strongest."]
+    if (time := train.roles.time) in results.frame.columns and _level_is_off(results):
+        steps.append(
+            f'Find out when its level went off: show(build.results.ae_by("{time}")). If amounts '
+            "have risen since the training period, put them all in today's money first."
+        )
     if train.strongest is not None and train.strongest.height and not steps:
         top = train.strongest["column"].head(3).to_list()
         steps.append(

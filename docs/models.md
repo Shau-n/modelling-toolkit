@@ -21,10 +21,13 @@ and their order changes with the data, so start with `glm` and `xgboost`.
   It has no standard errors or p-values, because that pull makes the usual ones invalid. Judge
   factors by actual vs expected on the test set. Add [`+ interactions`](interactions.md) to let the effect
   of one feature depend on another, or [`+ features`](features.md) to look for ratios and group comparisons.
+  If categories have many detailed levels, such as occupation or injury, try [`+ tuning`](tuning.md). On workers'
+  compensation claims, a stronger pull towards the average raised the GLM from 44.6% to 53.2%.
   With latitude and longitude, add [`+ spatial`](spatial.md).
 - **The GAM** is a GLM that sets its own smoothness and credibility. See [below](#the-gam).
 - **The boosting engines** average five fits, so that the result depends less on the random seed.
-  Each fit finds its own number of trees.
+  Each fit finds its own number of trees on part of the data, then is repeated on all of it if there are
+  under 50,000 rows or the data has dates.
 
 `list_engines()` shows all of them, with what each is for and whether it is installed.
 
@@ -238,6 +241,9 @@ was compared.
 levels closer to the average, and `knot_quantiles`, which places the bends in its curves. To search for good
 values, add [`+ tuning`](tuning.md).
 
+**Effects in `terms`** are relativities for counts and skewed amounts, and odds ratios for yes or no targets. For a `gaussian` target
+they add up instead, so `coefficient` is an amount in units of the target.
+
 **To choose columns** for one model, use `only` or `without`. This shows what a column adds:
 
 ```python
@@ -303,11 +309,15 @@ is right has about a 5% chance of any.
 Use the test set to check the model you chose. The holdout is for one last check, so it needs
 `final=True`, and each use is logged in the cache folder.
 
+`results.save_record("motor_record.md")` writes the data, settings, versions and results to one file, with
+headings for the purpose, limits and sign-off. See [Australian guidance](professional_guidance.md).
+
 ## Scoring new data
 
 `model.predict(frame)` returns the expected total for each row, or the rate with `per_unit=True`. It
 accepts raw data, and warns about absent columns, new categories and values outside the training range,
-which are treated like the nearest one in training.
+which are treated like the nearest one in training. Numbers closer to zero than 1e-100, which are
+almost always corrupt, are read as zero in training and scoring.
 
 `model.save("motor.model")` writes one file, and `LoadModel("motor.model")` reads it on Windows or
 Linux with the same predictions. It contains no pickled code, so loading one does not run anything.

@@ -19,7 +19,7 @@ from modelling_toolkit.evaluation.curves import (
     lorenz,
     quantile_residuals,
 )
-from modelling_toolkit.evaluation.evaluate import _furthest_misses
+from modelling_toolkit.evaluation.evaluate import _clear_misses
 from modelling_toolkit.evaluation.plots import (
     About,
     plot_actual_expected,
@@ -371,8 +371,8 @@ def test_a_clear_miss_allows_for_every_feature_in_the_ranking():
     small = band_table("Age", list("abcdefgh"), [1.15] + [1.0] * 7)
     large = band_table("Fuel", list("abcdefgh"), [1.0, 1.4] + [1.0] * 6)
     quiet = {f"Quiet {i}": band_table("x", list("abcdefgh"), [1.0] * 8) for i in range(10)}
-    assert _furthest_misses({"Age": small}, ratio=True) == {"Age": 0}
-    assert _furthest_misses({"Age": small, "Fuel": large, **quiet}, ratio=True) == {"Fuel": 1}
+    assert _clear_misses({"Age": small}, ratio=True) == [("Age", 0)]
+    assert _clear_misses({"Age": small, "Fuel": large, **quiet}, ratio=True) == [("Fuel", 1)]
 
 
 def test_periods(results):

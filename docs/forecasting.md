@@ -35,6 +35,28 @@ Data: [Queensland Government](https://www.data.qld.gov.au/dataset/crash-data-fro
 **Read the line about past tests first.** If the forecast hardly beats repeating the last year, the
 history says little about the future.
 
+**With other methods:** [`seat_belt_law.py`](../examples/seat_belt_law.py).
+
+## Charts
+
+| Question | Chart |
+| --- | --- |
+| What happens next, and how sure is it? | `forecast.plot()` |
+| How good were past forecasts? | `forecast.plot_past()` |
+| Which method did best? | `forecast.plot_methods()` |
+| What is the pattern in the year? | `forecast.plot_season()`, with `highlight=2020` to pick out a year |
+| How do many series compare? | `forecast.plot_series()`, or `plot_series(relative=True)` if their sizes differ a lot |
+
+With `by="State"`, name the series: `forecast.plot("NSW")`. Only `plot_methods()` can cover all of them at once.
+Every chart takes the [same options](charts.md), and saves as a picture or a web page.
+
+- **Past forecasts are in `forecast.past`,** for every method, beside what happened. Each used only the values
+  up to `known_to`.
+- **Three tests cannot say which method is best.** The ranking shows each test as a small dot. If the dots of two
+  methods overlap, treat the methods as equal.
+- **A title names a month only if chance does not easily explain it,** judging by the years shown. February is
+  often low because it is short. Give the data an exposure to allow for that.
+
 ## What it does with your data
 
 | Your data | What happens | To change it |

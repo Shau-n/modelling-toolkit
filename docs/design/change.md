@@ -12,5 +12,22 @@
   unit has one part that falls with its size and one that does not (Ferman and Pinto, 2019), which also
   works for one affected unit. It is never narrower than chance in the affected group's own rows allows. In simulations with no effect, 95% intervals held the truth 90 to 98% of
   the time for difference in differences and 93 to 98% for synthetic control.
+- **Totals are not split into random pools.** With one row for each side and month, pools of rows gave an
+  answer that depended on the seed, or an error, and an interval that was far too narrow: 32% to 40% for the
+  British seat belt law, against 9% to 55% now. With fewer than 10 rows in a typical period, each side is
+  one series, and the interval comes from how far the two drifted apart before the change. In 150
+  simulations, it held the truth 93%.
 - **One change date at a time.** Comparing groups that changed at different dates in one regression can
   give the wrong sign.
+
+## Charts
+
+- **Each period, and the total so far, has its own range,** from the same calculation as the main interval. In
+  simulations with no effect, ranges for one period held the truth 94 to 96% of the time, and ranges for the
+  total so far 93 to 99%, for all three methods, with common and rare claims. With one total for each side
+  and rare claims, they are wider than they need to be, and held it 96 to 100% of the time.
+- **A period with no claims still has a range.** Chance is taken from all periods since the change, because no
+  claims in one month would otherwise look like no chance at all.
+- **The range of one period is around what was expected.** That of the total so far is around the effect, so that
+  its last value matches the interval in the title. It needs at least one claim.
+- **Periods before the change have no range,** because the method was fitted to them.
