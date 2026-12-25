@@ -71,7 +71,8 @@ def EstimateReserves(
             ratio of 0.65, as one number or by origin period. The default is the data's own average
             (the Cape Cod method).
         inflation: for the average cost, the yearly rate of past and future claims inflation.
-        recent: average only this many of the latest periods. The default is all of them.
+        recent: average only this many of the latest periods. The default is all of them. The
+            Bayesian model always uses them all.
         tail: growth in cost after the oldest age in the triangle, as 1.02 for 2%.
         simulations: how many outcomes to simulate, for the chain ladder and the Bayesian model. Use
             0 for none, which leaves out the Bayesian model.
@@ -126,6 +127,11 @@ def EstimateReserves(
                     "that variation is in proportion to the amount."
                 )
     if fitted.posterior is not None:
+        if recent is not None:
+            notes.append(
+                f"recent={recent} does not change the Bayesian model, which always uses every "
+                "period."
+            )
         simulated["bayesian"] = fitted.posterior.ultimate * tail - settled
         if fitted.posterior.mixing > _SETTLED:
             notes.append(

@@ -587,3 +587,18 @@ def test_neural_networks_repeat_and_stop_early(policies):
 def test_unknown_settings_are_refused(engine, policies):
     with pytest.raises(ValueError, match="Unknown settings"):
         FitModel(LoadData(policies, "ClaimNb"), engine, params={"max_depth": 3})
+
+
+@pytest.mark.parametrize("engine", ["glm", "gam", "iblm", "ebm"])
+def test_effects_that_add_up_are_in_units_of_the_target(engine):
+    rng = np.random.default_rng(0)
+    group, x = rng.choice(["A", "B"], 3000, p=[0.6, 0.4]), rng.uniform(size=3000)
+    y = 1000 + 300 * (group == "B") + 200 * x + rng.normal(0, 100, 3000)
+    data = LoadData(pl.DataFrame({"group": group, "x": x, "y": y}), "y")
+    model = FitModel(
+        data, engine, objective="gaussian", params={"fits": 1} if engine == "iblm" else None
+    )
+    effects = dict(
+        model.terms.filter(pl.col("feature") == "group").select("level", "coefficient").rows()
+    )
+    assert effects["B"] - effects["A"] == pytest.approx(300, rel=0.05)
