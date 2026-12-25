@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Unpack
 
 import numpy as np
@@ -142,6 +143,16 @@ class Evaluation:
         title = f"{words.pop('target')} by predicted level, low to high"
         words.pop("names")
         return plot_actual_expected(self.lift(bins), "bin", title=title, options=options, **words)
+
+    def save_record(self, path: str | Path) -> Path:
+        """Write a record of the data, the model and these results, for you to complete.
+
+        It is a Markdown file with headings for what only you can say, such as the purpose, the
+        limits and who checked it. An existing file is never replaced.
+        """
+        from modelling_toolkit.evaluation.record import write_record
+
+        return write_record(self, Path(path))
 
     def _words(self, options: ChartOptions) -> dict[str, Any]:
         """What charts call things, using any readable names."""

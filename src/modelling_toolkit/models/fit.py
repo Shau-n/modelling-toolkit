@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import datetime as dt
+import json
+import platform
 from collections.abc import Callable
 from dataclasses import replace
 from functools import partial
@@ -10,7 +13,7 @@ from typing import Any
 import numpy as np
 import polars as pl
 
-from modelling_toolkit.core.cache import run_stage, this_system
+from modelling_toolkit.core.cache import LIBRARIES, library_version, run_stage, this_system
 from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.core.settings import announce, settings
 from modelling_toolkit.data.split import at_random, by_group, latest
@@ -89,10 +92,14 @@ def FitModel(
         announce("Fitting on the test set, so it can no longer be used to compare this model.")
     seed = settings.seed if seed is None else seed
 
+    libraries = libraries_for(engine, params)
+
     def compute() -> tuple[pl.DataFrame, dict[str, Any], bytes]:
-        return fit_dataset(
+        terms, meta, state = fit_dataset(
             train, engine, objective, tweedie_power=tweedie_power, params=params, seed=seed
         )
+        meta["record"] = _describe_fit(train, params, seed, libraries)
+        return terms, meta, state
 
     inputs = [train.fingerprint, engine, objective, tweedie_power, params, seed, wrapper.source]
     artefact = run_stage(
@@ -100,13 +107,33 @@ def FitModel(
         inputs,
         compute,
         code=CODE,
-        libraries=libraries_for(engine, params),
+        libraries=libraries,
         per_system=True,
         force=force,
     )
     model = Model.from_artefact(artefact)
     announce(f"{'Reloaded from cache' if artefact.hit else 'Fitted'}: {model!r}")
     return model
+
+
+def _describe_fit(
+    train: Dataset, params: dict[str, Any], seed: int, libraries: tuple[str, ...]
+) -> dict[str, Any]:
+    """What a reader needs to repeat the fit, for ``Evaluation.save_record``."""
+    names = ("modelling-toolkit", *dict.fromkeys((*LIBRARIES, *libraries)))
+    return {
+        "data": f"{train.name} ({train.stage})",
+        "data_fingerprint": train.fingerprint,
+        "data_notes": train.notes,
+        "excluded": {name: item.reason for name, item in train.roles.excluded.items()},
+        "params": json.loads(json.dumps(params, default=str)),
+        "seed": seed,
+        "fitted_at": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
+        "versions": {
+            "python": platform.python_version(),
+            **{name: library_version(name) for name in names},
+        },
+    }
 
 
 def usable_rows(data: Dataset) -> pl.DataFrame:

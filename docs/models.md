@@ -197,6 +197,9 @@ and asks for it, because it could be classes, ratings or counts.
 Use the test set to check the model you chose. The holdout is for one last check, so it needs
 `final=True`, and each use is logged in the cache folder.
 
+`results.save_record("motor_record.md")` writes the data, settings, versions and results to one file, with
+headings for the purpose, limits and sign-off. See [Australian guidance](professional_guidance.md).
+
 ## Scoring new data
 
 `model.predict(frame)` returns the expected total for each row, or the rate with `per_unit=True`. It

@@ -55,7 +55,7 @@ Imports go one way. The last column says which folders each one uses.
 | **`data/`** | **Loading, cleaning, splitting, and the rules for each column** | `core` |
 | `data/readers.py` | File formats | |
 | `data/parse.py` | Types for data that arrived as text | |
-| `data/roles.py` | Exposure, time, identifier and leakage rules, with their thresholds | |
+| `data/roles.py` | Exposure, time, identifier, leakage and protected attribute rules, with their thresholds | |
 | `data/association.py` | Exact copies of the target, and how strongly a column alone predicts it | |
 | `data/load.py`, `clean.py`, `split.py` | The stages | |
 | `data/decisions.py` | The decisions file, and how new data differs from it | |
@@ -82,6 +82,7 @@ Imports go one way. The last column says which folders each one uses.
 | `evaluation/compare.py` | `CompareModels`, its intervals and double lift | |
 | `evaluation/evaluate.py` | `EvaluateModel`, its tables and the holdout log | |
 | `evaluation/coverage.py` | What `EvaluateModel` returns for quantiles | |
+| `evaluation/record.py` | The model record that `save_record` writes | |
 | `evaluation/bins.py`, `plots.py` | Bins of equal exposure, and charts | |
 | **`workflow.py`** | **`BuildModel`** | `evaluation` |
 | **`causal/`** | **Possible causes, and the effect of a change** | `models`, `data` |
@@ -100,6 +101,8 @@ Imports go one way. The last column says which folders each one uses.
 | `reserving/methods.py`, `bootstrap.py` | The reserving methods, Mack's standard error and the simulation | |
 | `reserving/bayes.py` | The Bayesian reserving model and its sampler | |
 | `reserving/estimate.py` | `EstimateReserves`, and the `Reserves` it returns | |
+| `reserving/provision.py` | Discounting, expenses, a margin and sensitivities | |
+| `reserving/reconcile.py` | Why a reserve moved since the last valuation | |
 | `reserving/explain.py`, `plot.py` | Reserves in words, and the charts | |
 | **`severity/`** | **Claim size curves** | `core` |
 | `severity/curves.py` | The severity curves and their tail: shares above, quantiles and limited means | |
