@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from functools import cached_property
 from typing import TYPE_CHECKING, Any, Unpack
 
@@ -13,6 +13,7 @@ from modelling_toolkit.core.cache import read_frame, run_stage
 from modelling_toolkit.core.checks import did_you_mean, expect_dataset
 from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.core.settings import announce, settings
+from modelling_toolkit.severity.checks import RANGE, compare_amounts, compare_starts
 from modelling_toolkit.severity.curves import CURVES, SeverityCurve
 from modelling_toolkit.severity.estimate import (
     FEWEST_FOR_TAIL,
@@ -33,7 +34,6 @@ CODE = ("core", "severity")
 LIBRARIES = ("polars", "numpy", "scipy")
 
 _DRAWS = 1000
-_RANGE = (0.025, 0.975)
 _FEWEST_AT_RISK = 30
 _MANY_AT_TOP = 5  # claims at the very largest amount, which seldom repeats without a limit
 
@@ -85,7 +85,11 @@ def FitSeverity(
     inputs = [claims.fingerprint, limit, deductible, curve, large_from, seed]
     artefact = run_stage("severity", inputs, compute, code=CODE, libraries=LIBRARIES, force=force)
     observed = artefact.frame if artefact.frame is not None else read_frame(artefact.path)
-    severity = Severity(observed, artefact.meta, artefact.blob)
+
+    def compare() -> tuple[pl.DataFrame, dict[str, Any]]:
+        return _compare_starts(claims, limit, deductible, artefact.meta, seed), {}
+
+    severity = Severity(observed, artefact.meta, artefact.blob, (inputs, compare))
     announce(f"{'Reloaded from cache' if artefact.hit else 'Fitted'}: {severity!r}")
     return severity
 
@@ -95,14 +99,19 @@ class Severity:
 
     ``curves`` compares the curves that were tried. ``observed`` has the claims themselves: the
     share larger than each amount, allowing for limits and deductibles, and the number.
+    ``claims_behind`` is how many claims of known size would give a share as sure as this one.
 
     Ranges are approximate 95% ranges for the fit. They do not cover a change in future claims, such
     as inflation, or a kind of large claim that has not happened yet.
     """
 
-    def __init__(self, observed: pl.DataFrame, meta: dict[str, Any], draws: bytes) -> None:
+    def __init__(
+        self, observed: pl.DataFrame, meta: dict[str, Any], draws: bytes,
+        starts: tuple[list[Any], Callable[[], tuple[pl.DataFrame, dict[str, Any]]]],
+    ) -> None:  # fmt: skip
         self.observed = observed
         self.meta = meta
+        self._starts = starts
         self._size = meta["size"]
         start = np.inf if meta["large_from"] is None else meta["large_from"] / self._size
         best = np.array([meta["best"]])
@@ -141,7 +150,7 @@ class Severity:
             raise ValueError("one_in must be more than 1.")
         levels = 1 - 1 / np.array(one_in, dtype=float)
         amounts = self._curve.quantile(levels)[0] * self._size
-        low, high = np.quantile(self._draws.quantile(levels), _RANGE, axis=0) * self._size
+        low, high = np.quantile(self._draws.quantile(levels), RANGE, axis=0) * self._size
         return pl.DataFrame({
             "one_in": pl.Series(one_in, dtype=pl.Float64), "amount": amounts, "low": low,
             "high": high, "claims_above": [self._claims_above(amount) for amount in amounts],
@@ -184,7 +193,7 @@ class Severity:
             factor = (best / best[:, [-1]])[0, :-1]
             spread = (draws / draws[:, [-1]])[:, :-1]
         # With an infinite mean, unlimited cover has no finite price, whatever it is compared with.
-        low, high = np.quantile(np.nan_to_num(spread, nan=np.inf), _RANGE, axis=0, method="nearest")
+        low, high = np.quantile(np.nan_to_num(spread, nan=np.inf), RANGE, axis=0, method="nearest")
         return pl.DataFrame(
             {
                 "deductible": [float(d) for d, _ in pairs], "limit": [limit for _, limit in pairs],
@@ -194,19 +203,81 @@ class Severity:
             schema_overrides={"limit": pl.Float64},
         )  # fmt: skip
 
-    def plot(self, **options: Unpack[ChartOptions]) -> Chart:
-        """Chart the share of claims above each amount, fitted and observed.
+    def compare_amounts(self, points: int = 60) -> pl.DataFrame:
+        """Claims beside the amount that the curve gives for the same share of claims.
 
-        ``options`` are those of every chart: see docs/charts.md.
+        ``low`` and ``high`` are where the actual amount would fall 95% of the time if the curve
+        was right. The smallest 1% of claims are left out.
         """
+        if points < 2:
+            raise ValueError("points must be 2 or more.")
+        first = self.meta["share_at_first"]
+        return compare_amounts(self.observed, first, self._curve, self._size, points)
+
+    def compare_large_from(self) -> pl.DataFrame:
+        """The shape of the tail for each amount that ``large_from`` could be, with its range.
+
+        ``chosen`` marks the one in use. For higher ones, ``change`` is how much the shape differs
+        from it, with a range that allows for the claims they share. It is worked out from the
+        claims alone, without the lean towards a typical shape that every fit here has.
+        """
+        inputs, compute = self._starts
+        artefact = run_stage("severity_starts", inputs, compute, code=CODE, libraries=LIBRARIES)
+        table = artefact.frame if artefact.frame is not None else read_frame(artefact.path)
+        if not self._curve.has_tail:
+            return table
+        # The range of the tail in use is the one that this result reports everywhere else.
+        low, high = np.quantile(self._draws.values[:, -2], RANGE)
+        return table.with_columns(
+            pl.when("chosen").then(value).otherwise(name).alias(name)
+            for name, value in (("low", low), ("high", high))
+        )
+
+    # --- Charts. The options are those of every chart: see docs/charts.md ---
+
+    def plot(self, **options: Unpack[ChartOptions]) -> Chart:
+        """How often a claim is above each amount, fitted and observed."""
         from modelling_toolkit.severity.plot import plot_severity
 
         return plot_severity(self, options=options)
 
+    def plot_fit(self, **options: Unpack[ChartOptions]) -> Chart:
+        """Whether the curve fits: ``compare_amounts``, with the range to expect."""
+        from modelling_toolkit.severity.plot import plot_fit
+
+        return plot_fit(self.compare_amounts(), self.meta, options=options)
+
+    def plot_factors(
+        self,
+        limits: Sequence[float | None],
+        deductibles: Sequence[float] = (0,),
+        *,
+        base_limit: float | None | str = "first",
+        base_deductible: float | str = "first",
+        **options: Unpack[ChartOptions],
+    ) -> Chart:
+        """What a higher limit costs: ``factors``, with a line for each deductible."""
+        from modelling_toolkit.severity.plot import plot_factors
+
+        table = self.factors(
+            limits, deductibles, base_limit=base_limit, base_deductible=base_deductible
+        )
+        base = (
+            float(deductibles[0] if base_deductible == "first" else base_deductible),
+            limits[0] if base_limit == "first" else base_limit,
+        )
+        return plot_factors(table, self.meta, base, options=options)
+
+    def plot_large_from(self, **options: Unpack[ChartOptions]) -> Chart:
+        """Where large claims should start: ``compare_large_from``. It fits about 15 tails."""
+        from modelling_toolkit.severity.plot import plot_large_from
+
+        return plot_large_from(self.compare_large_from(), self.meta, options=options)
+
     def range_above(self, amounts: Sequence[float]) -> tuple[np.ndarray, np.ndarray]:
         """The range for ``share_above`` at each amount, as low and high."""
         found = self._draws.share_above(np.array(amounts) / self._size)
-        low, high = np.quantile(found, _RANGE, axis=0)
+        low, high = np.quantile(found, RANGE, axis=0)
         return low, high
 
     def _claims_above(self, amount: float) -> int:
@@ -227,7 +298,7 @@ class Severity:
         lines = [f"Claim size {meta['target']} in {meta['name']!r}, {meta['n_claims']:,} claims"]
         if self._curve.has_tail:
             shape = meta["best"][-2]
-            low, high = np.quantile(self._draws.values[:, -2], _RANGE)
+            low, high = np.quantile(self._draws.values[:, -2], RANGE)
             lines += [
                 f"  ordinary claims: {meta['curve']}",
                 f"  large claims: the {meta['n_large']:,} above {_money(meta['large_from'])}, "
@@ -320,7 +391,18 @@ def _fit(
         "notes": notes,
     }  # fmt: skip
     fitted = SeverityCurve(chosen, start, best[None, :])
-    return _observed(claims, fitted, size), meta, np.ascontiguousarray(draws).tobytes()
+    observed, meta["share_at_first"] = _observed(claims, fitted, size)
+    return observed, meta, np.ascontiguousarray(draws).tobytes()
+
+
+def _compare_starts(
+    data: Dataset, limit: str | float | None, deductible: str | float | None,
+    meta: dict[str, Any], seed: int,
+) -> pl.DataFrame:  # fmt: skip
+    amount, deductibles, censored, _ = _read_claims(data, limit, deductible)
+    size, start = meta["size"], meta["large_from"]
+    claims = Claims.of(amount, deductibles, censored).scaled(size)
+    return compare_starts(claims, np.inf if start is None else start / size, size, seed)
 
 
 def _read_claims(
@@ -380,12 +462,12 @@ def _read_claims(
     return amount, deductibles, censored, notes
 
 
-def _observed(claims: Claims, fitted: SeverityCurve, size: float) -> pl.DataFrame:
+def _observed(claims: Claims, fitted: SeverityCurve, size: float) -> tuple[pl.DataFrame, float]:
     """The share of losses above each amount in the data, allowing for limits and deductibles.
 
     This is the product-limit estimate: at each amount, the share of claims that got no further,
     among those that could have been seen there. It starts where there are enough claims to compare,
-    at the share that the curve gives.
+    at the share that the curve gives, which is returned too.
     """
     amounts, place = np.unique(claims.amount, return_inverse=True)
     ended = np.bincount(place, claims.count * ~claims.censored)
@@ -399,11 +481,27 @@ def _observed(claims: Claims, fitted: SeverityCurve, size: float) -> pl.DataFram
     first = int(np.argmax(at_risk >= min(_FEWEST_AT_RISK, at_risk.max())))
     entry = max(claims.deductible.min(), amounts[first - 1] if first else 0)
     level = fitted.share_above([entry / size])[0, 0]
-    share[first:] = level * np.cumprod(1 - ended[first:] / at_risk[first:])
+    kept = np.cumprod(1 - ended[first:] / at_risk[first:])
+    share[first:] = level * kept
     above = total.sum() - np.cumsum(total)
-    return pl.DataFrame(
-        {"amount": amounts, "share_above": share, "claims_above": above.astype(np.int64)}
-    ).with_columns(pl.col("share_above").fill_nan(None))
+    behind = np.full(len(amounts), np.nan)
+    behind[first:] = _claims_behind(ended[first:], at_risk[first:], kept)
+    observed = pl.DataFrame({
+        "amount": amounts, "share_above": share, "claims_above": above.astype(np.int64),
+        "claims_behind": behind,
+    })  # fmt: skip
+    observed = observed.with_columns(pl.col("share_above", "claims_behind").fill_nan(None))
+    return observed, float(level)
+
+
+def _claims_behind(ended: np.ndarray, at_risk: np.ndarray, kept: np.ndarray) -> np.ndarray:
+    """How many claims of known size would give each share as surely, from Greenwood's variance."""
+    with np.errstate(divide="ignore", invalid="ignore"):
+        variance = np.cumsum(ended / (at_risk * (at_risk - ended)))
+        behind = pl.Series((1 - kept) / (kept * variance)).fill_nan(None)
+    behind = behind.set(behind.is_infinite() | (behind <= 0), None)
+    # The last share is 0, and the first may be 1. Neither has a variance of its own.
+    return behind.forward_fill().backward_fill().fill_null(float(at_risk.max())).to_numpy()
 
 
 def _money(amount: float) -> str:

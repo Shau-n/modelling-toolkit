@@ -66,6 +66,35 @@ the first of each unless you set `base_limit` and `base_deductible`. For the sam
 - **For a large loss loading,** model claims capped at 100,000 and multiply by
   `severity.factors([None], base_limit=100_000)`.
 
+## Charts
+
+```python
+severity.plot()
+severity.plot_fit()
+severity.plot_factors([100_000, 250_000, 1_000_000, None], deductibles=[0, 10_000, 50_000])
+severity.plot_large_from()
+```
+
+| Chart | Question it answers | Its table |
+| --- | --- | --- |
+| `plot()` | How often is a claim above each amount, and where does the data run out? | The curve and its range |
+| `plot_fit()` | Does the curve fit? | `compare_amounts()` |
+| `plot_factors()` | What does a higher limit cost? | `factors()` |
+| `plot_large_from()` | Where should large claims start? | `compare_large_from()` |
+
+- **In `plot()`,** the curve is dashed beyond the largest claim, where nothing in the data supports it. The title
+  gives the rarest amount that at least 10 claims are above.
+- **In `plot_fit()`,** dots on the line are a perfect fit. The range shows how far they would stray by chance. With
+  thousands of claims it is very narrow, so small misses fall outside it. The title names the one that costs
+  most, and its size says whether it matters.
+- **In `plot_factors()`,** a pale range means that fewer than 10 claims in your data are larger, so the factor rests on
+  the shape of the tail. It takes the same `base_limit` and `base_deductible` as `factors`.
+- **In `plot_large_from()`,** look for the lowest start from which the dots stay level. If the title says that the
+  tail is clearly heavier or lighter from a higher start, try that as `large_from`. "No clear difference" does not
+  prove that the start is right, most of all with few large claims.
+
+They take the [same options as every chart](charts.md).
+
 ## How far to trust the tail
 
 **`claims_above` is the column to read first.** It counts the claims in your data that are larger. Below
