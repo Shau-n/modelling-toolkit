@@ -70,15 +70,18 @@ class Engine:
 
     # Packages, by the names pip knows them by, whose upgrade should refresh cached results
     libraries: tuple[str, ...] = ()
-    # Slow engines can work out their training figures on a sample of this many rows.
+    # For engines that are slow to score: the most rows to predict while searching for features, or
+    # to work out training figures on
     checked_rows: int | None = None
     # True if the engine matches the total itself, so that ``FitModel`` leaves the total alone
     matches_total = False
-    # Cheaper settings, for the extra fits that a search for interactions needs
+    # Cheaper settings, for the extra fits that ``+ features`` and ``+ interactions`` need
     quick: dict[str, Any] = {}
     # True if the engine reads ``params["interactions"]`` itself. Otherwise ``WithInteractions``
     # takes that setting out and corrects the engine's predictions.
     own_interactions = False
+    # True if the engine splits columns itself, and so has no use for averages of the target
+    trees = False
 
     @property
     def depends_on(self) -> tuple[str, ...]:
@@ -96,9 +99,8 @@ class Engine:
 
 
 ENGINES: dict[str, Engine] = {}
-# What can follow an engine's name, as in "glm + interactions". Each is a setting with an "auto"
-# value.
-EXTRAS = ("interactions",)
+# What can follow an engine's name, as in "glm + features". Each is a setting with an "auto" value.
+EXTRAS = ("features", "interactions")
 
 
 def engine(name: str) -> Callable[[type[Engine]], type[Engine]]:
@@ -121,7 +123,7 @@ def find_engine(name: str) -> Engine:
 
 
 def read_specification(engine: str, params: dict[str, Any] | None) -> tuple[str, dict[str, Any]]:
-    """Read "glm + interactions" as the glm engine with ``interactions="auto"`` in its params."""
+    """Read "glm + features" as the glm engine with ``features="auto"`` among its params."""
     name, *extras = (part.strip() for part in engine.split("+"))
     find_engine(name)
     if unknown := [extra for extra in extras if extra not in EXTRAS]:

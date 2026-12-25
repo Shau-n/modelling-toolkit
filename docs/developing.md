@@ -55,6 +55,8 @@ change anywhere flows through to everything after it.
 | `data/derive.py` | `Dataset.with_frame` |
 | `models/objectives.py` | Target distributions, their deviance, and how one is inferred |
 | `models/encoding.py` | What is learned about features, and matching new data to it |
+| `models/features.py` | Features made from other columns: their names, what they learn, and rebuilding them |
+| `models/feature_search.py` | What `+ features` does: finding the ones an engine needs |
 | `models/engines.py` | `Engine`, the interface for modelling libraries, and the list of engines |
 | `models/glm.py`, `xgb.py`, `lgbm.py`, `cat.py`, `mean.py` | The engines. `mean` has no factors |
 | `models/ebm.py`, `kumo.py`, `networks.py`, `bayes.py` | EBM, Kumo Tabular, TabM and the plain neural network, and the Bayesian network |
@@ -113,9 +115,11 @@ does the parsing, so that upgrading it refreshes the cache.
 6. Record its first results with `uv run python tests/reference_models.py --update`. On Linux,
    `uv run python tests/test_systems.py name` saves a small model for the check on Windows.
 
-Every engine gets `+ interactions` without any work. `Engine` has settings for unusual cases: cheaper
-extra fits (`quick`), interactions of its own (`own_interactions`, as in `models/glm.py`), or slow scoring
-(as in `models/kumo.py`).
+`+ features` and `+ interactions` work with it straight away, and the tests try both on every engine.
+`Engine` lists the optional settings, such as cheaper extra fits for those searches (`quick`).
+
+**A kind of feature:** give it a name format and its arithmetic in `models/features.py`, then add it to
+`candidates` in `models/feature_search.py`. Whatever it learns must be JSON.
 
 **A stage:** write a `compute` function that returns a frame and a metadata dictionary, then call
 `run_stage`. `data/clean.py` is the shortest example.
@@ -166,6 +170,14 @@ the shortest working example. Keep reasons and measurements in "Design choices" 
 - **PyTorch for the CPU.** `uv` takes it from PyTorch's own index, because the build on PyPI for Linux
   brings 5 GB of graphics card libraries. With `pip` on Linux, add
   `--extra-index-url https://download.pytorch.org/whl/cpu`.
+- **Which features `+ features` tries.** Seven kinds from Kaggle solutions were tested on 68 public
+  datasets. Arithmetic, comparisons with a group and target averages of pairs helped. How common a
+  category is, target averages of one column and counts of gaps did not. Triples of columns gained the
+  GLM a little and hurt XGBoost.
+- **Target averages are searched in two halves.** Each half's averages come from the other, and a fold
+  is only judged against its own half. With ordinary folds, 7 of 40 samples with nothing to find
+  passed the test.
+- **The search uses up to 500,000 rows.** With 50,000, it found nothing on French motor claims.
 - **Rebalancing.** Models with a log link are scaled so that total expected equals total actual on
   the training data. Boosting and non-canonical GLMs do not guarantee this by themselves.
 - **Scaled targets.** Gamma, Tweedie and Gaussian targets are divided by a typical size before

@@ -36,6 +36,7 @@ _ALMOST_GAMMA = 1.99
 @engine("catboost")
 class CatBoost(Boosting):
     libraries = ("catboost",)
+    trees = True
 
     def fit_once(self, task: Task) -> Fitted:
         cb = require("catboost")

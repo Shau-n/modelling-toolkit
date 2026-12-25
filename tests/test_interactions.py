@@ -283,5 +283,5 @@ def test_ebm_finds_and_takes_pairs_in_its_own_way():
 
 def test_names_what_can_follow_an_engine():
     data = LoadData(simulate(n=500), "y")
-    with pytest.raises(ValueError, match="Cannot add 'magic' to glm. Available: interactions"):
+    with pytest.raises(ValueError, match="Cannot add 'magic' to glm. Available: features"):
         FitModel(data, "glm + magic")

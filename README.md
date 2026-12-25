@@ -92,6 +92,7 @@ Every decision can be overridden. `help(LoadData)` lists the options for a step.
 | --- | --- |
 | [Data](docs/data.md) | Settle which columns to use, refresh the data, or add your own features |
 | [Models](docs/models.md) | Choose an engine, read a comparison, or change settings |
+| [Features](docs/features.md) | Find ratios, group comparisons and target averages that improve a model |
 | [Interactions](docs/interactions.md) | Find pairs of features that matter together, with any engine |
 | [Possible causes](docs/causes.md) | See which columns add information about the target, and which only move with them |
 | [Developing](docs/developing.md) | Change or extend the toolkit |
