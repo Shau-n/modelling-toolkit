@@ -20,7 +20,7 @@ from modelling_toolkit import (
 from modelling_toolkit.core import cache
 from modelling_toolkit.models import engines
 from modelling_toolkit.models.encoding import encode, learn_encoding
-from modelling_toolkit.models.engines import ebm, glm
+from modelling_toolkit.models.engines import ebm, glm, iblm
 from modelling_toolkit.models.objectives import infer_objective
 
 ENGINES = [engine for engine in EXAMPLES if engine != "mean"]
@@ -466,6 +466,65 @@ def test_ebm_predicts_as_its_own_library_does(policies, monkeypatch):
     curve = model.terms.filter(pl.col("feature") == "Region")
     assert set(curve["level"].drop_nulls()) == {"North", "South", "East"}
     assert curve["exposure_share"].sum() == pytest.approx(1)
+
+
+def crossing(n: int = 20_000) -> pl.DataFrame:
+    """``age`` works in opposite directions in two regions, and ``fuel`` acts alone."""
+    rng = np.random.default_rng(0)
+    age, exposure = rng.uniform(18, 80, n), rng.uniform(0.2, 1, n)
+    north, diesel = rng.random(n) < 0.5, rng.random(n) < 0.4
+    rate = 0.3 * np.exp(np.where(north, 1, -1) * (age - 49) / 31 + 0.4 * diesel)
+    return pl.DataFrame(
+        {
+            "claims": rng.poisson(rate * exposure),
+            "exposure": exposure,
+            "age": age,
+            "region": np.where(north, "North", "South"),
+            "fuel": np.where(diesel, "diesel", "petrol"),
+        }
+    )
+
+
+def test_iblm_learns_what_the_glm_misses_and_shows_where():
+    train, test, _ = SplitData(LoadData(crossing(), "claims"))
+    explained = {
+        name: EvaluateModel(FitModel(train, name), test).metrics["deviance_explained"]
+        for name in ("glm", "iblm")
+    }
+    assert explained["iblm"] > explained["glm"] + 0.05
+    terms = FitModel(train, "iblm").terms
+    spread = terms.select("feature", wide=pl.col("varies_to") / pl.col("varies_from"))
+    widest = dict(spread.group_by("feature").agg(pl.col("wide").max()).rows())
+    assert min(widest["age"], widest["region"]) > 1.5 > 1.2 > widest["fuel"]
+
+
+def test_iblm_starts_from_the_glm_and_its_corrections_add_up():
+    """The GLM's relativity and each SHAP value multiply to the prediction."""
+    frame = crossing(4000).with_columns(age=pl.when(pl.col("age") > 25).then("age"))
+    data = LoadData(frame, "claims")
+    model = FitModel(data, "iblm", params={"prior_sd": 0.5})
+    plain = FitModel(data, "glm", params={"prior_sd": 0.5})
+    before = plain.terms["relativity"].to_numpy()
+    assert model.terms["glm_relativity"].to_numpy() == pytest.approx(before)
+    assert model.terms["level"].to_list() == plain.terms["level"].to_list()
+    assert model.terms.filter("is_base")["relativity"].to_list() == [1, 1, 1]
+
+    inputs, _ = encode(frame, model.encoding)
+    trees = model._state.split(b"\n", 1)[1]
+    shap = iblm._corrections(trees, inputs, model.encoding, by_feature=True)
+    start = plain.predict(frame, per_unit=True).to_numpy() / plain.meta["balance"]
+    ours = model.predict(frame, per_unit=True).to_numpy() / model.meta["balance"]
+    assert ours == pytest.approx(start * np.exp(shap.sum(axis=1)), rel=1e-5)
+
+    fuel, weight = frame["fuel"].to_numpy(), frame["exposure"].to_numpy()
+    average = {
+        level: np.average(shap[fuel == level, 2], weights=weight[fuel == level])
+        for level in ("diesel", "petrol")
+    }
+    row = model.terms.filter(pl.col("level") == "diesel").to_dicts()[0]
+    expected = row["glm_relativity"] * np.exp(average["diesel"] - average["petrol"])
+    assert model.encoding.features[2] == "fuel"
+    assert row["relativity"] == pytest.approx(expected)
 
 
 def test_kumo_learns_the_claim_rate_for_each_unit_of_exposure():

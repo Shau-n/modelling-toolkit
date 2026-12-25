@@ -190,6 +190,14 @@ the shortest working example. Keep reasons and measurements in "Design choices" 
   fitting, so defaults such as XGBoost's `min_child_weight` do not depend on currency or units.
 - **The GLM prior.** `alpha = dispersion / (prior_sd² × total weight)` makes the ridge penalty a
   normal prior on each effect. Its strength relative to the data falls as the data grows.
+- **IBLM trains on actual / expected,** with weights that give the same gradients as starting from the GLM.
+  Giving XGBoost the GLM as its starting point (`base_margin`) makes it score every earlier tree again in
+  each round (version 3.5). One fit on 406,808 policies then took over 2 minutes, not 11 seconds.
+- **IBLM's GLM sees the rows that stop the trees.** Fitting another GLM without them gave more trees, which helped
+  where there was much to correct and hurt where there was little. This way is simpler and more cautious.
+- **IBLM against the others** on 12 insurance datasets, with 5 folds and up to 40,000 rows: clearly better than the
+  GLM on 4 and never clearly worse. It was clearly worse than XGBoost on 4 and never clearly better. Its
+  adjusted relativities alone, without the trees, predicted French claims slightly worse than the GLM.
 - **Interactions are found inside each fit,** so every fold of a comparison searches again. The GLM fits
   its pairs together with its main effects. For other engines, a pair is a correction to the
   predictions, because that needs nothing from the library and works for engines added later.

@@ -61,7 +61,7 @@ class Boosting(Engine):
     def predict(
         self, state: bytes, inputs: Inputs, encoding: Encoding, objective: Objective
     ) -> np.ndarray:
-        parts = [self.predict_once(s, inputs, encoding, objective) for s in _separate(state)]
+        parts = [self.predict_once(s, inputs, encoding, objective) for s in separate_fits(state)]
         return np.mean(parts, axis=0)
 
     def fit_once(self, task: Task) -> Fitted:
@@ -78,7 +78,8 @@ def _join(states: list[bytes]) -> bytes:
     return _AVERAGED + sizes + b"\n" + b"".join(states)
 
 
-def _separate(state: bytes) -> list[bytes]:
+def separate_fits(state: bytes) -> list[bytes]:
+    """The state of each fit in an average."""
     if not state.startswith(_AVERAGED):
         return [state]
     header, body = state.removeprefix(_AVERAGED).split(b"\n", 1)
