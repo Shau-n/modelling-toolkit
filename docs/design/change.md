@@ -14,3 +14,14 @@
   the time for difference in differences and 93 to 98% for synthetic control.
 - **One change date at a time.** Comparing groups that changed at different dates in one regression can
   give the wrong sign.
+
+## Charts
+
+- **Each period, and the total so far, has its own range,** from the same calculation as the main interval. In
+  simulations with no effect, ranges for one period held the truth 94 to 96% of the time, and ranges for the
+  total so far 93 to 99%, for all three methods, with common and rare claims. The main interval is unchanged.
+- **A period with no claims still has a range.** Chance is taken from all periods since the change, because no
+  claims in one month would otherwise look like no chance at all.
+- **The range of one period is around what was expected.** That of the total so far is around the effect, so that
+  its last value matches the interval in the title. It needs at least one claim.
+- **Periods before the change have no range,** because the method was fitted to them.
