@@ -143,13 +143,16 @@ class Model:
 
 
 def LoadModel(path: str | Path) -> Model:
-    """Read a model written by ``Model.save``."""
+    """Read a model written by ``save``, from ``FitModel`` or ``FitQuantiles``."""
+    from modelling_toolkit.models.quantiles import QuantileModel
+
     with zipfile.ZipFile(path) as archive:
         header = json.loads(archive.read("model.json"))
         if header["version"] != FILE_VERSION:
             raise ValueError(f"{path} uses model file version {header['version']}, not supported.")
         terms = pl.read_parquet(io.BytesIO(archive.read("terms.parquet")))
-        model = Model(header["fingerprint"], header["meta"], terms, archive.read("state.bin"))
+        kind = QuantileModel if header["meta"]["objective"] == "quantile" else Model
+        model = kind(header["fingerprint"], header["meta"], terms, archive.read("state.bin"))
     fitted_on = model.meta.get("system")
     if fitted_on not in (None, this_system()):
         announce(

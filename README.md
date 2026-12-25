@@ -95,6 +95,7 @@ Every decision can be overridden. `help(LoadData)` lists the options for a step.
 | [Your own engines](docs/engines.md) | Use a private model type, kept outside the toolkit |
 | [Features](docs/features.md) | Find ratios, group comparisons and target averages that improve a model |
 | [Interactions](docs/interactions.md) | Find pairs of features that matter together, with any engine |
+| [Quantiles](docs/quantiles.md) | Predict how large a claim could be, such as its 90th percentile |
 | [Possible causes](docs/causes.md) | See which columns add information about the target, and which only move with them |
 | [Developing](docs/developing.md) | Change or extend the toolkit |
 | [`motor_pricing.py`](examples/motor_pricing.py) | See frequency and severity models combined into a price |

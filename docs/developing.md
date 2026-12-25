@@ -64,10 +64,12 @@ change anywhere flows through to everything after it.
 | `models/ridge.py` | The penalised regression that fits the GLM and interactions |
 | `models/boosting.py` | What the boosting engines share, and averaging of fits |
 | `models/fit.py`, `models/model.py` | `FitModel`, and the `Model` it returns |
+| `models/quantiles.py` | `FitQuantiles`, and the `QuantileModel` it returns |
 | `models/metrics.py` | Gini, deviance and other summary statistics |
 | `models/crossfit.py` | Folds, and predictions for rows a model was not fitted on |
 | `evaluation/compare.py` | `CompareModels`, its intervals and double lift |
 | `evaluation/evaluate.py` | `EvaluateModel`, its tables and the holdout log |
+| `evaluation/coverage.py` | What `EvaluateModel` returns for quantiles |
 | `evaluation/bins.py`, `plots.py` | Bins of equal exposure, and charts |
 | `causal/encode.py` | Columns as numbers, and how they vary together in each half of the data |
 | `causal/graph.py` | The search for a graph, and which of its arrows are settled |
@@ -205,6 +207,22 @@ the shortest working example. Keep reasons and measurements in "Design choices" 
 - **Intervals for a comparison** come from the difference in deviance on each row, added up by
   customer. In a simulation with 1 to 8 rows for each customer, the 95% interval held the true
   value 94% of the time, against 86% when every row was treated as independent.
+- **Quantiles come from one XGBoost model each,** fitted to logs. Nine methods were compared on 11 public sets
+  of claim amounts, with up to 8,000 claims, 3 folds and levels from 50% to 99%. Loss removed, averaged
+  over the levels and sets:
+
+  | Method | Loss removed |
+  | --- | --- |
+  | One XGBoost model for each quantile | 20.3% |
+  | One small neural network for all quantiles | 20.5% |
+  | A penalised linear model for each quantile | 18.5% |
+  | XGBoost's mean times one quantile of actual / expected | 17.2% |
+  | The GLM's mean times the same | 14.3% |
+
+  The network's lead is too small to matter, and it needs PyTorch. One XGBoost model for all quantiles
+  removed 19.2%, but was worse than no factors at 99% on 7 of the 11 sets. Fitting each quantile to the
+  errors of a mean model removed 20.7%, which did not justify a second model. Leaves grow with the
+  level, to hold about 10 rows beyond it.
 - **Causes are searched for with one covariance matrix.** Numbers enter as three curves of their rank
   and categories as levels, so mixed and curved data work and rows cost little. The search is BOSS
   (Andrews et al., 2023) with basis functions (Ramsey et al., 2025). On purely categorical networks, a

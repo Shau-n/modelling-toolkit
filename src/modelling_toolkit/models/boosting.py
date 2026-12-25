@@ -56,12 +56,12 @@ class Boosting(Engine):
                 info[name] = float(np.mean([part.info[name] for part in parts]))
         terms = pl.concat(part.terms for part in parts).group_by("feature", maintain_order=True)
         terms = terms.agg(pl.col("importance").mean()).sort("importance", descending=True)
-        return Fitted(_join([part.state for part in parts]), terms, info)
+        return Fitted(join_states([part.state for part in parts]), terms, info)
 
     def predict(
         self, state: bytes, inputs: Inputs, encoding: Encoding, objective: Objective
     ) -> np.ndarray:
-        parts = [self.predict_once(s, inputs, encoding, objective) for s in _separate(state)]
+        parts = [self.predict_once(s, inputs, encoding, objective) for s in separate_states(state)]
         return np.mean(parts, axis=0)
 
     def fit_once(self, task: Task) -> Fitted:
@@ -73,12 +73,12 @@ class Boosting(Engine):
         raise NotImplementedError
 
 
-def _join(states: list[bytes]) -> bytes:
+def join_states(states: list[bytes]) -> bytes:
     sizes = json.dumps([len(state) for state in states]).encode()
     return _AVERAGED + sizes + b"\n" + b"".join(states)
 
 
-def _separate(state: bytes) -> list[bytes]:
+def separate_states(state: bytes) -> list[bytes]:
     if not state.startswith(_AVERAGED):
         return [state]
     header, body = state.removeprefix(_AVERAGED).split(b"\n", 1)

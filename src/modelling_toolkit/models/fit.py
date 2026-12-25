@@ -169,7 +169,7 @@ def fit_dataset(
         # relative to one another.
         weight=weight if objective.name == "poisson" else weight / weight.mean(),
         objective=objective,
-        validation=lambda fold=0: _validation_rows(train, frame, seed, fold),
+        validation=lambda fold=0: validation_rows(train, frame, seed, fold),
         params=params,
         seed=seed,
     )
@@ -264,7 +264,7 @@ def _scale(objective: Objective, rate: np.ndarray, weight: np.ndarray) -> float:
     return float(mean)
 
 
-def _validation_rows(train: Dataset, frame: pl.DataFrame, seed: int, fold: int = 0) -> np.ndarray:
+def validation_rows(train: Dataset, frame: pl.DataFrame, seed: int, fold: int = 0) -> np.ndarray:
     """Rows for early stopping, chosen the way ``SplitData`` would choose them.
 
     By time, these are the latest rows whatever the fold. Otherwise each fold is a different fifth.
