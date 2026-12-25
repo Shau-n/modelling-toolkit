@@ -38,6 +38,10 @@ You are asked, with "Decision needed", about two kinds of column:
 - **An identifier with few values,** such as `broker_id`. It is **left out** until you answer. If you
   keep it, it is used as a category and never as a number.
 
+**A second date,** such as when a claim was reported, is used but pointed out. New rows have later dates
+than any in training, so replace it with the days since the first date. In
+[`claim_triage.py`](../examples/claim_triage.py) that took predictions from 17% too low to within 1%.
+
 Weaker leaks are not asked about. `train.strongest` ranks every feature by how well it predicts
 alone, so read the top of it.
 

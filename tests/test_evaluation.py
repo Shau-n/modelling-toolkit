@@ -182,3 +182,16 @@ def test_large_claims_alone_do_not_make_a_group_stand_out():
     train, test, _ = SplitData(LoadData(frame, "y"))
     model = FitModel(train, "glm", objective="tweedie")
     assert not EvaluateModel(model, test).ae_by_feature()["stands_out"].any()
+
+
+def test_groups_dates_by_the_calendar():
+    rng = np.random.default_rng(0)
+    start = np.datetime64("2020-01-01")
+    for days, groups in ((300, 10), (1500, 17), (4000, 11)):
+        dates = pl.Series(start + rng.integers(0, days, 3000)).cast(pl.Date)
+        frame = pl.DataFrame({"date": dates, "x": rng.normal(size=3000), "y": rng.poisson(1, 3000)})
+        data = LoadData(frame, "y")
+        table = EvaluateModel(FitModel(data, "mean", objective="poisson"), data).ae_by("date")
+        assert table.height == groups
+        assert table["date"][0] == "2020-01-01"
+        assert table["rows"].sum() == 3000

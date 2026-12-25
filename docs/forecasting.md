@@ -35,6 +35,8 @@ Data: [Queensland Government](https://www.data.qld.gov.au/dataset/crash-data-fro
 **Read the line about past tests first.** If the forecast hardly beats repeating the last year, the
 history says little about the future.
 
+**With other methods:** [`seat_belt_law.py`](../examples/seat_belt_law.py).
+
 ## What it does with your data
 
 | Your data | What happens | To change it |

@@ -65,14 +65,19 @@ def _is_simpler(comparison, name: str, best: str) -> bool:
     return find_engine(engines[0]).readable and not find_engine(engines[1]).readable
 
 
+def _level_is_off(results: Evaluation) -> bool:
+    actual, expected = results.frame["actual"], results.frame["expected"]
+    squares = float(((actual - expected) ** 2).sum())
+    if results.model.objective.name == "poisson":
+        squares = max(squares, expected.sum())
+    return abs(actual.sum() - expected.sum()) > _Z * np.sqrt(squares)
+
+
 def _total(results: Evaluation) -> str:
     frame = results.frame
     actual, expected = frame["actual"].sum(), frame["expected"].sum()
-    squares = float(((frame["actual"] - frame["expected"]) ** 2).sum())
-    if results.model.objective.name == "poisson":
-        squares = max(squares, expected)
     judged = "within chance"
-    if abs(actual - expected) > _Z * np.sqrt(squares):
+    if _level_is_off(results):
         judged = "more than chance would explain, so its level is off"
     if results.model.objective.name == "gaussian":
         average, mean = (_number(total / frame["weight"].sum()) for total in (actual, expected))
@@ -133,10 +138,15 @@ def _strongest_features(terms: pl.DataFrame) -> list[str]:
 
 
 def _next_steps(build: Build) -> list[str]:
-    model, train = build.model, build.train
+    model, train, results = build.model, build.train, build.results
     steps = list(train.open_decisions)
     if build.comparison.best == BASELINE:
         return [*steps, "See what each column says alone: build.train.strongest."]
+    if (time := train.roles.time) in results.frame.columns and _level_is_off(results):
+        steps.append(
+            f'Find out when its level went off: show(build.results.ae_by("{time}")). If amounts '
+            "have risen since the training period, put them all in today's money first."
+        )
     if train.strongest is not None and train.strongest.height and not steps:
         top = train.strongest["column"].head(3).to_list()
         steps.append(

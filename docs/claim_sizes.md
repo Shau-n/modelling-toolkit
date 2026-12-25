@@ -30,6 +30,8 @@ Fitted: Claim size AggClaim in 'injury claims', 22,036 claims
   worst fit: 83.6% of claims are above 4,496, and the curve says 80.9%
 ```
 
+**A full analysis:** [`large_losses.py`](../examples/large_losses.py).
+
 ## Limits and deductibles
 
 **The target must be the full loss,** before the deductible is taken off. If your data has the amount

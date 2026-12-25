@@ -125,3 +125,15 @@ def test_ranks_features_the_same_way_for_every_engine(engine, costs):
     train = LoadData(costs.with_columns(noise=pl.Series(np.arange(3000) % 2)), "y")
     model = FitModel(train, engine, objective="tweedie", params=EXAMPLES[engine].quick)
     assert _strongest_features(model.terms)[:2] == ["x", "region"]
+
+
+def test_says_when_costs_have_moved_since_the_training_period():
+    rng = np.random.default_rng(0)
+    days = np.sort(rng.integers(0, 2000, 6000))
+    x = rng.normal(size=6000)
+    date = pl.Series(np.datetime64("2018-01-01") + days).cast(pl.Date)
+    cost = rng.gamma(5, 200 * np.exp(0.3 * x + days / 2000))
+    build = BuildModel(pl.DataFrame({"date": date, "x": x, "cost": cost}), "cost", models="glm")
+    text = build.explain()
+    assert "so its level is off" in text
+    assert '1. Find out when its level went off: show(build.results.ae_by("date"))' in text

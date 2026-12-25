@@ -165,6 +165,9 @@ If it needs another library, list that in `LIBRARIES`.
 **A stage:** write a `compute` function that returns a frame and a metadata dictionary, then call
 `run_stage`. `data/clean.py` is the shortest example.
 
+**An example:** add a file to `examples/` and a row to its README. Take public data from `example_data.py`,
+which checks that a download has not changed. All of them run once a week with the audit.
+
 **A guide:** each topic has one file in `docs/`, and one row in the README's tables of guides. Copy the
 warning at the top of this one, then lead with the shortest working example. Keep reasons and
 measurements in the file of the same name in `docs/design/`.
