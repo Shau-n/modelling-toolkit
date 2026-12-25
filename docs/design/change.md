@@ -19,3 +19,15 @@
   simulations, it held the truth 93%.
 - **One change date at a time.** Comparing groups that changed at different dates in one regression can
   give the wrong sign.
+
+## Charts
+
+- **Each period, and the total so far, has its own range,** from the same calculation as the main interval. In
+  simulations with no effect, ranges for one period held the truth 94 to 96% of the time, and ranges for the
+  total so far 93 to 99%, for all three methods, with common and rare claims. With one total for each side
+  and rare claims, they are wider than they need to be, and held it 96 to 100% of the time.
+- **A period with no claims still has a range.** Chance is taken from all periods since the change, because no
+  claims in one month would otherwise look like no chance at all.
+- **The range of one period is around what was expected.** That of the total so far is around the effect, so that
+  its last value matches the interval in the title. It needs at least one claim.
+- **Periods before the change have no range,** because the method was fitted to them.

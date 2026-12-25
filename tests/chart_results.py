@@ -106,10 +106,13 @@ def change(**options):
     expected = 0.12 + 0.01 * np.sin(t * np.pi / 6)
     periods = pl.DataFrame({"period": months, "after": t >= 14, "weight": 1000.0,
                             "actual_rate": expected * np.where(t >= 14, 0.8, 1.01),
-                            "expected_rate": expected})  # fmt: skip
+                            "expected_rate": expected,
+                            "expected_low": np.where(t >= 14, expected / 1.12, np.nan),
+                            "expected_high": np.where(t >= 14, expected * 1.12, np.nan),
+                            }).fill_nan(None)  # fmt: skip
     meta = {"effect": -0.2, "low": -0.26, "high": -0.13, "ratio": True, "target": "Claims",
             "exposure": "Exposure", "name": "Queensland", "since": "2023-03-01", "binary": False,
-            "method": "difference_in_differences"}  # fmt: skip
+            "check": None, "method": "difference_in_differences"}  # fmt: skip
     return ChangeEffect(periods, meta).plot(**options)
 
 
