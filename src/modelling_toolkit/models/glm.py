@@ -20,7 +20,7 @@ import numpy as np
 import polars as pl
 
 from modelling_toolkit.models.encoding import Encoding, Inputs
-from modelling_toolkit.models.engines import Fitted, Task, engine
+from modelling_toolkit.models.engines import Engine, Fitted, Task, engine
 from modelling_toolkit.models.interactions import (
     KNOT_QUANTILES,
     MISSING,
@@ -46,8 +46,8 @@ PRIOR_SD = 1.0
 
 
 @engine("glm")
-class Glm:
-    library = "glum"
+class Glm(Engine):
+    libraries = ("glum",)
     own_interactions = True
 
     def fit(self, task: Task) -> Fitted:

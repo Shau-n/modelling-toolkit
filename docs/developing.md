@@ -57,12 +57,13 @@ change anywhere flows through to everything after it.
 | `models/encoding.py` | What is learned about features, and matching new data to it |
 | `models/features.py` | Features made from other columns: their names, what they learn, and rebuilding them |
 | `models/feature_search.py` | What `+ features` does: finding the ones an engine needs |
-| `models/engines.py` | The interface for modelling libraries |
+| `models/engines.py` | `Engine`, the interface for modelling libraries, and the list of engines |
 | `models/glm.py`, `xgb.py`, `lgbm.py`, `cat.py`, `mean.py` | The engines. `mean` has no factors |
+| `models/ebm.py`, `kumo.py`, `networks.py`, `bayes.py` | EBM, Kumo Tabular, TabM and the plain neural network, and the Bayesian network |
 | `models/interactions.py` | What `+ interactions` does: the search for pairs, and their effects |
 | `models/corrections.py` | Adds interactions to every engine that does not handle them itself |
 | `models/ridge.py` | The penalised regression that fits the GLM and interactions |
-| `models/boosting.py` | What the boosting engines share |
+| `models/boosting.py` | What the boosting engines share, and averaging of fits |
 | `models/fit.py`, `models/model.py` | `FitModel`, and the `Model` it returns |
 | `models/metrics.py` | Gini, deviance and other summary statistics |
 | `models/crossfit.py` | Folds, and predictions for rows a model was not fitted on |
@@ -102,13 +103,20 @@ does the parsing, so that upgrading it refreshes the cache.
 **A naming convention** (say, your own name for exposure): edit the patterns at the top of
 `data/roles.py`.
 
-**A modelling library:** write a class with `library`, `fit` and `predict`, decorate it with
-`@engine("name")`, and import it at the bottom of `models/engines.py`. Encoding, exposure, scaling,
-balancing, caching, saving and evaluation are done for you. `models/xgb.py` is an example. Then run
-`uv run python tests/reference_models.py --update` to record its first approved results.
-`+ features` and `+ interactions` work with it straight away, and the tests try both on every engine. Set
-`quick` to cheaper settings for the extra fits they need. The other optional attributes are listed in
-`Engine`, in `models/engines.py`.
+**A modelling library:** it takes one file in `src/`, and tests point out the steps you miss.
+
+1. Subclass `Engine` in a new file in `models/`, with `libraries`, `fit` and `predict`, and decorate it
+   with `@engine("name")`. `models/xgb.py` is an example. Subclass `Boosting` instead to average several
+   fits. Encoding, exposure, scaling, balancing, caching, saving and evaluation are done for you.
+2. Import the file at the bottom of `models/engines.py`.
+3. Add its packages to an extra in `pyproject.toml`, and run `uv lock`.
+4. Add an entry to `tests/engine_examples.py`. Every shared test then covers it.
+5. Name it in the docstring of `FitModel` and in `docs/models.md`.
+6. Record its first results with `uv run python tests/reference_models.py --update`. On Linux,
+   `uv run python tests/test_systems.py name` saves a small model for the check on Windows.
+
+`+ features` and `+ interactions` work with it straight away, and the tests try both on every engine.
+`Engine` lists the optional settings, such as cheaper extra fits for those searches (`quick`).
 
 **A kind of feature:** give it a name format and its arithmetic in `models/features.py`, then add it to
 `candidates` in `models/feature_search.py`. Whatever it learns must be JSON.
@@ -143,6 +151,25 @@ the shortest working example. Keep reasons and measurements in "Design choices" 
   scores hardly changed.
 - **Tried and left out.** Deeper or shallower trees, and an equal blend of the GLM with XGBoost, lost
   on more of the 68 datasets than they won. The blend helped counts slightly and hurt the rest.
+- **Why these newer models.** Chosen in December 2026:
+  - *Kumo Tabular* led the TabArena and BeyondArena benchmarks, and is one of the few leaders whose
+    weights allow commercial use. TabPFN 2.5 and later, TabFM, LimiX-2 and EXAONE do not without a
+    paid licence. It beat TabICLv2, the main open alternative, on all 9 datasets we tried.
+  - *TabM* is among the strongest networks trained from scratch, and those hold up better than
+    pretrained ones on large data and data split by time. It can be trained on any loss.
+  - *EBM* came close to boosting on French motor claims in a 2026 study with 50 splits (Risks 14(12),
+    291). In that study, the actuarial networks CANN and LocalGLMnet gained less than half as much.
+- **Claims and exposure in Kumo.** It has no weights and no claims distribution, and other tests of
+  pretrained models on claims did poorly for that reason. Instead, up to half its sample is
+  drawn in proportion to claims, and the rest in proportion to exposure. The odds of a new row
+  belonging to the first group, scaled for the size of each, are its claim rate relative to the average. On 60,002 French policies this explained
+  4.8% of deviance from 3,000 rows, against 2.7% when it predicted the claim rate directly.
+- **Kumo's weights are not used in tests.** They are too large to download each time, so a small
+  stand-in with the same interface takes their place. To test the real network, on Linux run
+  `REAL_KUMO=1 uv run pytest -k kumo`. Do this before a release and when its library is upgraded.
+- **PyTorch for the CPU.** `uv` takes it from PyTorch's own index, because the build on PyPI for Linux
+  brings 5 GB of graphics card libraries. With `pip` on Linux, add
+  `--extra-index-url https://download.pytorch.org/whl/cpu`.
 - **Which features `+ features` tries.** Seven kinds from Kaggle solutions were tested on 68 public
   datasets. Arithmetic, comparisons with a group and target averages of pairs helped. How common a
   category is, target averages of one column and counts of gaps did not. Triples of columns gained the

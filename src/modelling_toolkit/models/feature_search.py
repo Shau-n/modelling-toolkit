@@ -43,7 +43,7 @@ def find_features(
     """The features worth adding, best first. ``make_folds`` numbers every row's fold."""
     wrapper = find_engine(engine)
     folds = make_folds(10)
-    most = min(MOST_ROWS, getattr(wrapper, "checked_rows", MOST_ROWS))
+    most = min(MOST_ROWS, wrapper.checked_rows or MOST_ROWS)
     if len(rate) > most:
         rows = np.zeros(len(rate), dtype=bool)
         rows[np.random.default_rng(task.seed).choice(len(rate), most, replace=False)] = True
@@ -62,7 +62,7 @@ def find_features(
     }
     left = _Errors(task, _predict_unseen(wrapper, task, folds % _FITS), folds)
     options = candidates(task.encoding, task.inputs.numeric, strength)
-    if getattr(wrapper, "trees", False):
+    if wrapper.trees:
         # Trees find these for themselves. On public data, adding them did more harm than good.
         options = [option for option in options if option.kind != AVERAGE]
     ranked = []
@@ -138,8 +138,8 @@ def _change_with_link(objective: Objective, expected: np.ndarray) -> np.ndarray:
 
 
 def _predict_unseen(wrapper: Engine, task: Task, folds: np.ndarray) -> np.ndarray:
-    params = {**task.params, **getattr(wrapper, "quick", {})}
-    if not getattr(wrapper, "own_interactions", False):
+    params = {**task.params, **wrapper.quick}
+    if not wrapper.own_interactions:
         params.pop("interactions", None)  # these would refit the engine several times over
     task = replace(task, params=params)
     expected = np.empty(len(task.target))

@@ -4,6 +4,8 @@
 checks also run on Windows. To make them again after changing the file format, on Linux:
 
     uv run python tests/test_systems.py
+
+Name an engine to make only its model, and leave the others as older versions saved them.
 """
 
 import json
@@ -15,13 +17,14 @@ import numpy as np
 import polars as pl
 import pytest
 
+from engine_examples import EXAMPLES
 from modelling_toolkit import CompareModels, FitModel, LoadData, LoadModel, SplitData, settings
 from modelling_toolkit.core import cache
 from modelling_toolkit.evaluation import compare
 from modelling_toolkit.models import fit, model
 
 FOLDER = Path(__file__).parent / "saved_models"
-ENGINES = ("glm", "xgboost", "lightgbm", "catboost")
+ENGINES = [engine for engine, example in EXAMPLES.items() if example.saved]
 
 
 def claims(rows: int = 2000) -> pl.DataFrame:
@@ -88,7 +91,7 @@ def test_line_endings_do_not_change_cache_keys(tmp_path, monkeypatch):
     assert keys[0] == keys[1] != keys[2]
 
 
-def make() -> None:
+def make(engines: list[str]) -> None:
     if cache.this_system() != "Linux":
         sys.exit("Make these on Linux, so that the checks on Windows mean something.")
     settings.cache_dir = Path(tempfile.mkdtemp())
@@ -98,14 +101,14 @@ def make() -> None:
         region=pl.when(pl.int_range(60) == 0).then(pl.lit("Unseen")).otherwise("region")
     )  # fmt: skip
     rows.write_json(FOLDER / "rows.json")
-    predictions = {}
-    for engine in ENGINES:
-        params = {} if engine == "glm" else {"n_estimators": 20}
-        fitted = FitModel(data, engine, params=params)
+    kept = FOLDER / "predictions.json"
+    predictions = json.loads(kept.read_text(encoding="utf-8")) if kept.exists() else {}
+    for engine in engines:
+        fitted = FitModel(data, engine, params=EXAMPLES[engine].tiny)
         fitted.save(FOLDER / f"{engine}.model")
         predictions[engine] = fitted.predict(rows).to_list()
-    (FOLDER / "predictions.json").write_text(json.dumps(predictions), encoding="utf-8")
+    kept.write_text(json.dumps(predictions), encoding="utf-8")
 
 
 if __name__ == "__main__":
-    make()
+    make(sys.argv[1:] or ENGINES)

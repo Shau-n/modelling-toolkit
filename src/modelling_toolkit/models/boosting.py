@@ -14,7 +14,7 @@ import numpy as np
 import polars as pl
 
 from modelling_toolkit.models.encoding import Encoding, Inputs
-from modelling_toolkit.models.engines import Fitted, Task
+from modelling_toolkit.models.engines import Engine, Fitted, Task
 from modelling_toolkit.models.objectives import Objective
 
 FITS = 5
@@ -23,18 +23,19 @@ PATIENCE = 50
 _AVERAGED = b"averaged "
 
 
-class Boosting:
+class Boosting(Engine):
     """Fits a library several times and averages the predictions.
 
     Each fit has its own seed and, unless the data has dates, its own fifth of the rows for early
     stopping. A library provides ``fit_once`` and ``predict_once``.
     """
 
+    rounds = "n_estimators"  # the setting that fixes the length of training
     quick = {"fits": 1}  # enough to show what the engine misses
 
     def fit(self, task: Task) -> Fitted:
         params = dict(task.params)
-        fits = params.pop("fits", 1 if "n_estimators" in params else FITS)
+        fits = params.pop("fits", 1 if self.rounds in params else FITS)
         if not isinstance(fits, int) or fits < 1:
             raise ValueError(f"fits must be a whole number of at least 1, not {fits!r}.")
         parts = [
@@ -50,7 +51,7 @@ class Boosting:
         if fits == 1:
             return first
         info = {**first.info, "fits": fits}
-        for name in ("trees", "validation_loss"):
+        for name in ("trees", "epochs", "validation_loss"):
             if name in info:
                 info[name] = float(np.mean([part.info[name] for part in parts]))
         terms = pl.concat(part.terms for part in parts).group_by("feature", maintain_order=True)

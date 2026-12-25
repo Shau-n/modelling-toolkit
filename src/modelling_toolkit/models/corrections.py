@@ -105,7 +105,7 @@ class WithInteractions:
 
         With dates, rows are left out at random, and the latest of the rest still stop the fit.
         """
-        task = replace(task, params={**task.params, **getattr(self, "quick", {})})
+        task = replace(task, params={**task.params, **self.quick})
         if by_time:
             folds = np.random.default_rng(task.seed).integers(_FOLDS, size=len(folds))
         eta = np.empty(len(folds))

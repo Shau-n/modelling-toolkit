@@ -80,7 +80,7 @@ def CompareModels(
 
         artefact = run_stage(
             "crossfit", [*shared, engine, params], compute, code=CODE,
-            libraries=("polars", "numpy", find_engine(engine).library),
+            libraries=find_engine(engine).depends_on,
             per_system=True, force=force,
         )  # fmt: skip
         verb = "Reloaded from cache" if artefact.hit else "Cross-validated"

@@ -12,7 +12,8 @@ cd modelling-toolkit
 uv sync --extra boosting  # or: pip install -e ".[boosting]"
 ```
 
-`boosting` adds LightGBM and CatBoost. Leave it out if you only need a GLM and XGBoost.
+`boosting` adds LightGBM, CatBoost and EBM. Leave it out if you only need a GLM and XGBoost. For neural
+networks, see [Models](docs/models.md#more-engines).
 
 ## Build a model
 

@@ -14,13 +14,32 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# The "catboost" and "lightgbm" engines
-boosting = ["catboost>=1.2.8", "lightgbm>=4.5"]
+# The "catboost", "ebm" and "lightgbm" engines
+boosting = ["catboost>=1.2.8", "interpret-core>=0.7.8", "lightgbm>=4.5"]
 # SAS, SPSS and Stata files
 legacy = ["pandas>=2.2", "pyreadstat>=1.2"]
+# The "neural_network", "tabm" and "kumo" engines
+neural = ["structured-data-models>=0.4", "tabm>=0.0.3", "torch>=2.7"]
 
 [dependency-groups]
-dev = ["catboost>=1.2.8", "hypothesis>=6.150", "lightgbm>=4.5", "pandas>=2.2", "pyarrow>=17", "pyreadstat>=1.2", "pytest>=9.1", "ruff>=0.8", "xlsxwriter>=3.2"]
+dev = [
+    "modelling-toolkit[boosting,legacy,neural]",
+    "hypothesis>=6.150",
+    "pyarrow>=17",
+    "pytest>=9.1",
+    "ruff>=0.8",
+    "xlsxwriter>=3.2",
+]
+
+# On Linux, PyPI's torch brings 5 GB of graphics card libraries. This is the build without them.
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+modelling-toolkit = { workspace = true }
+torch = { index = "pytorch-cpu" }
 
 [build-system]
 requires = ["hatchling"]

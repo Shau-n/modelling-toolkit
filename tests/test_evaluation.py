@@ -5,6 +5,7 @@ import polars as pl
 import pytest
 from sklearn import metrics as sk
 
+from engine_examples import EXAMPLES
 from modelling_toolkit import CleanData, EvaluateModel, FitModel, LoadData, SplitData, settings
 from modelling_toolkit.models.engines import ENGINES
 from modelling_toolkit.models.metrics import gini_index
@@ -68,7 +69,7 @@ def test_ae_tables_add_up(evaluation, column):
         assert table["exposure"].min() > 0.6 * table["exposure"].max()
 
 
-@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("engine", [e for e in ENGINES if not ENGINES[e].matches_total])
 def test_ae_is_exactly_one_on_training_data(engine):
     """A property of the models, so no stored answer is needed.
 
@@ -85,8 +86,10 @@ def test_ae_is_exactly_one_on_training_data(engine):
         {"claims": claims, "exposure": exposure, "region": region, "vehicle": vehicle}
     )
     data = LoadData(frame, "claims", exposure="exposure")
-    exact = {"prior_sd": 1e5, "gradient_tol": 1e-10}
-    model = FitModel(data, engine, params=exact if engine == "glm" else {})
+    params = EXAMPLES[engine].tiny
+    if engine == "glm":
+        params = {"prior_sd": 1e5, "gradient_tol": 1e-10}
+    model = FitModel(data, engine, params=params)
     evaluation = EvaluateModel(model, data)
     assert evaluation.metrics["actual_vs_expected"] == pytest.approx(1, abs=1e-9)
     if engine == "glm":

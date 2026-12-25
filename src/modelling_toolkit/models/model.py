@@ -62,6 +62,7 @@ class Model:
 
         ``explained`` is the share of deviance each one adds on rows it was not learned from, with
         an approximate 95% interval. ``terms`` has their relativities.
+        EBM finds pairs in its own way, and does not say how much each one explains.
         """
         schema = {"first": pl.String, "second": pl.String, **dict.fromkeys(
             ("explained", "low", "high"), pl.Float64)}  # fmt: skip
@@ -86,7 +87,7 @@ class Model:
                 values, notes = self.score(data.frame, per_unit)
                 return values.to_frame(), {"notes": notes}
 
-            libraries = ("polars", "numpy", find_engine(self.engine).library)
+            libraries = find_engine(self.engine).depends_on
             inputs = [self.fingerprint, data.fingerprint, per_unit]
             artefact = run_stage("predict", inputs, compute, code=CODE, libraries=libraries)
             frame = artefact.frame if artefact.frame is not None else read_frame(artefact.path)

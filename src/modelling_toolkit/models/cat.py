@@ -35,11 +35,11 @@ _ALMOST_GAMMA = 1.99
 
 @engine("catboost")
 class CatBoost(Boosting):
-    library = "catboost"
+    libraries = ("catboost",)
     trees = True
 
     def fit_once(self, task: Task) -> Fitted:
-        cb = require(self.library)
+        cb = require("catboost")
         given = {_OTHER_NAMES.get(name, name): value for name, value in task.params.items()}
         params = {
             **DEFAULTS,
@@ -73,7 +73,7 @@ class CatBoost(Boosting):
     def predict_once(
         self, state: bytes, inputs: Inputs, encoding: Encoding, objective: Objective
     ) -> np.ndarray:
-        cb = require(self.library)
+        cb = require("catboost")
         header, body = state.split(b"\n", 1)
         model = cb.CatBoost()
         model.load_model(blob=body)

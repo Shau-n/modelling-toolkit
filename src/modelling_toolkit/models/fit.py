@@ -51,17 +51,18 @@ def FitModel(
 
     Args:
         train: the training set from ``SplitData``.
-        engine: "xgboost", "lightgbm", "catboost", "glm", or "mean" for a model with no factors.
+        engine: "xgboost", "lightgbm", "catboost", "glm", "ebm", "kumo", "tabm",
+            "neural_network", "bayesian_network", or "mean" for a model with no factors.
             Add " + features", as in "glm + features", to find features that improve it, and
             " + interactions" to find pairs of features that matter together.
         objective: "poisson", "gamma", "tweedie", "gaussian" or "binary". The default is
             inferred from the target.
         tweedie_power: the variance power of a tweedie objective.
         params: settings passed to the library, over the defaults. "glm" also takes ``prior_sd``
-            and ``knot_quantiles``. The others average ``fits`` models, 5 by default, and
-            ``n_estimators`` turns off early stopping and averaging. All take ``features``:
-            "auto", or a list of features to add, such as ``["income / debt"]``, and
-            ``interactions``: "auto", or a list of pairs of features.
+            and ``knot_quantiles``. Most others average ``fits`` models, 5 by default. For
+            boosting, ``n_estimators`` turns off early stopping and averaging. All take
+            ``features``: "auto", or a list of features to add, such as ``["income / debt"]``, and
+            ``interactions``: "auto", or a list of pairs of features. See docs/models.md.
         seed: the default is ``settings.seed``.
         force: ignore the cache.
     """
@@ -81,9 +82,14 @@ def FitModel(
         )
 
     inputs = [train.fingerprint, engine, objective, tweedie_power, params, seed]
-    libraries = ("polars", "numpy", wrapper.library)
     artefact = run_stage(
-        "fit", inputs, compute, code=CODE, libraries=libraries, per_system=True, force=force
+        "fit",
+        inputs,
+        compute,
+        code=CODE,
+        libraries=wrapper.depends_on,
+        per_system=True,
+        force=force,
     )
     model = Model.from_artefact(artefact)
     announce(f"{'Reloaded from cache' if artefact.hit else 'Fitted'}: {model!r}")
@@ -156,6 +162,7 @@ def fit_dataset(
     task = Task(
         inputs=encode(frame, encoding)[0],
         encoding=encoding,
+        target_name=target_name,
         target=rate / scale,
         # Counts keep their weights, whose size says how much is known. Others only need them
         # relative to one another.
@@ -175,9 +182,18 @@ def fit_dataset(
         extra.append(f"Features added: {', '.join(names) or 'none, because none would help'}.")
     wrapper = find_engine(engine)
     fitted = wrapper.fit(task)
-    expected = wrapper.predict(fitted.state, task.inputs, encoding, objective) * scale
+    # Slow engines are checked on a sample of the training rows.
+    inputs, most = task.inputs, wrapper.checked_rows
+    if most is not None and frame.height > most:
+        rows = np.zeros(frame.height, dtype=bool)
+        rows[np.random.default_rng(seed).choice(frame.height, most, replace=False)] = True
+        inputs, rate, weight = inputs.take(rows), rate[rows], weight[rows]
+        extra = [*extra, f"Training figures come from a sample of {most:,} rows."]
+    expected = wrapper.predict(fitted.state, inputs, encoding, objective) * scale
     # Make total expected equal total actual on the training data.
-    balance = mean / float(np.average(expected, weights=weight)) if objective.link == "log" else 1.0
+    balance = 1.0
+    if objective.link == "log" and not wrapper.matches_total:
+        balance = mean / float(np.average(expected, weights=weight))
 
     meta = {
         "engine": engine,

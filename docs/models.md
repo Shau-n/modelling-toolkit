@@ -20,6 +20,58 @@ and their order changes with the data, so start with `glm` and `xgboost`.
 - **The boosting engines** average five fits, so that the result depends less on the random seed.
   Each fit finds its own number of trees.
 
+## More engines
+
+These need an extra install. Without it, the toolkit is as small and quick as before.
+
+| Engine | Use it for | Install |
+| --- | --- | --- |
+| `ebm` | Accuracy close to boosting, from curves you can read and file | `uv sync --extra boosting` |
+| `kumo` | The best accuracy on small data, or a quick test of how much signal there is | `uv sync --extra neural` |
+| `tabm`, `neural_network` | A second opinion that is not made of trees | `uv sync --extra neural` |
+| `bayesian_network` | Seeing how features depend on one another, not accuracy | nothing |
+
+```python
+CompareModels(train, ["glm", "xgboost", "ebm", "kumo"])
+```
+
+On the same 406,808 French motor policies, cross-validated with the defaults. "Published" is the claim
+count in the public file. "Cleaner" leaves out claims with no recorded cost, which seem to create false
+patterns, so trust that column more.
+
+| Engine | Cleaner | Published | Time for 5 folds |
+| --- | --- | --- | --- |
+| `lightgbm` | 6.7% | 8.5% | 2 min |
+| `xgboost` | 6.5% | 8.3% | 1.5 min |
+| `ebm` | 6.1% | 7.5% | 6 min |
+| `kumo` | 6.1% | 7.2% | 8 to 11 min |
+| `neural_network` | 5.8% | 7.4% with one fit | 7 min |
+| `glm` | 4.9% | 5.3% | 8 s |
+| `bayesian_network` | 3.6% | 4.6% | under 20 s |
+
+`tabm` had not finished after 20 minutes with one fit, so keep it for smaller data. On 19 public datasets
+with 310 to 6,532 training rows, `kumo` beat `xgboost` on 17, `tabm` on 13, and `ebm` and
+`neural_network` on 12 each.
+
+All of them take exposure, and all five distributions. None needs a graphics card.
+
+- **EBM** adds up one curve for each feature, and a surface for the strongest pairs. `model.terms` lists
+  the curves as relativities to the average. `params={"interactions": 0}` leaves the pairs out.
+- **Kumo Tabular** is NVIDIA's pretrained network. It is not fitted. It keeps up to 10,000 training
+  rows (`rows`) and reads them beside each new row. So:
+  - A saved model contains those rows. Treat the file as you would the data.
+  - It needs the internet once, to download about 110 MB from Hugging Face. It is large and hard to
+    explain, so use it as a benchmark for a filed price rather than the price itself.
+  - Its training figures flatter it, because it remembers its rows. Judge it on unseen data only.
+- **TabM** trains 16 networks at once that share most of their weights. `neural_network` is one plain
+  network. Both average five fits. `{"fits": 1}` is about 5 times faster.
+- **The Bayesian network** finds which feature each one depends on, and drops those that add nothing.
+  `params={"edges": [("DrivAge", "BonusMalus"), ("BonusMalus", "Claims")]}` uses your own network,
+  and `{"edges": SuggestCauses(train).edges}` the one [suggested from the data](causes.md).
+
+**Licences.** All allow commercial use: InterpretML (EBM) is MIT, TabM and the Kumo code are Apache 2.0,
+and the Kumo weights are OpenMDW 1.1.
+
 ## Reading a comparison
 
 ```

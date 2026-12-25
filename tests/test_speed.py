@@ -9,28 +9,17 @@ not a slowdown of a few per cent.
 
 import time
 from collections.abc import Callable
+from pkgutil import resolve_name
 from typing import Any
 
-import catboost
-import glum
-import lightgbm
 import numpy as np
 import polars as pl
-import xgboost
 
+from engine_examples import EXAMPLES
 from modelling_toolkit import CleanData, FitModel, LoadData, SplitData
-from modelling_toolkit.models.engines import ENGINES
 
 ROWS = 200_000
 REPEATS = 3
-# Where each engine hands over to its library
-LIBRARY_CALLS = {
-    "glm": [(glum.GeneralizedLinearRegressor, "fit")],
-    "xgboost": [(xgboost, "train"), (xgboost.QuantileDMatrix, "__init__")],
-    "lightgbm": [(lightgbm, "train")],
-    "catboost": [(catboost.CatBoost, "fit"), (catboost.Pool, "__init__")],
-    "mean": [],
-}
 
 
 def seconds(action: Callable[[], Any]) -> float:
@@ -76,16 +65,18 @@ def test_toolkit_adds_little_time(tmp_path, monkeypatch):
         return wrapper
 
     added = {}
-    for engine in ENGINES:
-        assert engine in LIBRARY_CALLS, f"Add {engine} to LIBRARY_CALLS"
-        for owner, name in LIBRARY_CALLS[engine]:
-            monkeypatch.setattr(owner, name, timed(getattr(owner, name)))
-        params = {} if engine in ("glm", "mean") else {"n_estimators": 10}
+    for engine, example in EXAMPLES.items():
+        if example.library_calls is None:
+            continue
+        for call in example.library_calls:
+            monkeypatch.setattr(call, timed(resolve_name(call)))
         runs = []
         for _ in range(REPEATS):
             in_library = 0.0
-            total = seconds(lambda e=engine, p=params: FitModel(train, e, params=p, force=True))
-            assert in_library > 0 or not LIBRARY_CALLS[engine], f"{engine} calls were not timed"
+            total = seconds(
+                lambda e=engine, p=example.tiny: FitModel(train, e, params=p, force=True)
+            )
+            assert in_library > 0 or not example.library_calls, f"{engine} calls were not timed"
             runs.append(total - in_library)
         added[engine] = min(runs) / loading
 

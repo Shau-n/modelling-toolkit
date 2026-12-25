@@ -1,9 +1,10 @@
 """The interface every modelling library is wrapped in.
 
-To add one, write a class with ``library``, ``fit`` and ``predict`` in its own module, decorate it
-with ``@engine("name")`` and import the module at the bottom of this file. Targets arrive per unit
-of exposure and scaled to a typical size of 1 (except counts and classes), so engine defaults do
-not depend on the units of the data.
+To add one, subclass ``Engine`` in its own module, decorate it with ``@engine("name")`` and import
+the module at the bottom of this file. docs/developing.md lists the other steps.
+
+Targets arrive per unit of exposure and scaled to a typical size of 1 (except counts and classes),
+so engine defaults do not depend on the units of the data.
 """
 
 from __future__ import annotations
@@ -12,7 +13,7 @@ import importlib
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from types import ModuleType
-from typing import Any, Protocol
+from typing import Any
 
 import numpy as np
 import polars as pl
@@ -27,6 +28,7 @@ class Task:
 
     inputs: Inputs
     encoding: Encoding
+    target_name: str
     target: np.ndarray
     weight: np.ndarray
     objective: Objective
@@ -63,25 +65,37 @@ class Fitted:
     notes: list[str] = field(default_factory=list)
 
 
-class Engine(Protocol):
-    """What an engine must have. ``+ features`` and ``+ interactions`` work with any engine, and
-    read these attributes if they are there:
+class Engine:
+    """What the rest of the toolkit needs to know about a modelling library."""
 
-    quick: settings for a faster fit, used while searching.
-    own_interactions: True if the engine reads ``params["interactions"]`` itself.
-    trees: True if the engine splits columns itself, and so has no use for averages of the target.
-    checked_rows: the most rows to predict while searching, for an engine that is slow to score.
-    """
+    # Packages, by the names pip knows them by, whose upgrade should refresh cached results
+    libraries: tuple[str, ...] = ()
+    # For engines that are slow to score: the most rows to predict while searching for features, or
+    # to work out training figures on
+    checked_rows: int | None = None
+    # True if the engine matches the total itself, so that ``FitModel`` leaves the total alone
+    matches_total = False
+    # Cheaper settings, for the extra fits that ``+ features`` and ``+ interactions`` need
+    quick: dict[str, Any] = {}
+    # True if the engine reads ``params["interactions"]`` itself. Otherwise ``WithInteractions``
+    # takes that setting out and corrects the engine's predictions.
+    own_interactions = False
+    # True if the engine splits columns itself, and so has no use for averages of the target
+    trees = False
 
-    library: str
+    @property
+    def depends_on(self) -> tuple[str, ...]:
+        """Every package that can change a result."""
+        return ("polars", "numpy", *self.libraries)
 
-    def fit(self, task: Task) -> Fitted: ...
+    def fit(self, task: Task) -> Fitted:
+        raise NotImplementedError
 
     def predict(
         self, state: bytes, inputs: Inputs, encoding: Encoding, objective: Objective
     ) -> np.ndarray:
         """Expected target per unit of exposure, on the scale the engine was given."""
-        ...
+        raise NotImplementedError
 
 
 ENGINES: dict[str, Engine] = {}
@@ -89,12 +103,12 @@ ENGINES: dict[str, Engine] = {}
 EXTRAS = ("features", "interactions")
 
 
-def engine(name: str) -> Callable[[type], type]:
+def engine(name: str) -> Callable[[type[Engine]], type[Engine]]:
     """Register an engine, and add interactions unless it says that it handles them itself."""
     from modelling_toolkit.models.corrections import WithInteractions
 
-    def register(cls: type) -> type:
-        if not getattr(cls, "own_interactions", False):
+    def register(cls: type[Engine]) -> type[Engine]:
+        if not cls.own_interactions:
             cls = type(cls.__name__, (WithInteractions, cls), {"__module__": cls.__module__})
         ENGINES[name] = cls()
         return cls
@@ -117,15 +131,15 @@ def read_specification(engine: str, params: dict[str, Any] | None) -> tuple[str,
     return name, {**{extra: "auto" for extra in extras}, **(params or {})}
 
 
-def require(library: str) -> ModuleType:
-    """Import an optional library, or say how to install it."""
+def require(module: str, extra: str = "boosting") -> ModuleType:
+    """Import an optional library, or say which extra in pyproject.toml installs it."""
     try:
-        return importlib.import_module(library)
+        return importlib.import_module(module)
     except ImportError as error:
         raise ImportError(
-            f"The {library} engine needs {library}. Install it with: "
-            'uv sync --extra boosting, or pip install -e ".[boosting]"'
+            f"This engine needs {module}. Install it with: "
+            f'uv sync --extra {extra}, or pip install -e ".[{extra}]"'
         ) from error
 
 
-from modelling_toolkit.models import cat, glm, lgbm, mean, xgb  # noqa: E402, F401
+from modelling_toolkit.models import bayes, cat, ebm, glm, kumo, lgbm, mean, networks, xgb  # noqa: E402, F401

@@ -1,10 +1,12 @@
 import sys
+from pathlib import Path
 
 import numpy as np
 import polars as pl
 import pytest
 from sklearn.linear_model import PoissonRegressor
 
+from engine_examples import EXAMPLES
 from modelling_toolkit import (
     CleanData,
     EvaluateModel,
@@ -12,20 +14,16 @@ from modelling_toolkit import (
     LoadData,
     LoadModel,
     SplitData,
+    SuggestCauses,
     settings,
 )
-from modelling_toolkit.models import engines, glm
+from modelling_toolkit.core import cache
+from modelling_toolkit.models import ebm, engines, glm
 from modelling_toolkit.models.encoding import encode, learn_encoding
 from modelling_toolkit.models.objectives import infer_objective
 
-FAST = {
-    "glm": {},
-    "xgboost": {"n_estimators": 60, "learning_rate": 0.1},
-    # Its default of 31 leaves overfits samples this small when the number of trees is fixed.
-    "lightgbm": {"n_estimators": 60, "learning_rate": 0.1, "num_leaves": 10},
-    "catboost": {"n_estimators": 60, "learning_rate": 0.1},
-}
-ENGINES = list(FAST)
+ENGINES = [engine for engine in EXAMPLES if engine != "mean"]
+BOOSTING = ["xgboost", "lightgbm", "catboost"]
 
 
 def simulate(objective: str, n: int = 6000) -> tuple[pl.DataFrame, np.ndarray]:
@@ -61,11 +59,12 @@ def simulate(objective: str, n: int = 6000) -> tuple[pl.DataFrame, np.ndarray]:
 @pytest.mark.parametrize("objective", ["poisson", "gamma", "tweedie", "gaussian", "binary"])
 def test_recovers_the_true_mean_for_every_objective(engine, objective):
     frame, truth = simulate(objective)
-    model = FitModel(LoadData(frame, "y"), engine, params=FAST[engine])
+    model = FitModel(LoadData(frame, "y"), engine, params=EXAMPLES[engine].quick)
     assert model.objective.name == objective
     rate = model.predict(frame, per_unit=True).to_numpy()
-    assert np.corrcoef(rate, truth)[0, 1] > (0.98 if engine == "glm" else 0.9)
-    assert model.metrics["actual_vs_expected"] == pytest.approx(1, abs=0.01)
+    assert np.corrcoef(rate, truth)[0, 1] > EXAMPLES[engine].accuracy
+    tolerance = 0.1 if engines.ENGINES[engine].matches_total else 0.01
+    assert model.metrics["actual_vs_expected"] == pytest.approx(1, abs=tolerance)
     assert model.metrics["deviance_explained"] > 0
 
 
@@ -113,7 +112,7 @@ def test_prior_pulls_thin_levels_towards_the_average():
 @pytest.mark.parametrize("engine", ENGINES)
 def test_scores_imperfect_new_data(engine, policies, monkeypatch, capsys):
     train, test, _ = SplitData(CleanData(LoadData(policies, "ClaimNb")))
-    model = FitModel(train, engine, params=FAST[engine])
+    model = FitModel(train, engine, params=EXAMPLES[engine].quick)
     raw = policies.filter(pl.col("IDpol").is_in(test.frame["IDpol"].implode()))
     expected = model.predict(test)
     assert model.predict(raw).to_numpy() == pytest.approx(expected.to_numpy()), "raw = cleaned"
@@ -143,10 +142,13 @@ def test_scores_imperfect_new_data(engine, policies, monkeypatch, capsys):
 @pytest.mark.parametrize("engine", ENGINES)
 def test_models_reload_and_travel(engine, policies, tmp_path, monkeypatch):
     data = CleanData(LoadData(policies, "ClaimNb"))
-    first = FitModel(data, engine, params=FAST[engine])
-    assert FitModel(data, engine, params=FAST[engine], seed=1).fingerprint != first.fingerprint
+    first = FitModel(data, engine, params=EXAMPLES[engine].quick)
+    assert (
+        FitModel(data, engine, params=EXAMPLES[engine].quick, seed=1).fingerprint
+        != first.fingerprint
+    )
     monkeypatch.setattr(type(engines.ENGINES[engine]), "fit", None)
-    again = FitModel(data, engine, params=FAST[engine])
+    again = FitModel(data, engine, params=EXAMPLES[engine].quick)
     travelled = LoadModel(first.save(tmp_path / "out" / "claims.model"))
     for copy in (again, travelled):
         assert repr(copy) == repr(first)
@@ -177,7 +179,7 @@ def test_catboost_stays_sensible_on_rare_counts():
     assert metrics["deviance_explained"] > -0.05
 
 
-@pytest.mark.parametrize("engine", ENGINES[1:])
+@pytest.mark.parametrize("engine", BOOSTING)
 def test_fits_with_different_seeds_are_averaged(engine, tmp_path):
     frame, _ = simulate("gaussian", 1000)
     data = LoadData(frame, "y")
@@ -205,6 +207,23 @@ def test_missing_optional_library_says_how_to_install_it(monkeypatch):
     monkeypatch.setitem(sys.modules, "lightgbm", None)
     with pytest.raises(ImportError, match="--extra boosting"):
         engines.require("lightgbm")
+
+
+def test_every_engine_is_tested_and_documented():
+    assert engines.ENGINES.keys() == EXAMPLES.keys(), "Add an entry to tests/engine_examples.py"
+    guide = (Path(__file__).parents[1] / "docs" / "models.md").read_text(encoding="utf-8")
+    for name in engines.ENGINES:
+        assert f'"{name}"' in FitModel.__doc__, f"Add {name} to the docstring of FitModel"
+        assert f"`{name}`" in guide, f"Add {name} to docs/models.md"
+
+
+@pytest.mark.parametrize("package", ["torch", "tabm"])
+def test_upgrading_any_library_of_an_engine_refits(package, policies, monkeypatch):
+    data, params = LoadData(policies, "ClaimNb"), EXAMPLES["tabm"].tiny
+    before = FitModel(data, "tabm", params=params)
+    original = cache.version
+    monkeypatch.setattr(cache, "version", lambda n: "999" if n == package else original(n))
+    assert FitModel(data, "tabm", params=params).fingerprint != before.fingerprint
 
 
 def test_early_stopping_is_reproducible_and_stops(policies):
@@ -316,10 +335,10 @@ def test_many_evenly_common_codes_need_a_decision_but_amounts_do_not():
 @pytest.mark.parametrize("codes", [(1, 2), (-1, 1), (4.0, 7.0)])
 def test_numeric_class_codes_match_a_yes_no_target(engine, codes, tmp_path):
     frame, _ = simulate("binary")
-    reference = FitModel(LoadData(frame, "y"), engine, params=FAST[engine])
+    reference = FitModel(LoadData(frame, "y"), engine, params=EXAMPLES[engine].quick)
     low, high = codes
     coded = frame.with_columns(y=pl.when(pl.col("y") == "yes").then(high).otherwise(low))
-    model = FitModel(LoadData(coded, "y"), engine, params=FAST[engine])
+    model = FitModel(LoadData(coded, "y"), engine, params=EXAMPLES[engine].quick)
     assert model.objective.name == "binary"
     assert any(f"is '{high:g}'" in note for note in model.meta["notes"])
     assert model.predict(frame).to_list() == pytest.approx(reference.predict(frame).to_list())
@@ -380,3 +399,100 @@ def test_new_rows_from_the_same_source_rarely_warn():
 
 def test_missing_values_are_not_outside_the_range(on_policies, policies):
     assert range_notes(on_policies, policies.with_columns(DrivAge=pl.lit(None, pl.Int64))) == []
+
+
+# --- Bayesian network, EBM and pretrained model ---------------------------------------------------
+
+
+@pytest.fixture
+def chain():
+    """``cause`` drives ``link``, which drives the target. ``noise`` does nothing."""
+    rng = np.random.default_rng(0)
+    cause = rng.choice(["a", "b"], 8000)
+    link = np.where(rng.random(8000) < 0.9, cause, "c")
+    y = rng.random(8000) < np.select([link == "a", link == "b"], [0.1, 0.4], 0.8)
+    noise = rng.choice(["x", "y", "z"], 8000)
+    frame = {"y": y.astype(int), "cause": cause, "link": link, "noise": noise}
+    return pl.DataFrame(frame)
+
+
+def test_bayesian_network_matches_the_true_chances(chain):
+    model = FitModel(LoadData(chain, "y"), "bayesian_network")
+    assert "noise" not in model.features or "noise" not in model.terms["feature"]
+    found = chain.with_columns(p=model.predict(chain)).group_by("link").agg(pl.col("p").mean())
+    assert dict(found.rows()) == pytest.approx({"a": 0.1, "b": 0.4, "c": 0.8}, abs=0.03)
+
+
+def test_bayesian_network_uses_the_edges_it_is_given(chain, monkeypatch, capsys):
+    data = LoadData(chain, "y")
+    edges = [("cause", "link"), ("y", "link"), ("when", "y")]  # there is no column called when
+    model = FitModel(data, "bayesian_network", params={"edges": edges})
+    assert model.terms.select("feature", "depends_on").rows() == [("link", "cause")]
+    behind = FitModel(
+        data, "bayesian_network", params={"edges": [("cause", "link"), ("link", "y")]}
+    )
+    assert behind.terms.select("feature", "depends_on").rows() == [("link", "")]
+    monkeypatch.setattr(settings, "verbose", True)
+    alone = FitModel(data, "bayesian_network", params={"edges": [("cause", "link")]})
+    assert "No edge touches y" in capsys.readouterr().out
+    assert alone.predict(chain).to_numpy() == pytest.approx(chain["y"].mean(), rel=1e-6)
+
+
+def test_bayesian_network_works_with_suggested_causes():
+    """``a`` acts through ``b``, so knowing how ``b`` came about should not hide its effect."""
+    rng = np.random.default_rng(0)
+    a = rng.normal(size=8000)
+    b = a + rng.normal(size=8000)
+    data = LoadData(pl.DataFrame({"a": a, "b": b, "y": rng.poisson(np.exp(0.5 * b - 1))}), "y")
+    causes = SuggestCauses(data)
+    assert ("b", "y") in causes.edges
+    for edges in (causes.edges, [("a", "b"), ("b", "y")]):
+        model = FitModel(data, "bayesian_network", params={"edges": edges})
+        found = FitModel(data, "bayesian_network").metrics["deviance_explained"]
+        assert model.metrics["deviance_explained"] > 0.9 * found
+
+
+def test_ebm_predicts_as_its_own_library_does(policies, monkeypatch):
+    """The toolkit scores from a table of numbers, without a pickled model."""
+    fitted = []
+    original = ebm._state
+    monkeypatch.setattr(ebm, "_state", lambda m, n: fitted.append(m) or original(m, n))
+    data = LoadData(policies, "ClaimNb")
+    model = FitModel(data, "ebm")
+    inputs, _ = encode(policies, model.encoding)
+    ours = model.predict(policies, per_unit=True).to_numpy() / model.meta["balance"]
+    assert ours == pytest.approx(fitted[0].predict(ebm._array(inputs)))
+    curve = model.terms.filter(pl.col("feature") == "Region")
+    assert set(curve["level"].drop_nulls()) == {"North", "South", "East"}
+    assert curve["exposure_share"].sum() == pytest.approx(1)
+
+
+def test_kumo_learns_the_claim_rate_for_each_unit_of_exposure():
+    """Policies with little exposure are common in one region, so counting policies misleads."""
+    rng = np.random.default_rng(0)
+    short = rng.random(40_000) < 0.5
+    exposure = np.where(short, 0.1, 1.0)
+    region = np.where(short, "short", "long")
+    claims = rng.poisson(np.where(short, 0.2, 0.05) * exposure)
+    frame = pl.DataFrame(
+        {"claims": claims, "exposure": exposure, "region": region, "x": rng.random(40_000)}
+    )
+    data = LoadData(frame, "claims", exposure="exposure")
+    model = FitModel(data, "kumo", params={"rows": 20_000})
+    rates = frame.with_columns(rate=model.predict(frame, per_unit=True))
+    means = dict(rates.group_by("region").agg(pl.col("rate").mean()).rows())
+    assert means["short"] / means["long"] == pytest.approx(4, rel=0.2)
+
+
+def test_neural_networks_repeat_and_stop_early(policies):
+    data = SplitData(CleanData(LoadData(policies, "ClaimNb")))[0]
+    first, again = (FitModel(data, "neural_network", force=True) for _ in range(2))
+    assert first.predict(policies).to_list() == again.predict(policies).to_list()
+    assert 0 < first.meta["info"]["epochs"] < 200
+    assert first.terms["importance"].sum() == pytest.approx(1)
+
+
+@pytest.mark.parametrize("engine", ["bayesian_network", "neural_network", "kumo"])
+def test_unknown_settings_are_refused(engine, policies):
+    with pytest.raises(ValueError, match="Unknown settings"):
+        FitModel(LoadData(policies, "ClaimNb"), engine, params={"max_depth": 3})

@@ -4,9 +4,11 @@ import numpy as np
 import polars as pl
 import pytest
 
+from engine_examples import EXAMPLES
 from modelling_toolkit import CleanData, CompareModels, FitModel, LoadData, LoadModel, SplitData
 from modelling_toolkit.models import glm
 from modelling_toolkit.models.encoding import Inputs
+from modelling_toolkit.models.engines import ENGINES
 from modelling_toolkit.models.interactions import Axis, describe, interaction_effect, surface
 
 GLM = "glm + interactions"
@@ -206,11 +208,15 @@ def test_rare_levels_and_gaps_share_a_place():
     assert axis.nearest(Inputs({}, {"c": codes}, 5)).tolist() == [0, 18, 19, 19, 19]
 
 
-@pytest.mark.parametrize("engine", ["xgboost", "lightgbm", "catboost"])
+CORRECTED = [name for name in EXAMPLES if name != "mean" and not ENGINES[name].own_interactions]
+
+
+@pytest.mark.parametrize("engine", CORRECTED)
 def test_every_engine_can_use_named_pairs(engine, tmp_path):
     train, test, _ = SplitData(LoadData(simulate(), "y"))
-    params = {**FAST, "interactions": [("region", "age")]}
-    model, plain = FitModel(train, engine, params=params), FitModel(train, engine, params=FAST)
+    quick = EXAMPLES[engine].quick
+    params = {**quick, "interactions": [("region", "age")]}
+    model, plain = FitModel(train, engine, params=params), FitModel(train, engine, params=quick)
     assert pairs(model) == [("region", "age")]
     cells = model.terms.filter(pl.col("feature") == "region × age")
     assert cells["exposure_share"].sum() == pytest.approx(1)
@@ -262,6 +268,17 @@ def test_an_extreme_value_cannot_make_a_correction_explode():
     model, plain = FitModel(data, "xgboost", params=params), FitModel(data, "xgboost", params=FAST)
     change = np.log(model.predict(frame).to_numpy() / plain.predict(frame).to_numpy())
     assert np.abs(change).max() < 5
+
+
+def test_ebm_finds_and_takes_pairs_in_its_own_way():
+    data = LoadData(simulate(n=3000), "y")
+    quick = {"fits": 1}
+    assert len(pairs(FitModel(data, "ebm + interactions", params=quick))) == 5
+    chosen = FitModel(data, "ebm", params={**quick, "interactions": [("age", "region")]})
+    assert pairs(chosen) == [("age", "region")]
+    assert pairs(FitModel(data, "ebm", params={**quick, "interactions": False})) == []
+    with pytest.raises(ValueError, match="not a feature"):
+        FitModel(data, "ebm", params={"interactions": [("age", "agee")]})
 
 
 def test_names_what_can_follow_an_engine():

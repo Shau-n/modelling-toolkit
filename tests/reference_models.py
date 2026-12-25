@@ -22,6 +22,7 @@ from typing import Any
 import numpy as np
 import polars as pl
 
+from engine_examples import EXAMPLES
 from modelling_toolkit import (
     CleanData,
     EvaluateModel,
@@ -121,8 +122,9 @@ CASES = {
     "lapse": lambda: LoadData(policies(), "lapsed"),
     "profit": lambda: LoadData(sales(), "profit"),
 }
-# Every engine is covered, including new ones. The mean model has nothing to go wrong.
-MODELS = [f"{case}, {engine}" for case in CASES for engine in ENGINES if engine != "mean"]
+# Neural networks are left out, because their rounding differs between processors and grows as they
+# train. So is the mean model, which has nothing to go wrong.
+MODELS = [f"{case}, {name}" for case in CASES for name in ENGINES if EXAMPLES[name].repeatable]
 
 
 def fit(name: str) -> dict[str, Any]:

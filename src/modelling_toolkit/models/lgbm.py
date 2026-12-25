@@ -34,11 +34,11 @@ DEFAULTS = {
 
 @engine("lightgbm")
 class LightGBM(Boosting):
-    library = "lightgbm"
+    libraries = ("lightgbm",)
     trees = True
 
     def fit_once(self, task: Task) -> Fitted:
-        lgb = require(self.library)
+        lgb = require("lightgbm")
         params = {
             **DEFAULTS,
             **_objective_params(task.objective),
@@ -69,7 +69,7 @@ class LightGBM(Boosting):
     def predict_once(
         self, state: bytes, inputs: Inputs, encoding: Encoding, objective: Objective
     ) -> np.ndarray:
-        booster = require(self.library).Booster(model_str=state.decode())
+        booster = require("lightgbm").Booster(model_str=state.decode())
         return booster.predict(_array(inputs))
 
 
