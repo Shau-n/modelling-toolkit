@@ -7,11 +7,11 @@
 
 ```bash
 uv sync
-uv run pytest
+uv run pytest -n auto  # or leave out -n for a few tests
 uv run ruff check . && uv run ruff format .
 ```
 
-Every pull request runs these on Linux and Windows.
+Every pull request runs these on Linux and Windows. `-n auto` runs tests side by side, about twice as fast.
 
 **If you change a default on purpose,** the reference tests fail until you approve the new results:
 

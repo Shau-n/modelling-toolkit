@@ -13,8 +13,9 @@ uv run python audit/public_data.py
 ```
 
 The first run downloads the data to `audit/data/`, which git ignores. On GitHub, the
-audit runs when the toolkit's code or package versions change, and is not a required check. GitHub
-keeps a copy of the data, so OpenML is contacted again only after about a week without a run.
+audit runs every Monday, and opens an issue if it fails. It does not run on pull requests, where the
+reference tests compare small models. Run it before merging a change to automatic decisions or
+defaults: choose the branch under Actions > Public dataset audit > Run workflow.
 
 ## What fails it
 
@@ -32,6 +33,6 @@ expecting zero.
 
 ## When it fails
 
-If a change is a mistake, fix the toolkit. If it is an improvement, run the audit with
-`--update-baseline` and commit `baseline.json` in the same pull request, saying why each decision
-changed. Shaun approves baseline changes. Broken rules fail whatever the baseline says.
+The cause is among the changes merged since the last run that passed. If it is a mistake, fix the
+toolkit. If it is an improvement, run the audit with `--update-baseline` and open a pull request with
+the new `baseline.json`, saying why each decision changed. Shaun approves baseline changes. Broken rules fail whatever the baseline says.
