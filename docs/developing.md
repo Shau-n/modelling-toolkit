@@ -36,7 +36,7 @@ file ──> LoadData ──> CleanData ──> SplitData ──> train ──> 
                                         └───────> test ──> EvaluateModel <─┘
 ```
 
-`BuildModel` calls these in order and adds nothing of its own.
+`BuildModel` calls these in order and adds only a summary in words, from `explain.py`.
 
 A `Dataset` is a polars table with two additions: **roles** (target, exposure, time, group,
 excluded) and a **fingerprint**. A stage's fingerprint includes its input's fingerprint, so a
@@ -53,6 +53,7 @@ Imports go one way. The last column says which folders each one uses.
 | `core/dataset.py` | `Dataset`, `Roles` and `Exclusion` | |
 | `core/checks.py` | Messages for wrong inputs and misspelt names, with what was probably meant | |
 | `core/settings.py` | Cache folder, default seed and messages | |
+| `core/show.py` | `show`, which prints a whole table | |
 | **`data/`** | **Loading, cleaning, splitting, and the rules for each column** | `core` |
 | `data/readers.py` | File formats | |
 | `data/parse.py` | Types for data that arrived as text | |
@@ -85,6 +86,7 @@ Imports go one way. The last column says which folders each one uses.
 | `evaluation/coverage.py` | What `EvaluateModel` returns for quantiles | |
 | `evaluation/bins.py`, `plots.py` | Bins of equal exposure, and charts | |
 | **`workflow.py`** | **`BuildModel`** | `evaluation` |
+| `explain.py` | What `BuildModel` found in words, and its tables as a workbook | |
 | **`causal/`** | **Possible causes, and the effect of a change** | `models`, `data` |
 | `causal/encode.py` | Columns as numbers, and how they vary together in each half of the data | |
 | `causal/graph.py` | The search for a graph, and which of its arrows are settled | |
@@ -141,10 +143,12 @@ does the parsing, so that upgrading it refreshes the cache.
    and `predict` and is decorated with `@engine("name")`. It is found automatically. `xgb.py` is an example.
    Subclass `Boosting` instead to average several fits. Encoding, exposure, scaling, balancing, caching,
    saving and evaluation are done for you.
-2. Add its packages to an extra in `pyproject.toml`, name it in the engine's `extra`, and run `uv lock`.
-3. Add an entry to `tests/engine_examples.py`. Every shared test then covers it.
-4. Name it in the docstring of `FitModel` and in `docs/models.md`.
-5. Record its first results with `uv run python tests/reference_models.py --update`. On Linux,
+2. Say what it is for in `suits`, in 30 characters or fewer, and set `readable` if someone can check its
+   terms by hand. `list_engines()` shows both.
+3. Add its packages to an extra in `pyproject.toml`, name it in the engine's `extra`, and run `uv lock`.
+4. Add an entry to `tests/engine_examples.py`. Every shared test then covers it.
+5. Name it in the docstring of `FitModel` and in `docs/models.md`.
+6. Record its first results with `uv run python tests/reference_models.py --update`. On Linux,
    `uv run python tests/test_systems.py name` saves a small model for the check on Windows.
 
 `+ features` and `+ interactions` work with it straight away, and the tests try both on every engine. For

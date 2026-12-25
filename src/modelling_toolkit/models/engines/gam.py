@@ -88,6 +88,8 @@ class _Curve:
 
 @engine("gam")
 class Gam(Engine):
+    suits = "A GLM with smoother curves"
+    readable = True
     libraries = ("glum", "scipy")
 
     def settings(self) -> set[str]:

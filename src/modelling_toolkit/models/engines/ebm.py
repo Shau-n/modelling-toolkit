@@ -26,6 +26,8 @@ INTERACTIONS = "1x"  # as many pairs as there are features
 
 @engine("ebm")
 class Ebm(Engine):
+    suits = "Accurate curves you can read"
+    readable = True
     libraries = ("interpret-core",)
     extra = "boosting"
     own_interactions = True

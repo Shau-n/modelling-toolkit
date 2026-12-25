@@ -151,3 +151,8 @@ def test_rejects_what_it_cannot_fit(splits):
     frame = simulate(500)[0].with_columns(Big=pl.col("Cost") > 2000)
     with pytest.raises(ValueError, match="not an amount"):
         FitQuantiles(LoadData(frame, "Big", exclude="Cost"))
+
+
+def test_chooses_columns(splits):
+    model = FitQuantiles(splits[0], [0.5], params={**QUICK, "without": "Region"})
+    assert model.features == ["Age"]

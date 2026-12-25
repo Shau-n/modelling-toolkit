@@ -38,6 +38,7 @@ _LOWEST = 0.02  # the lowest rate it may predict, as a share of the average
 
 @engine("kumo")
 class Kumo(Engine):
+    suits = "Small data, without fitting"
     libraries = ("structured-data-models", "torch")
     extra = "neural"
     # Reading the sample beside every row is slow, so training figures come from this many rows.

@@ -105,11 +105,13 @@ class Network(Boosting):
 
 @engine("neural_network")
 class NeuralNetwork(Network):
+    suits = "A second opinion, not trees"
     shape = {"arch_type": "tabm-packed", "k": 1}
 
 
 @engine("tabm")
 class TabM(Network):
+    suits = "A second opinion, not trees"
     # Half the members and a quarter of the width of the paper's default, to suit a computer without
     # a graphics card.
     shape = {"arch_type": "tabm", "k": 16, "d_block": 128}

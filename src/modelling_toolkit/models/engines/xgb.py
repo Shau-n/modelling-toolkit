@@ -36,6 +36,7 @@ DEFAULTS = {
 
 @engine("xgboost")
 class XGBoost(Boosting):
+    suits = "Accuracy on most data"
     libraries = ("xgboost",)
     trees = True
     tunable = {

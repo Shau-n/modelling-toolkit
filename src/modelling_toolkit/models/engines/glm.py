@@ -47,6 +47,8 @@ PRIOR_SD = 1.0
 
 @engine("glm")
 class Glm(Engine):
+    suits = "A rating table you can explain"
+    readable = True
     libraries = ("glum",)
     tunable = {"prior_sd": (0.03, 3.0)}
     own_interactions = True

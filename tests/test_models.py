@@ -556,3 +556,18 @@ def test_neural_networks_repeat_and_stop_early(policies):
 def test_misspelt_settings_are_refused(engine, policies):
     with pytest.raises(ValueError, match=f"{engine} has no setting called 'max_dept'"):
         FitModel(LoadData(policies, "ClaimNb"), engine, params={"max_dept": 3})
+
+
+@pytest.mark.parametrize(
+    ("params", "message"),
+    [
+        ({"only": "DrivAge", "without": "Region"}, "only.*without"),
+        ({"without": "Regoin"}, "Did you mean 'Region'"),
+        ({"only": "Exposure"}, "Exposure"),
+    ],
+)
+def test_stops_at_a_choice_of_columns_that_cannot_be_met(policies, params, message):
+    leaked = ["ClaimCost", "ClaimStatus", "SettledDays"]
+    train = SplitData(LoadData(policies, "ClaimNb", exclude=leaked))[0]
+    with pytest.raises(ValueError, match=message):
+        FitModel(train, "glm", params=params)
