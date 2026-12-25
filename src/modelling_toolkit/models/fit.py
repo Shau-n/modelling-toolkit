@@ -247,7 +247,7 @@ def fit_dataset(
         "categorical": encoding.categorical,
         "added": [feature.to_dict() for feature in added],
         "spatial": surface,
-        "tuning": {"params": tuned.params, "trials": tuned.trials} if tuned else None,
+        "tuning": tuned.to_dict() if tuned else None,
         "scale": scale,
         "balance": balance,
         "mean": mean,

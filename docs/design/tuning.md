@@ -10,3 +10,7 @@
   The second check, on new folds and with every fit, cut that to 2 and kept 13 of the 14 gains. Published
   tests also found that tuning ends up worse than the starting settings about 10% of the time
   (Schneider et al., 2025).
+- **The defaults are scored like a trial, after the search.** The chart needs them on the same folds, with
+  the same cheaper fits. Adding them to the search itself would change which settings it finds.
+- **The second check's range counts a customer's rows as one.** The rule for keeping the defaults does not, and is
+  unchanged, so tuned settings can be used while the chart says that the gain could be chance.

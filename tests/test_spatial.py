@@ -128,7 +128,7 @@ def test_places_can_be_on_both_sides_of_180_degrees():
 
 def test_many_locations_are_put_together():
     xy = np.random.default_rng(0).normal(size=(20_000, 2))
-    places, row = spatial._gather(xy)
+    places, row = spatial.gather(xy)
     assert spatial.MOST_PLACES / 4 < len(places) <= spatial.MOST_PLACES
     assert np.abs(places[row] - xy).max() < 0.2
 
