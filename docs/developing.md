@@ -101,6 +101,8 @@ does the parsing, so that upgrading it refreshes the cache.
 `@engine("name")`, and import it at the bottom of `models/engines.py`. Encoding, exposure, scaling,
 balancing, caching, saving and evaluation are done for you. `models/xgb.py` is an example. Then run
 `uv run python tests/reference_models.py --update` to record its first approved results.
+`+ features` works with it straight away, and the tests try it on every engine. The optional
+attributes that speed this up are listed in `Engine`, in `models/engines.py`.
 
 **A kind of feature:** give it a name format and its arithmetic in `models/features.py`, then add it to
 `candidates` in `models/feature_search.py`. Whatever it learns must be JSON.

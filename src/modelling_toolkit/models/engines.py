@@ -64,6 +64,14 @@ class Fitted:
 
 
 class Engine(Protocol):
+    """What an engine must have. ``+ features`` works with any engine, and reads three more
+    attributes if they are there:
+
+    quick: settings for a faster fit, used while searching.
+    trees: True if the engine splits columns itself, and so has no use for averages of the target.
+    checked_rows: the most rows to predict while searching, for an engine that is slow to score.
+    """
+
     library: str
 
     def fit(self, task: Task) -> Fitted: ...

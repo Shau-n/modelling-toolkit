@@ -35,6 +35,7 @@ DEFAULTS = {
 @engine("lightgbm")
 class LightGBM(Boosting):
     library = "lightgbm"
+    trees = True
 
     def fit_once(self, task: Task) -> Fitted:
         lgb = require(self.library)

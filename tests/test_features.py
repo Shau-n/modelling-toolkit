@@ -6,6 +6,7 @@ import pytest
 
 from modelling_toolkit import CleanData, CompareModels, FitModel, LoadData, LoadModel, SplitData
 from modelling_toolkit.models import feature_search
+from modelling_toolkit.models.engines import ENGINES
 from modelling_toolkit.models.features import AVERAGE, RELATIVE, Feature, parse
 from modelling_toolkit.models.objectives import Objective
 
@@ -39,6 +40,17 @@ def test_finds_the_features_that_matter_and_improves_the_glm(loans):
     actual = test.frame["y"]
     error = [((m.predict(test) - actual) ** 2).mean() for m in (plain, better)]
     assert error[1] < 0.6 * error[0]
+
+
+@pytest.mark.parametrize("engine", sorted(set(ENGINES) - {"mean"}))
+def test_every_engine_can_have_features(loans, engine, tmp_path):
+    train, test, _ = split(loans)
+    assert not FitModel(train, engine).added_features
+    model = FitModel(train, f"{engine} + features")
+    assert "income / debt" in model.added_features
+    loaded = LoadModel(model.save(tmp_path / "loans.model"))
+    raw = test.frame.select(train.features)
+    assert loaded.predict(raw).to_list() == pytest.approx(model.predict(test).to_list())
 
 
 @pytest.mark.parametrize("engine", ["glm", "xgboost"])

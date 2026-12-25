@@ -18,9 +18,8 @@ from dataclasses import replace
 import numpy as np
 import polars as pl
 
-from modelling_toolkit.models.boosting import Boosting
 from modelling_toolkit.models.encoding import Encoding
-from modelling_toolkit.models.engines import Task, find_engine
+from modelling_toolkit.models.engines import Engine, Task, find_engine
 from modelling_toolkit.models.features import ARITHMETIC, AVERAGE, RELATIVE, Feature
 from modelling_toolkit.models.objectives import Objective
 
@@ -42,10 +41,12 @@ def find_features(
     engine: str, task: Task, frame: pl.DataFrame, rate: np.ndarray, make_folds: Folds
 ) -> list[Feature]:
     """The features worth adding, best first. ``make_folds`` numbers every row's fold."""
+    wrapper = find_engine(engine)
     folds = make_folds(10)
-    if len(rate) > MOST_ROWS:
+    most = min(MOST_ROWS, getattr(wrapper, "checked_rows", MOST_ROWS))
+    if len(rate) > most:
         rows = np.zeros(len(rate), dtype=bool)
-        rows[np.random.default_rng(task.seed).choice(len(rate), MOST_ROWS, replace=False)] = True
+        rows[np.random.default_rng(task.seed).choice(len(rate), most, replace=False)] = True
         task, frame = task.take(rows), frame.filter(pl.Series(rows))
         rate, folds = rate[rows], folds[rows]
 
@@ -59,9 +60,9 @@ def find_features(
         name: alone.gain(values(Feature(AVERAGE, (name,))), halves=True)[0]
         for name in task.inputs.codes
     }
-    left = _Errors(task, _predict_unseen(engine, task, folds % _FITS), folds)
+    left = _Errors(task, _predict_unseen(wrapper, task, folds % _FITS), folds)
     options = candidates(task.encoding, task.inputs.numeric, strength)
-    if isinstance(find_engine(engine), Boosting):
+    if getattr(wrapper, "trees", False):
         # Trees find these for themselves. On public data, adding them did more harm than good.
         options = [option for option in options if option.kind != AVERAGE]
     ranked = []
@@ -136,10 +137,8 @@ def _change_with_link(objective: Objective, expected: np.ndarray) -> np.ndarray:
     return expected * (1 - expected) if objective.link == "logit" else np.ones_like(expected)
 
 
-def _predict_unseen(engine: str, task: Task, folds: np.ndarray) -> np.ndarray:
-    wrapper = find_engine(engine)
-    if isinstance(wrapper, Boosting):  # one fit is enough to show what is missed
-        task = replace(task, params={**task.params, "fits": 1})
+def _predict_unseen(wrapper: Engine, task: Task, folds: np.ndarray) -> np.ndarray:
+    task = replace(task, params={**task.params, **getattr(wrapper, "quick", {})})
     expected = np.empty(len(task.target))
     for fold in np.unique(folds):
         rows = folds == fold
