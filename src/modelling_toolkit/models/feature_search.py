@@ -60,7 +60,7 @@ def find_features(
         name: alone.gain(values(Feature(AVERAGE, (name,))), halves=True)[0]
         for name in task.inputs.codes
     }
-    left = _Errors(task, _predict_unseen(wrapper, task, folds % _FITS), folds)
+    left = _Errors(task, predict_unseen(wrapper, task, folds % _FITS), folds)
     options = candidates(task.encoding, task.inputs.numeric, strength)
     if wrapper.trees:
         # Trees find these for themselves. On public data, adding them did more harm than good.
@@ -137,9 +137,12 @@ def _change_with_link(objective: Objective, expected: np.ndarray) -> np.ndarray:
     return expected * (1 - expected) if objective.link == "logit" else np.ones_like(expected)
 
 
-def _predict_unseen(wrapper: Engine, task: Task, folds: np.ndarray) -> np.ndarray:
+def predict_unseen(
+    wrapper: Engine, task: Task, folds: np.ndarray, *, interactions: bool = False
+) -> np.ndarray:
+    """What the engine expects for each row, from fits without the row's fold."""
     params = {**task.params, **wrapper.quick}
-    if not wrapper.own_interactions:
+    if not wrapper.own_interactions and not interactions:
         params.pop("interactions", None)  # these would refit the engine several times over
     task = replace(task, params=params)
     expected = np.empty(len(task.target))
