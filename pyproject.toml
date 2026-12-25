@@ -12,6 +12,7 @@ dependencies = [
     "numpy>=2.0",
     "polars>=2.0",
     "scipy>=1.14",
+    "threadpoolctl>=3.5",
     "xgboost>=3.0",
 ]
 
@@ -35,6 +36,7 @@ dev = [
     "pytest>=9.1",
     "ruff>=0.8",
     "xlsxwriter>=3.2",
+    "pytest-xdist>=3.8",
 ]
 
 # On Linux, PyPI's torch brings 5 GB of graphics card libraries. This is the build without them.

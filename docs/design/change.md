@@ -1,0 +1,16 @@
+# Measuring a change: design choices
+
+> **Experimental, and mostly written by AI with limited human review.** Check anything you rely on. See the
+> [warning in the README](../../README.md).
+
+- **A change is measured without CausalPy,** which covers the same three designs. It needs PyMC below
+  version 6, and has no exposure or claims distribution. On deaths in England and Wales from 2020, a time series gave
+  4,448 extra a month here and 4,268 in CausalPy 0.9. For California's tobacco law, difference in
+  differences gave the published -27.3 packs, and synthetic control gave -17.1. Published
+  versions of the latter run from -11.1 to -19.6 (Arkhangelsky et al., 2021).
+- **The spread between units sets the interval for a change,** not the number of rows. The variance of a
+  unit has one part that falls with its size and one that does not (Ferman and Pinto, 2019), which also
+  works for one affected unit. It is never narrower than chance in the affected group's own rows allows. In simulations with no effect, 95% intervals held the truth 90 to 98% of
+  the time for difference in differences and 93 to 98% for synthetic control.
+- **One change date at a time.** Comparing groups that changed at different dates in one regression can
+  give the wrong sign.

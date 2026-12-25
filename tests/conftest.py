@@ -11,6 +11,13 @@ from modelling_toolkit import settings
 from modelling_toolkit.models.engines import kumo
 
 
+@pytest.hookimpl(optionalhook=True)
+def pytest_xdist_setupnodes():
+    """When tests run side by side, give each worker one thread, so that they do not compete."""
+    for name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "POLARS_MAX_THREADS"):
+        os.environ.setdefault(name, "1")
+
+
 @pytest.fixture(autouse=True)
 def isolated_cache(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "cache_dir", tmp_path / "cache")
@@ -53,7 +60,7 @@ class StandInNetwork:
 
 @pytest.fixture(autouse=True)
 def no_downloads(monkeypatch):
-    """Set REAL_KUMO=1 to test the real network, as docs/developing.md says to before a release."""
+    """Set REAL_KUMO=1 to test the real network before a release. See docs/design/engines.md."""
     if os.environ.get("REAL_KUMO"):
         return
     monkeypatch.setattr(kumo, "_network", lambda task, size: StandInNetwork(task))

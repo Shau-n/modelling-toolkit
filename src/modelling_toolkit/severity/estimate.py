@@ -12,7 +12,7 @@ from scipy.special import logit
 
 from modelling_toolkit.severity.curves import SeverityCurve
 
-# Chosen on ten public sets of claims. See "Design choices" in docs/developing.md.
+# Chosen on ten public sets of claims. See docs/design/claim_sizes.md.
 TAIL_SHARE = 0.05
 FEWEST_IN_TAIL = 30
 FEWEST_FOR_TAIL = 100
