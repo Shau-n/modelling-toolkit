@@ -53,6 +53,25 @@ _FIXED_DATE = re.compile(r"birth|dob|built|manufact")
 _TIME_PREFERENCE = ("accident", "loss", "incident", "event", "inception", "effective", "start",
                     "transaction", "period", "month", "date")  # fmt: skip
 
+_AGE = re.compile(r"(^|_)age(_|$)")
+_ONLY_AGE = re.compile(
+    r"^age(_(in_)?(years?|yrs?|group|band|bracket|range|class|category|cat|bin))?$"
+)
+_PERSON = re.compile(r"(^|_)(driv|driver|insured|customer|person|holder|policyholder|client"
+                     r"|patient|member|owner|applicant|claimant)(_|$)")  # fmt: skip
+_THING = re.compile(r"(^|_)(veh|vehicle|car|building|property|house|home|roof|policy)(_|$)")
+# Australian discrimination law protects all of these. Insurers may use age, sex and disability with
+# data to support it, but federal law has no such exemption for the first group.
+_NO_EXEMPTION = re.compile(
+    r"(^|_)(race|ethnic\w*|nationality|national_origin|ancestry|indigenous|aboriginal|immigra\w*"
+    r"|birth_country|birthplace|marital|mari_stat|marriage|married|relationship_status"
+    r"|pregnan\w*|breastfeeding|sexuality|sexual_orientation|gender_identity|intersex"
+    r"|family_responsibilit\w*)(_|$)|(country|place)_of_birth"
+)
+_EXEMPTION = re.compile(
+    r"(^|_)(sex|gender|disab\w*|dob|yob|birth_?(date|day|year)|(date|year)_of_birth)(_|$)"
+)
+
 
 def normalise(name: str) -> str:
     """Turn 'PolicyID', 'policy id' and 'IDpol' into snake case."""
@@ -167,6 +186,47 @@ def is_identifier_name(name: str) -> bool:
     plain = normalise(name)
     numbered = _NUMBER_NAME.search(plain) and _ENTITY.search(plain)
     return bool(_ID_NAME.search(plain) or numbered)
+
+
+def is_personal_age(name: str) -> bool:
+    """Whether a name is that of a person's age, and not a vehicle's or a building's."""
+    plain = normalise(name)
+    if _ONLY_AGE.search(plain):
+        return True
+    return bool(_AGE.search(plain) and _PERSON.search(plain) and not _THING.search(plain))
+
+
+def find_protected(columns: Iterable[str]) -> tuple[list[str], list[str]]:
+    """Columns that discrimination law may protect, by name.
+
+    Those with no exemption for insurance come first, then those with one.
+    """
+    without, others = [], []
+    for name in columns:
+        plain = normalise(name)
+        if _NO_EXEMPTION.search(plain):
+            without.append(name)
+        elif _EXEMPTION.search(plain) or is_personal_age(name):
+            others.append(name)
+    return without, others
+
+
+def describe_protected(columns: Iterable[str]) -> list[str]:
+    without, others = find_protected(columns)
+    notes = []
+    if without:
+        notes.append(
+            f"{', '.join(without)}: Australian discrimination law protects this, with no exemption "
+            "for insurance in federal law, whatever the data shows. Exclude it, or get legal "
+            "advice before using it (docs/professional_guidance.md)."
+        )
+    if others:
+        notes.append(
+            f"{', '.join(others)}: Australian discrimination law protects this. The exemptions for "
+            "insurers are limited and rest on reliable data, so keep the evidence "
+            "(docs/professional_guidance.md)."
+        )
+    return notes
 
 
 def _is_whole(column: pl.Series) -> bool:
