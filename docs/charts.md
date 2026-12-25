@@ -3,8 +3,15 @@
 > **Experimental, and mostly written by AI with limited human review.** Check anything you rely on. See the
 > [warning in the README](../README.md).
 
-Every result draws itself with `plot()` or a method that starts with `plot_`. To find the one that answers your
-question, see [every chart, by question](#every-chart-by-question).
+Every result draws itself with `plot()` or a method that starts with `plot_`.
+
+**Find a chart by question:** [data](#data) · [testing a model](#testing-a-model) ·
+[comparing models](#comparing-models) · [what a model does](#what-a-model-does) · [location](#location) ·
+[reserves](#reserves) · [claim sizes](#claim-sizes) · [quantiles](#quantiles) ·
+[causes and changes](#causes-and-changes) · [forecasts](#forecasts)
+
+**Or see** [how to read one](#reading-one), [options](#options), [formats](#which-format-to-use) and
+[the whole result on one page](#one-report).
 
 ```python
 chart = build.results.plot_ae("DrivAge")
@@ -113,7 +120,7 @@ Pictures use made-up data or a published triangle. Click one to enlarge it.
 
 ### Data
 
-`data` is from `LoadData` or `CleanData`. See [Data](data.md#looking-at-the-data).
+`data` is from `LoadData` or `CleanData`. For how to read them, see [Data](data.md#looking-at-the-data).
 
 | Question | Chart | Picture |
 | --- | --- | --- |
@@ -126,7 +133,7 @@ Pictures use made-up data or a published triangle. Click one to enlarge it.
 
 ### Testing a model
 
-`results` is from `EvaluateModel`, or `build.results`. See [Models](models.md#testing).
+`results` is from `EvaluateModel`, or `build.results`. For how to read them, see [Testing](testing.md#reading-a-chart).
 
 | Question | Chart | Picture |
 | --- | --- | --- |
@@ -141,7 +148,7 @@ Pictures use made-up data or a published triangle. Click one to enlarge it.
 
 ### Comparing models
 
-`comparison` is from `CompareModels`, or `build.comparison`. See [Models](models.md#charts-of-a-comparison).
+`comparison` is from `CompareModels`, or `build.comparison`. For how to read them, see [Models](models.md#reading-a-comparison).
 
 | Question | Chart | Picture |
 | --- | --- | --- |
@@ -152,7 +159,7 @@ Pictures use made-up data or a published triangle. Click one to enlarge it.
 
 ### What a model does
 
-`model` is from `FitModel`, or `build.model`. See [Models](models.md#seeing-what-a-model-does) for which engines each one suits.
+`model` is from `FitModel`, or `build.model`. For which engines each one suits, see [Explaining](explaining.md).
 
 | Question | Chart | Picture |
 | --- | --- | --- |
@@ -165,7 +172,7 @@ Pictures use made-up data or a published triangle. Click one to enlarge it.
 
 ### Location
 
-See [Location](spatial.md#on-a-map).
+For how to read them, see [Location](spatial.md#reading-the-maps).
 
 | Question | Chart | Picture |
 | --- | --- | --- |
@@ -174,7 +181,7 @@ See [Location](spatial.md#on-a-map).
 
 ### Reserves
 
-`reserves` is from `EstimateReserves`. See [Reserving](reserving.md#charts-to-check-the-answer).
+`reserves` is from `EstimateReserves`. For how to read them, see [Reserving](reserving.md#explaining-and-checking-the-answer).
 
 | Question | Chart | Picture |
 | --- | --- | --- |
@@ -190,7 +197,7 @@ See [Location](spatial.md#on-a-map).
 
 ### Claim sizes
 
-`severity` is from `FitSeverity`. See [Claim sizes](claim_sizes.md#charts).
+`severity` is from `FitSeverity`. For how to read them, see [Claim sizes](claim_sizes.md#reading-the-charts).
 
 | Question | Chart | Picture |
 | --- | --- | --- |
@@ -201,7 +208,7 @@ See [Location](spatial.md#on-a-map).
 
 ### Quantiles
 
-`results` is from `EvaluateModel` on a `FitQuantiles` model. See [Quantiles](quantiles.md#charts).
+`results` is from `EvaluateModel` on a `FitQuantiles` model. For how to read them, see [Quantiles](quantiles.md#reading-the-charts).
 
 | Question | Chart | Picture |
 | --- | --- | --- |
@@ -210,7 +217,8 @@ See [Location](spatial.md#on-a-map).
 
 ### Causes and changes
 
-`causes` is from `SuggestCauses`, and `effect` from `MeasureChange`. See [Possible causes](causes.md#charts) and [Measure a change](change.md#charts).
+`causes` is from `SuggestCauses`, and `effect` from `MeasureChange`. For how to read them, see [Possible causes](causes.md#reading-the-charts) and
+[Measure a change](change.md#reading-the-charts).
 
 | Question | Chart | Picture |
 | --- | --- | --- |
@@ -223,7 +231,7 @@ See [Location](spatial.md#on-a-map).
 
 ### Forecasts
 
-`forecast` is from `ForecastSeries`. See [Forecasting](forecasting.md#charts).
+`forecast` is from `ForecastSeries`. For how to read them, see [Forecasting](forecasting.md#reading-the-charts).
 
 | Question | Chart | Picture |
 | --- | --- | --- |

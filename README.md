@@ -19,7 +19,7 @@ uv sync --extra boosting  # or: pip install -e ".[boosting]"
 ```
 
 `boosting` adds LightGBM, CatBoost and EBM. Leave it out if you only need a GLM and XGBoost. For neural
-networks, see [Models](docs/models.md#more-engines).
+networks, see [Models](docs/models.md#which-engine).
 
 ## Build a model
 
@@ -32,8 +32,7 @@ build = BuildModel("motor.csv", target="Claims", exclude="Cost")
 ```
 
 This loads, cleans and splits the data, compares a GLM with XGBoost, then fits the best one and
-tests it on data it has not seen. It prints what it decided at each step. The part to read first,
-from 678,013 French motor policies:
+tests it on data it has not seen. It prints what it decided at each step. From 678,013 French motor policies:
 
 ```
   xgboost: explains 6.5%, A/E 1.001
@@ -44,10 +43,8 @@ from 678,013 French motor policies:
 Tested xgboost on motor (test): explains 6.7%, A/E 1.004, normalised Gini 0.346
 ```
 
-It ends with a summary in plain words: how good the model is, where it is weak, and what to do next.
-`build.explain()` returns it again.
-
-"Explains" is the share of deviance removed, compared with a model that has no factors (`mean`).
+"Explains" is the share of deviance removed, compared with a model that has no factors (`mean`). A summary in plain
+words follows, which `build.explain()` returns again.
 
 **Then do three things:**
 
@@ -69,8 +66,7 @@ build.model.save("motor.model")  # LoadModel reads it on any machine
 
 <img src="docs/images/motor_age.png" width="600" alt="Actual and expected claims by driver age, with a range for each band">
 
-On its own, this chart picks out ages 47 to 50. The summary judges all features together, and puts that gap down to
-chance. For the other charts, see [every chart, by question](docs/charts.md#every-chart-by-question).
+The chart picks out ages 47 to 50. The summary judges all features together, and puts that gap down to chance.
 
 Running it again is quick, because each step is reloaded unless its data, options or code changed.
 
@@ -101,35 +97,35 @@ EvaluateModel(model, holdout, final=True)  # once, when you have finished choosi
 
 Every decision can be overridden. `help(LoadData)` lists the options for a step.
 
-## Guides
+## Find what you need
 
-| Building models | Read it to |
+| To | Read |
 | --- | --- |
-| [Data](docs/data.md) | Settle which columns to use, refresh the data, or add your own features |
-| [Models](docs/models.md) | Choose an engine, read a comparison, or change settings |
-| [Your own engines](docs/engines.md) | Use a private model type, kept outside the toolkit |
-| [Features](docs/features.md) | Find ratios, group comparisons and target averages that improve a model |
-| [Interactions](docs/interactions.md) | Find pairs of features that matter together, with any engine |
-| [Tuning](docs/tuning.md) | Search for better settings than the defaults, with any engine |
-| [Location](docs/spatial.md) | Smooth over latitude and longitude, and get a relativity for each postcode |
-| [Quantiles](docs/quantiles.md) | Predict how large a claim could be, such as its 90th percentile |
-
-| Claims | Read it to |
-| --- | --- |
-| [Claim sizes](docs/claim_sizes.md) | Price limits and deductibles, and see how large a claim could be |
-| [Reserving](docs/reserving.md) | Estimate what is still to be paid on claims that have already happened |
-
-| Causes and trends | Read it to |
-| --- | --- |
-| [Possible causes](docs/causes.md) | See which columns add information about the target, and which only move with them |
-| [Measure a change](docs/change.md) | See how much a new price or rule moved the target |
-| [Forecasting](docs/forecasting.md) | Forecast claims, premium or a rate by month, quarter or year |
-
-| Charts, examples and development | Read it to |
-| --- | --- |
-| [Charts](docs/charts.md) | Find the chart that answers your question, then label, resize or save it |
-| [Australian guidance](docs/professional_guidance.md) | See which professional standards and laws may apply, and what is left to you |
-| [Worked examples](examples/README.md) | Follow a full analysis on public data, for each area and for several together |
-| [Developing](docs/developing.md) | Change or extend the toolkit |
+| **Prepare data** | |
+| Settle which columns to use, refresh the data, or add your own features | [Data](docs/data.md) |
+| **Build a better model** | |
+| Choose an engine, compare models, change settings or score new data | [Models](docs/models.md) |
+| Find ratios, group comparisons and target averages that help | [Features](docs/features.md) |
+| Find pairs of features that matter together | [Interactions](docs/interactions.md) |
+| Smooth over a map, and get a relativity for each postcode | [Location](docs/spatial.md) |
+| Search for better settings than the defaults | [Tuning](docs/tuning.md) |
+| Use a private model type, kept outside the toolkit | [Your own engines](docs/engines.md) |
+| **Check and explain a model** | |
+| See where it is wrong, and whether to trust it | [Testing](docs/testing.md) |
+| See what each feature does, and what a GLM misses | [Explaining](docs/explaining.md) |
+| Find the chart that answers your question, or put everything on one page | [Charts](docs/charts.md) |
+| **Work with claims** | |
+| Price limits and deductibles, and see how large a claim could be | [Claim sizes](docs/claim_sizes.md) |
+| Predict a high percentile for each claim | [Quantiles](docs/quantiles.md) |
+| Estimate what is still to be paid | [Reserving](docs/reserving.md) |
+| Discount a reserve, add a margin, and explain what moved since the last valuation | [Provisions](docs/provisions.md) |
+| **Look at causes and trends** | |
+| See which columns add information, and which only move with them | [Possible causes](docs/causes.md) |
+| Measure what a new price or rule did | [Measure a change](docs/change.md) |
+| Forecast claims, premium or a rate | [Forecasting](docs/forecasting.md) |
+| **Go further** | |
+| Follow a full analysis on public data | [Worked examples](examples/README.md) |
+| See which Australian standards and laws may apply | [Australian guidance](docs/professional_guidance.md) |
+| Change or extend the toolkit, or see why it works as it does | [Developing](docs/developing.md) |
 
 **Short of time?** Run `uv run python examples/first_model.py`, then change the file and the target.

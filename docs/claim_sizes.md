@@ -66,21 +66,10 @@ the first of each unless you set `base_limit` and `base_deductible`. For the sam
 - **For a large loss loading,** model claims capped at 100,000 and multiply by
   `severity.factors([None], base_limit=100_000)`.
 
-## Charts
+## Reading the charts
 
-```python
-severity.plot()
-severity.plot_fit()
-severity.plot_factors([100_000, 250_000, 1_000_000, None], deductibles=[0, 10_000, 50_000])
-severity.plot_large_from()
-```
-
-| Chart | Question it answers | Its table |
-| --- | --- | --- |
-| `plot()` | How often is a claim above each amount, and where does the data run out? | The curve and its range |
-| `plot_fit()` | Does the curve fit? | `compare_amounts()` |
-| `plot_factors()` | What does a higher limit cost? | `factors()` |
-| `plot_large_from()` | Where should large claims start? | `compare_large_from()` |
+For what each one answers, see [the gallery](charts.md#claim-sizes). Their numbers are in `compare_amounts()`,
+`factors()` and `compare_large_from()`.
 
 - **In `plot()`,** the curve is dashed beyond the largest claim, where nothing in the data supports it. The title
   gives the rarest amount that at least 10 claims are above.
@@ -93,41 +82,33 @@ severity.plot_large_from()
   tail is clearly heavier or lighter from a higher start, try that as `large_from`. "No clear difference" does not
   prove that the start is right, most of all with few large claims.
 
-They take the [same options as every chart](charts.md).
-
 ## How far to trust the tail
 
 **`claims_above` is the column to read first.** It counts the claims in your data that are larger. Below
 about 10, the amount comes from the shape of the tail, not from claims of that size.
 
-We drew samples of 1,000 claims from ten public sets, and compared each estimate with the full data:
+From samples of 1,000 claims in ten public sets, the typical error against the full data was:
 
-| Typical error | 1 claim in 200 | 1 claim in 1,000 |
+| Estimate | 1 claim in 200 | 1 claim in 1,000 |
 | --- | --- | --- |
 | `FitSeverity` | 13% | 23% |
 | Reading it off the sample | 15% | 23% |
-| Lognormal | 41% | 57% |
-| Gamma | 54%, always too low | 72%, always too low |
-
-So the tail matters most when the alternative is one curve for everything. Where you have enough claims, it
-is no more accurate than counting them, but it also gives a range and goes beyond the largest claim.
+| One lognormal curve | 41% | 57% |
+| One gamma curve | 54%, always too low | 72%, always too low |
 
 - **Ranges are a little narrow.** On the same sets, the 95% range held the right answer about 90% of the
   time with 1,000 claims, and 85% to 90% with 3,000.
-- **Limits hide the information the tail needs.** On simulated heavy claims with limits of 10,000 to
-  50,000, 1 claim in 1,000 was typically put 20% too low, against 7% to 11% without limits. Factors up to a limit
-  of 100,000 were typically 1% to 3% too low. The ranges still held the truth at least 97% of the time.
-- **The tail's shape leans towards 0.3,** a typical value, when there are few large claims. On the 109 Danish fire
-  losses above 10 million kroner it gives 0.45, where the usual published fit gives 0.50 (McNeil, 1997), so
-  the most extreme amounts come out lower. Above a few hundred large claims it makes little difference.
-- **They cover the fit only.** They do not allow for inflation, claims that are still open, or a kind of
+- **Limits hide the information the tail needs.** On simulated heavy claims with limits of 10,000 to 50,000, 1 claim
+  in 1,000 was typically put 20% too low, against 7% to 11% without limits. The ranges still held the truth.
+- **The tail's shape leans towards 0.3,** a typical value, when there are few large claims. Above a few hundred it makes
+  little difference.
+- **Ranges cover the fit only.** They do not allow for inflation, claims that are still open, or a kind of
   loss that has not happened yet. Bring amounts to today's cost before fitting.
 - **A tail shape near 1 means the average rests on a few huge claims.** At 1 or more, it is infinite,
   so only use results that have a limit. French motor liability is close, at 0.88, and its
   unlimited factors have very wide ranges.
-- **Watch the "worst fit" line.** Fixed payments make a spike that no smooth curve follows. In the same
-  French data, a third of claims cost about 1,128 or 1,204, and the average claim capped near there is
-  8% too low. The tail is not affected.
+- **Watch the "worst fit" line.** Fixed payments make a spike that no smooth curve follows. In French motor data, a third
+  of claims cost one of two amounts, and the average claim capped near there is 8% too low. The tail is not affected.
 
 ## Changing it
 

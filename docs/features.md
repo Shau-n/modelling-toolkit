@@ -43,8 +43,8 @@ flag, [add the column yourself](data.md#adding-your-own-features).
 Try it with the GLM on general data. For XGBoost it usually changes nothing, so it is rarely worth the
 extra time. The other engines can use it too, but how much it helps them has not been measured.
 
-Each of 46 general datasets was split five ways, with up to 6,000 training rows. This compares the
-deviance on unseen rows, averaged over the five, with the same engine without added features:
+Deviance on unseen rows of 46 general datasets with up to 6,000 training rows, against the same engine without
+added features:
 
 | Engine | Over 1% better | About the same | Over 1% worse | Average deviance |
 | --- | --- | --- | --- | --- |
@@ -52,25 +52,11 @@ deviance on unseen rows, averaged over the five, with the same engine without ad
 | GLM with [interactions](interactions.md) | 14 | 29 | 3 | 6.0% lower |
 | XGBoost | 5 | 41 | 0 | 2.2% lower, but 0.1% without the best three datasets |
 
-On 9 insurance sets of 18,000 to 413,000 rows, added features changed no set's average
-deviance by as much as 0.1%. The GLM was tested on five splits, and the other two on one.
+On 9 insurance sets of 18,000 to 413,000 rows, no average moved by as much as 0.1%.
 
-The settings were chosen on 68 other datasets, but an earlier run on these 46 exposed a flaw that is now
-fixed, so the figures are slightly flattering.
-
-French motor claims show why the target matters. The share of deviance the GLM explains, averaged over
-three splits:
-
-| Target | GLM | + features | + interactions | Both |
-| --- | --- | --- | --- | --- |
-| `ClaimNb` as published | 5.3% | 6.4% | 6.9% | 7.2% |
-| Only claims with a recorded cost | 4.8% | 5.1% | 5.3% | 5.3% |
-
-Most of the gain on the published column comes from claims with no recorded cost, so it is a quirk of
-the data and not risk.
-
-The GLM usually takes 6 to 15 times as long to fit, and XGBoost about twice as long.
-
+- **It takes time.** The GLM usually takes 6 to 15 times as long to fit, and XGBoost about twice as long.
+- **A gain can come from the data and not the risk.** On French motor claims as published, the GLM rose from 5.3% to 6.4%.
+  Without the claims that have no recorded cost, it rose only from 4.8% to 5.1%.
 - **Look at what was added.** A feature can help and still make no sense, such as a postcode multiplied
   by a room count. Drop it from the list and refit.
 - **A leaked column makes leaked features.** Settle any "Decision needed" lines first.

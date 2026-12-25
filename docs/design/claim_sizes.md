@@ -6,7 +6,11 @@
 - **The severity tail holds the largest 5% of claims,** with a normal prior on its shape (mean 0.3, standard
   deviation 0.25). On ten public sets of claims, a sample of 1,000 put the 99.9% claim within a root mean
   square error of 35% on the log scale, against 43% with no prior and 58% with the largest 10% and no
-  prior. The prior matters little above a few hundred large claims.
+  prior. The prior matters little above a few hundred large claims. On the 109 Danish fire losses above 10 million
+  kroner it gives a shape of 0.45, where the usual published fit gives 0.50 (McNeil, 1997), so the most extreme
+  amounts come out lower.
+- **With limits, factors run slightly low.** On simulated heavy claims with limits of 10,000 to 50,000, factors up to a
+  limit of 100,000 were typically 1% to 3% too low. The ranges held the truth at least 97% of the time.
 - **Severity is fitted in two parts.** The curve for ordinary claims is fitted only to those below the
   tail, so large claims cannot bend it. The two parts need not meet smoothly. Limits and deductibles
   enter the likelihood of both, as in the R package actuarialfitdist.

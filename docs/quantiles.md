@@ -41,22 +41,16 @@ q99: 98.9% of rows are at or below it (98.6% to 99.2%), explains 42.9%
 - **`coverage_by(column)`** shows the shares for each group. A share well below its level means that the
   quantile is too low there. `coverage_ranges(column)` adds a 95% interval for each.
 
-### Charts
+### Reading the charts
 
-| Chart | Question it answers | Its table |
-| --- | --- | --- |
-| `results.plot()` | Do the predicted quantiles hold? | `table` |
-| `results.plot_coverage_by("InjuryType")` | Do they hold in each group? | `coverage_ranges("InjuryType")` |
+`results.plot()` shows whether the quantiles hold, and `results.plot_coverage_by("InjuryType")` whether they hold in each
+group ([pictures](charts.md#quantiles)).
 
 - **Dots left of the line** mean that a quantile is too low, so more amounts are above it than it promises.
-- **Titles name a quantile or a group only if it is clearly off,** after allowing for how many were looked at. A few
-  dark ranges on a chart of many groups are to be expected.
 - **Each panel has its own scale** when there are groups, because a gap of one point matters far more at 99% than
   at 50%.
 - **Amounts equal to a quantile,** such as zeros, may count on either side of it. The chart uses the side that suits
   the quantile, and says so.
-
-They take the [same options as every chart](charts.md).
 
 ## What to know
 

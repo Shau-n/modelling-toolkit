@@ -37,6 +37,8 @@
     pretrained ones on large data and data split by time. It can be trained on any loss.
   - *EBM* came close to boosting on French motor claims in a 2026 study with 50 splits (Risks 14(12),
     291). In that study, the actuarial networks CANN and LocalGLMnet gained less than half as much.
+- **Licences.** All allow commercial use: InterpretML (EBM) is MIT, TabM and the Kumo code are Apache 2.0, and the Kumo
+  weights are OpenMDW 1.1.
 - **Claims and exposure in Kumo.** It has no weights and no claims distribution, and other tests of
   pretrained models on claims did poorly for that reason. Instead, up to half its sample is
   drawn in proportion to claims, and the rest in proportion to exposure. The odds of a new row

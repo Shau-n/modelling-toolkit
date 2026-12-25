@@ -39,48 +39,8 @@ For US motor insurers from 1998 to 2007 (Friedland, 2010, in thousands of dollar
 Case estimates back up that note. With `basis="incurred"`, which a change in payment speed hardly
 affects, all three methods give 71 to 73 million.
 
-Reserves are not discounted, and leave out claims expenses, reinsurance and any risk margin. The next section
-adds all but reinsurance.
-
-## From a reserve to a provision
-
-```python
-reserves.provision(yields=[0.040, 0.041, 0.042], expenses=0.05)  # one yield for each year ahead
-reserves.sensitivity(yields=0.04)  # each reserve after one change at a time
-```
-
-`provision` discounts each year's payments, adds claims handling expenses and a margin. The margin is the
-larger of what is enough 75% of the time and half a standard deviation, as APRA's GPS 340 sets for the minimum.
-
-- **The margin only knows this triangle.** Pass `variation=0.15` to use your own standard deviation, as a share
-  of the reserve, that allows for the model being wrong or the world changing.
-- **It is for one class, before reinsurance and diversification.**
-- **Discounting needs a paid triangle.** A tail is taken as paid in the year after the oldest age.
-- **Write percentages as 0.04,** except `level`, which is 75. Values that look typed the wrong way are refused.
-- **Sensitivities are examples, not limits.** Without `yields`, they are not discounted.
-
-## Since the last valuation
-
-```python
-previous = EstimateReserves(
-    triangles.before(1)
-)  # or the reserves you kept, with the options used then
-reserves.reconcile(previous, yields=0.045, previous_yields=0.040)
-```
-
-`reserves.plot_reconciliation(previous)` draws one method's change as a waterfall. It calls
-`basis` "New assumptions".
-
-For each method this splits the change into interest, expected payments, experience, basis, discount rates and
-new periods. `shortfall` is how far the last estimate now looks too low.
-
-- **`experience`** keeps the last assumptions and changes only the data. **`basis`** is the effect of new
-  assumptions, including factors that moved because the data did.
-- **Payments that differ from plan are separate:** compare `actual_payments` with `expected_payments`.
-- **`before(1)` uses today's data,** so it misses corrections to past payments. Reserves you kept do not.
-- **Both need paid triangles.** The Bayesian model gives experience and basis together.
-
-[Australian guidance](professional_guidance.md) says which standards may apply, and what is left to you.
+Reserves are not discounted, and leave out claims expenses, reinsurance and any risk margin. [Provisions](provisions.md)
+adds all but reinsurance, and explains what moved since the last valuation.
 
 **A full analysis:** [`reserves.py`](../examples/reserves.py).
 
@@ -103,35 +63,20 @@ with what then happened. `reserves.check` has each period. The Bayesian model on
 - **`recent=5`** averages only the latest 5 periods. The Bayesian model, and so the range, still uses them all.
 - **`tail=1.02`** adds 2% for development after the oldest age. You are asked when it seems to matter.
 
-## Explaining the answer
+## Explaining and checking the answer
 
-```python
-print(reserves.explain())  # what each method did, why they differ, and what the range means
-reserves.plot()  # the chart above
-reserves.plot_development()  # cost by age for each year, to see what has changed
-```
-
-![Paid cost by age for each accident year](images/reserve_development.png)
-
-`plot_development()` turns a year orange if it grew more or less than the others by more than chance.
-
-`explain()` for the same data includes:
+`print(reserves.explain())` says in words what each method did, why they differ and what the range means. For the same data:
 
 > Why they differ: bornhuetter_ferguson is 13% above bayesian. The largest part, 3,452,785, is from 2007,
 > where only 41% of the cost is known. The chain ladder multiplies that by 2.4, so a small change in it
 > matters a lot.
 
-## Charts to check the answer
+`reserves.plot_development()` shows whether development has changed. It turns a year orange if it grew more or less than
+the others by more than chance.
 
-| Question | Chart |
-| --- | --- |
-| Where do the methods differ? | `reserves.plot_differences()` |
-| How likely is this to be enough? | `reserves.plot_outcomes(75)`, or `plot_outcomes(amount=20_000_000)` |
-| Has something changed in one calendar year? | `reserves.plot_growth()` |
-| Does the chain ladder miss a pattern? | `reserves.plot_residuals()` |
-| Which growth factors matter most? | `reserves.plot_factors()` |
-| Did past estimates hold? | `reserves.plot_past()` |
-| Why did the reserve move? | `reserves.plot_reconciliation(previous)` |
+![Paid cost by age for each accident year](images/reserve_development.png)
+
+For the chart that answers each question, see [the gallery](charts.md#reserves). To read them:
 
 - **In `plot_growth()`, a diagonal is a calendar year.** Faster payments, inflation or a new way of handling
   claims shows up as a stripe along it. Unusual ones are outlined. If you see one, ask what happened
@@ -142,21 +87,20 @@ reserves.plot_development()  # cost by age for each year, to see what has change
 - **Finding nothing is weak evidence.** With 10 years of simulated data, extra inflation of 10% in each calendar
   year was noticed only about 1 time in 7, and of 20% about 2 times in 7.
 
-The charts of growth, residuals and factors use the chain ladder's averages, whichever methods you fitted. Every chart takes the
-[usual options](charts.md).
+The charts of growth, residuals and factors use the chain ladder's averages, whichever methods you fitted.
 
 ## How far to trust the range
 
-**Use the Bayesian range.** We gave each method what was known at the time for 348 US insurer triangles, and
-compared its 90% range with what the claims had cost ten years on. A good range holds 90% of outcomes:
+**Use the Bayesian range.** A good 90% range holds 90% of outcomes. This is how many it held for 348 US insurer
+triangles, ten years on:
 
 | 90% range | Paid, 1998 to 2007 | Paid, 1988 to 1997 | Incurred, 1998 to 2007 | Incurred, 1988 to 1997 |
 | --- | --- | --- | --- | --- |
 | `chain_ladder` (bootstrap) | 72% | 65% | 82% | 85% |
 | `bayesian` | 95% | 94% | 95% | 90% |
 
-The Bayesian average is no more accurate than the chain ladder, only more honest about its error. On paid
-cost for 1998 to 2007 it also leaned low, with 64% of outcomes above its middle. No range allows for something that the data has not seen, such as a new law or a sudden change in inflation.
+The Bayesian average is no more accurate than the chain ladder, only more honest about its error. No range allows for
+something that the data has not seen, such as a new law or a sudden change in inflation.
 
 `percentile()` takes a percentage, such as 75. It uses the Bayesian model if it was fitted. Pass `method="chain_ladder"` for the other.
 
