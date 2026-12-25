@@ -15,6 +15,7 @@ from matplotlib import rc_context
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
 from matplotlib.font_manager import FontProperties
+from matplotlib.layout_engine import ConstrainedLayoutEngine
 
 from modelling_toolkit.charts.axes import clear_corner, fit_ticks
 from modelling_toolkit.charts.options import Options
@@ -60,6 +61,22 @@ class Tip:
     lines: tuple[str, ...]
     width: float | None
     height: float | None
+
+
+class _Layout(ConstrainedLayoutEngine):
+    """Matplotlib's layout, with panels in exactly the same place every time.
+
+    Matplotlib adds numbers up in an order that varies, which changes the last digit of a place. An
+    SVG names its parts after those digits, so the same chart could give different files.
+    """
+
+    def execute(self, fig: Figure) -> None:
+        super().execute(fig)
+        for panel in fig.axes:
+            laid_out = panel.get_in_layout()
+            place = panel.get_position(original=True).bounds
+            panel.set_position([round(side, 9) for side in place], which="original")
+            panel.set_in_layout(laid_out)  # set_position takes it out
 
 
 class Chart:
@@ -126,7 +143,7 @@ class Chart:
 
         self._outgrown = options.fixed_height is None and width > options.width
         size = (width if self._outgrown else options.width, options.fixed_height or height)
-        self._figure = Figure(figsize=size, layout="constrained")
+        self._figure = Figure(figsize=size, layout=_Layout())
         FigureCanvasAgg(self._figure)
         grid = self._figure.subplots(
             rows, columns, squeeze=False, height_ratios=heights, width_ratios=widths,

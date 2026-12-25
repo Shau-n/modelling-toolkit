@@ -165,12 +165,15 @@ def heatmap_of_ratios(options, size=(6, 8)):
 
 
 @draws
-def heatmap_of_amounts(options):
-    names = ["DrivAge", "BonusMalus", "VehPower", "VehAge", "Density", "Region"]
-    values = np.exp(-np.abs(np.subtract.outer(np.arange(6), np.arange(6))) / 2)
+def heatmap_of_amounts(
+    options, names=("DrivAge", "BonusMalus", "VehPower", "VehAge", "Density", "Region")
+):
+    places = np.arange(len(names))
+    values = np.exp(-np.abs(np.subtract.outer(places, places)) / 2)
     chart = Chart(
         options, title="Which columns move together", subtitle="Association, from 0 to 1",
         source=SOURCE, reads="A grid of shares", table=pl.DataFrame({"share": values.ravel()}),
+        height=max(5, 0.65 * len(names)),
     )  # fmt: skip
     scale = colour_scale(chart, values, limits=(0, 1))
     cells(chart, chart.panels[0], values, scale, rows=names, columns=names, show=percent,
