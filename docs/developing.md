@@ -87,9 +87,12 @@ change anywhere flows through to everything after it.
 | `reserving/triangles.py` | `MakeTriangles`: each layout of claims data, and the `Triangles` it returns |
 | `reserving/methods.py`, `bootstrap.py` | The reserving methods, Mack's standard error and the simulation |
 | `reserving/estimate.py`, `plot.py` | `EstimateReserves`, the `Reserves` it returns, and the chart |
+| `severity/curves.py` | The severity curves and their tail: shares above, quantiles and limited means |
+| `severity/estimate.py` | Fitting them with limits and deductibles, and the draws behind each range |
+| `severity/fit.py`, `plot.py` | `FitSeverity`, the `Severity` it returns, and the chart |
 | `workflow.py` | `BuildModel` |
 
-Imports go one way: `workflow` uses `evaluation`, which uses `models`, which uses `data`, which uses `core`. `causal` uses `models` and `data`. `forecasting` uses `core`, one helper from `models` and the chart styles in `evaluation`. `reserving` uses only `data` and `core`. `core` does not import from `data`, except inside three `Dataset` methods.
+Imports go one way: `workflow` uses `evaluation`, which uses `models`, which uses `data`, which uses `core`. `causal` uses `models` and `data`. `forecasting` uses `core`, one helper from `models` and the chart styles in `evaluation`. `reserving` uses only `data` and `core`, and `severity` only `core`. `core` does not import from `data`, except inside three `Dataset` methods.
 
 ## Rules to keep
 
@@ -284,6 +287,15 @@ warning at the top of this one, then lead with the shortest working example. Kee
   the time for difference in differences and 93 to 98% for synthetic control.
 - **One change date at a time.** Comparing groups that changed at different dates in one regression can
   give the wrong sign.
+- **The severity tail holds the largest 5% of claims,** with a normal prior on its shape (mean 0.3, standard
+  deviation 0.25). On ten public sets of claims, a sample of 1,000 put the 99.9% claim within a root mean
+  square error of 35% on the log scale, against 43% with no prior and 58% with the largest 10% and no
+  prior. The prior matters little above a few hundred large claims.
+- **Severity is fitted in two parts.** The curve for ordinary claims is fitted only to those below the
+  tail, so large claims cannot bend it. The two parts need not meet smoothly. Limits and deductibles
+  enter the likelihood of both, as in the R package actuarialfitdist.
+- **Tried and left out for severity:** a tail of at most 250 claims. It was better at 99.98% with 20,000
+  claims, but put the average claim 10% too low on Washington workers' compensation.
 - **Fold hashes differ from split hashes.** With the same seed, every training customer would fall
   in the same few folds.
 - **Forecasts are a median of three methods.** Chosen on 1,020 series from the M4 competition. No single
