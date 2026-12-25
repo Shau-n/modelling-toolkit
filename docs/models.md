@@ -182,6 +182,9 @@ model = FitModel(train, engine, params=params)
 levels closer to the average, and `knot_quantiles`, which places the bends in its curves. To search for good
 values, add [`+ tuning`](tuning.md).
 
+**Effects in `terms`** are relativities for counts and skewed amounts, and odds ratios for yes or no targets. For a `gaussian` target
+they add up instead, so `coefficient` is an amount in units of the target.
+
 **The distribution** is inferred from the target. Set it with `objective`, which can be `poisson`,
 `gamma`, `tweedie`, `gaussian` or `binary`. A target with a few whole numbers, such as 1 to 5, stops
 and asks for it, because it could be classes, ratings or counts.
