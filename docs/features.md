@@ -1,6 +1,6 @@
 # Features
 
-Add `+ features` to an engine, and it looks for features that improve it:
+Add `+ features` to any engine, and it looks for features that improve it:
 
 ```python
 comparison = CompareModels(train, ["glm", "glm + features", "xgboost"])
@@ -9,7 +9,8 @@ model.added_features  # ['longitude * latitude', 'totalRooms / population', ...]
 ```
 
 `BuildModel(..., models=["glm", "glm + features", "xgboost"])` works too. Compare both versions, and keep
-the plain one if there is no clear difference.
+the plain one if there is no clear difference. `glm + features + interactions` adds features first, then
+[interactions](interactions.md), which can use them.
 
 ## What it can add
 
@@ -36,19 +37,20 @@ flag, [add the column yourself](data.md#adding-your-own-features).
 
 ## When it helps
 
-Use it for the GLM on general data. For XGBoost it usually changes nothing, so it is rarely worth the
-extra time. On motor claims it adds next to nothing once the GLM has its [interactions](interactions.md).
+Try it with the GLM on general data. For XGBoost it usually changes nothing, so it is rarely worth the
+extra time. The other engines can use it too, but how much it helps them has not been measured.
 
 Each of 46 general datasets was split five ways, with up to 6,000 training rows. This compares the
 deviance on unseen rows, averaged over the five, with the same engine without added features:
 
 | Engine | Over 1% better | About the same | Over 1% worse | Average deviance |
 | --- | --- | --- | --- | --- |
-| GLM | 14 | 29 | 3 | 6.0% lower |
+| GLM | 17 | 25 | 4 | 8.7% lower |
+| GLM with [interactions](interactions.md) | 14 | 29 | 3 | 6.0% lower |
 | XGBoost | 5 | 41 | 0 | 2.2% lower, but 0.1% without the best three datasets |
 
-On 9 insurance sets of 18,000 to 413,000 rows, tested on one split each, the GLM did not really change
-and XGBoost found no features.
+On 9 insurance sets of 18,000 to 413,000 rows, added features changed no set's average deviance by as much as 0.1%. The GLM
+was tested on five splits, and the other two on one.
 
 The settings were chosen on 68 other datasets, but an earlier run on these 46 exposed a flaw that is now
 fixed, so the figures are slightly flattering.
@@ -56,7 +58,7 @@ fixed, so the figures are slightly flattering.
 French motor claims show why the target matters. The share of deviance the GLM explains, averaged over
 three splits:
 
-| Target | Plain | + features | Interactions | Both |
+| Target | GLM | + features | + interactions | Both |
 | --- | --- | --- | --- | --- |
 | `ClaimNb` as published | 5.3% | 6.4% | 6.9% | 7.2% |
 | Only claims with a recorded cost | 4.8% | 5.1% | 5.3% | 5.3% |
@@ -64,7 +66,7 @@ three splits:
 Most of the gain on the published column comes from claims with no recorded cost, so it is a quirk of
 the data and not risk.
 
-The GLM usually takes 4 to 10 times as long to fit, and XGBoost about twice as long.
+The GLM usually takes 6 to 15 times as long to fit, and XGBoost about twice as long.
 
 - **Look at what was added.** A feature can help and still make no sense, such as a postcode multiplied
   by a room count. Drop it from the list and refit.
