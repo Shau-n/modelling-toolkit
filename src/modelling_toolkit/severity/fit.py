@@ -10,6 +10,7 @@ import numpy as np
 import polars as pl
 
 from modelling_toolkit.core.cache import read_frame, run_stage
+from modelling_toolkit.core.checks import did_you_mean, expect_dataset
 from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.core.settings import announce, settings
 from modelling_toolkit.severity.curves import CURVES, SeverityCurve
@@ -57,17 +58,20 @@ def FitSeverity(
         seed: the default is ``settings.seed``. It only affects the ranges.
         force: ignore the cache.
     """
+    expect_dataset(claims, "FitSeverity")
     if claims.roles.target is None:
         raise ValueError("The data has no target. Pass target= to LoadData.")
     if claims.stage in ("test", "holdout"):
         raise ValueError(f"This is the {claims.stage} set. Fit claim sizes on the training set.")
     if curve != "auto" and curve not in CURVES:
-        raise ValueError(f"There is no {curve!r} curve. Choose from: {', '.join(CURVES)}.")
+        hint = did_you_mean(curve, CURVES)
+        raise ValueError(f"There is no {curve!r} curve.{hint} Choose from: {', '.join(CURVES)}.")
     if isinstance(large_from, str) and large_from != "auto":
         raise ValueError('large_from is an amount, "auto", or None for one curve throughout.')
     for name, value in (("limit", limit), ("deductible", deductible)):
         if isinstance(value, str) and value not in claims.columns:
-            raise ValueError(f"The data has no {value!r} column to use as the {name}.")
+            hint = did_you_mean(value, claims.columns)
+            raise ValueError(f"The data has no {value!r} column to use as the {name}.{hint}")
     seed = settings.seed if seed is None else seed
 
     def compute() -> tuple[pl.DataFrame, dict[str, Any], bytes]:
@@ -113,7 +117,8 @@ class Severity:
     def quantile(self, level: float) -> float:
         """The amount that a share ``level`` of claims are below, such as 0.995."""
         if not 0 < level < 1:
-            raise ValueError("level must be between 0 and 1.")
+            hint = f" For {level:g}%, pass {level / 100:g}." if 1 < level < 100 else ""
+            raise ValueError(f"level must be between 0 and 1.{hint}")
         return float(self._curve.quantile([level])[0, 0] * self._size)
 
     def limited_mean(self, limit: float | None = None) -> float:

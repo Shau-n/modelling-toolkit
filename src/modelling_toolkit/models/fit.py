@@ -11,6 +11,7 @@ import numpy as np
 import polars as pl
 
 from modelling_toolkit.core.cache import run_stage, this_system
+from modelling_toolkit.core.checks import expect_dataset
 from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.core.settings import announce, settings
 from modelling_toolkit.data.split import at_random, by_group, latest
@@ -77,6 +78,7 @@ def FitModel(
         seed: the default is ``settings.seed``.
         force: ignore the cache.
     """
+    expect_dataset(train, "FitModel")
     engine, params = read_specification(engine, params)
     wrapper = find_engine(engine)
     if train.roles.target is None:

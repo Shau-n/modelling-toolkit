@@ -15,7 +15,7 @@ import numpy as np
 import polars as pl
 
 from modelling_toolkit.models.encoding import Encoding, Inputs
-from modelling_toolkit.models.engines import Engine, Fitted, Task, engine, require
+from modelling_toolkit.models.engines import Engine, Fitted, Task, arguments_of, engine, require
 from modelling_toolkit.models.interactions import named_pairs
 from modelling_toolkit.models.objectives import Objective
 
@@ -27,6 +27,7 @@ INTERACTIONS = "1x"  # as many pairs as there are features
 @engine("ebm")
 class Ebm(Engine):
     libraries = ("interpret-core",)
+    extra = "boosting"
     own_interactions = True
     quick = {"fits": 1}
     tunable = {
@@ -35,6 +36,10 @@ class Ebm(Engine):
         "min_samples_leaf": (2, 50),
         "smoothing_rounds": (25, 1000),
     }
+
+    def settings(self) -> set[str]:
+        glassbox = require("interpret.glassbox")
+        return {"fits", *arguments_of(glassbox.ExplainableBoostingRegressor.__init__)}
 
     def fit(self, task: Task) -> Fitted:
         glassbox = require("interpret.glassbox")

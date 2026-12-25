@@ -28,14 +28,15 @@ and their order changes with the data, so start with `glm` and `xgboost`.
 
 ## More engines
 
-Most of these need an extra install. Without it, the toolkit is as small and quick as before.
+Most of these need an extra install. Without it, the toolkit is as small and quick as before. `--inexact`
+keeps the extras that you already have, which `uv` would otherwise remove.
 
 | Engine | Use it for | Install |
 | --- | --- | --- |
 | `iblm` | Seeing what your GLM misses, and where. A GLM that XGBoost corrects | nothing |
-| `ebm` | Accuracy close to boosting, from curves you can read and file | `uv sync --extra boosting` |
-| `kumo` | The best accuracy on small data, or a quick test of how much signal there is | `uv sync --extra neural` |
-| `tabm`, `neural_network` | A second opinion that is not made of trees | `uv sync --extra neural` |
+| `ebm` | Accuracy close to boosting, from curves you can read and file | `uv sync --inexact --extra boosting` |
+| `kumo` | The best accuracy on small data, or a quick test of how much signal there is | `uv sync --inexact --extra neural` |
+| `tabm`, `neural_network` | A second opinion that is not made of trees | `uv sync --inexact --extra neural` |
 | `bayesian_network` | Seeing how features depend on one another, not accuracy | nothing |
 
 ```python
@@ -178,7 +179,7 @@ model = FitModel(train, engine, params=params)
 
 `BuildModel(..., models={...})` takes the same dictionary and fits the winner for you.
 
-`params` takes any of the library's own settings. The GLM takes `prior_sd`, where a smaller value pulls
+`params` takes any of the library's own settings, and stops if a name is misspelt. The GLM takes `prior_sd`, where a smaller value pulls
 levels closer to the average, and `knot_quantiles`, which places the bends in its curves. To search for good
 values, add [`+ tuning`](tuning.md).
 

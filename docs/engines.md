@@ -71,6 +71,8 @@ To set the folder once for every session, use the `MODELLING_TOOLKIT_ENGINES` en
 - **In a notebook,** define the class in a cell and use it straight away. Only that cell is checked for
   edits, so keep what the class uses in the same cell, or pass `force=True`.
 - **Libraries:** list the packages the engine uses, as in `libraries = ("scikit-learn",)`, and upgrading one refits.
+- **Misspelt settings:** return the names that `params` may have from a method called `settings`, and
+  any other name is refused before the fit starts.
 - **Saved models** hold the engine's name and not its code. Whoever loads one needs the same folder.
 - **Never store a pickle in the state.** It would run code when loaded, and break between versions.
 - **The code in the folder runs on your machine,** so only use a folder you trust.

@@ -7,7 +7,7 @@
 periods.
 
 ```bash
-uv sync --extra boosting --extra forecasting  # or: pip install -e ".[boosting,forecasting]"
+uv sync --inexact --extra forecasting  # or: pip install -e ".[forecasting]"
 ```
 
 ```python
@@ -39,7 +39,7 @@ history says little about the future.
 
 | Your data | What happens | To change it |
 | --- | --- | --- |
-| One row for each claim or policy | Rows are added up by month | `every="1w"`, or `combine="mean"` for an average |
+| One row for each claim or policy | Rows are added up by month | `every="week"`, or `combine="mean"` for an average |
 | An exposure column | It forecasts the target per unit of exposure | `exposure=None` in `LoadData` |
 | Several states or products | One forecast for the total | `by="State"` for one each |
 | An unfinished first or last month | It is left out | `drop_partial=False` |

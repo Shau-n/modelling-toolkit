@@ -35,6 +35,7 @@ DEFAULTS = {
 @engine("lightgbm")
 class LightGBM(Boosting):
     libraries = ("lightgbm",)
+    extra = "boosting"
     trees = True
     tunable = {
         "learning_rate": (0.03, 0.3),
@@ -44,6 +45,14 @@ class LightGBM(Boosting):
         "colsample_bytree": (0.4, 1.0),
         "reg_lambda": (0.1, 50.0),
     }
+
+    def library_settings(self) -> set[str] | None:
+        # LightGBM ignores a name that it does not know, and lists its own only here
+        aliases = getattr(require("lightgbm").basic, "_ConfigAliases", None)
+        find = getattr(aliases, "_get_all_param_aliases", None)
+        return (
+            {name for names in find().items() for name in (names[0], *names[1])} if find else None
+        )
 
     def fit_once(self, task: Task) -> Fitted:
         lgb = require("lightgbm")

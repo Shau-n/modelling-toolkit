@@ -39,16 +39,18 @@ _LOWEST = 0.02  # the lowest rate it may predict, as a share of the average
 @engine("kumo")
 class Kumo(Engine):
     libraries = ("structured-data-models", "torch")
+    extra = "neural"
     # Reading the sample beside every row is slow, so training figures come from this many rows.
     checked_rows = 5000
     # It remembers the rows in its sample, so matching the total on training rows would mislead.
     matches_total = True
 
+    def settings(self) -> set[str]:
+        return {*DEFAULTS, "estimators"}
+
     def fit(self, task: Task) -> Fitted:
         few = len(task.target) < SMALL
         params = {**DEFAULTS, "estimators": 4 if few else 1, **task.params}
-        if unknown := set(params) - {*DEFAULTS, "estimators"}:
-            raise ValueError(f"Unknown settings for kumo: {sorted(unknown)}.")
         rng = np.random.default_rng(task.seed)
         y, weight = task.target, task.weight
         size = params["rows"]

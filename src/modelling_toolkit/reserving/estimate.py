@@ -9,6 +9,7 @@ from typing import Any
 import numpy as np
 import polars as pl
 
+from modelling_toolkit.core.checks import did_you_mean
 from modelling_toolkit.core.settings import announce, settings
 from modelling_toolkit.reserving.bayes import MOST_PERIODS, Posterior, fit_bayesian
 from modelling_toolkit.reserving.bootstrap import simulate_reserves
@@ -77,6 +78,10 @@ def EstimateReserves(
             0 for none, which leaves out the Bayesian model.
         seed: the default is ``settings.seed``.
     """
+    if not isinstance(triangles, Triangles):
+        raise TypeError(
+            f"EstimateReserves takes the result of MakeTriangles, not {type(triangles).__name__}."
+        )
     basis = basis or next((b for b in ("paid", "incurred") if b in triangles.values), None)
     if basis not in ("paid", "incurred") or basis not in triangles.values:
         raise ValueError(f"There is no {basis or 'paid or incurred'} triangle to project.")
@@ -208,6 +213,7 @@ class Reserves:
     def percentile(self, level: float, method: str | None = None) -> float:
         """The total that is enough in this share of simulations, such as 75 for 75%.
 
+        Whole percentages, not shares, so 0.75 is refused: it would be less than one in a hundred.
         ``method`` is "bayesian" or "chain_ladder". The default is the Bayesian model
         if it was fitted.
         """
@@ -215,6 +221,9 @@ class Reserves:
             raise ValueError(
                 "Nothing was simulated. It needs the chain ladder or the Bayesian model."
             )
+        if not 1 <= level <= 99.99:
+            hint = f" For {level:.0%}, pass {100 * level:g}." if 0 < level < 1 else ""
+            raise ValueError(f"level is a percentage from 1 to 99.99, such as 75.{hint}")
         method = method or _best_range(self.simulated)
         if method not in self.simulated:
             raise ValueError(f"There are no simulations for {method}, only {list(self.simulated)}.")
@@ -304,7 +313,8 @@ def _choose_methods(
         return tuple(method for method in METHODS if method not in lacking)
     methods = (methods,) if isinstance(methods, str) else tuple(dict.fromkeys(methods))
     if unknown := [method for method in methods if method not in METHODS]:
-        raise ValueError(f"Unknown methods {unknown}. Choose from {', '.join(METHODS)}.")
+        hint = did_you_mean(unknown, METHODS)
+        raise ValueError(f"Unknown methods {unknown}.{hint} Choose from {', '.join(METHODS)}.")
     for method in methods:
         if method in lacking:
             raise ValueError(f"{method} needs {lacking[method]}.")

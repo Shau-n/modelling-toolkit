@@ -9,12 +9,13 @@ from typing import Any
 import polars as pl
 
 from modelling_toolkit.core.cache import LIBRARIES, fingerprint_file, fingerprint_frame, run_stage
+from modelling_toolkit.core.checks import as_frame, existing_file, expect_columns
 from modelling_toolkit.core.dataset import Dataset, Exclusion, Roles, stage_meta
 from modelling_toolkit.core.settings import announce
 from modelling_toolkit.data.decisions import Decisions, describe_differences, read_decisions
 from modelling_toolkit.data.parse import NULL_TOKENS, parse_text_columns
 from modelling_toolkit.data.profile import profile_frame
-from modelling_toolkit.data.readers import find_reader
+from modelling_toolkit.data.readers import find_reader, sheet_notes
 from modelling_toolkit.data.roles import (
     AUTO,
     find_copies,
@@ -46,7 +47,7 @@ def LoadData(
 
     Args:
         source: a path to a CSV, TSV, Excel, Parquet, Feather, JSON, SAS, SPSS or Stata file,
-            or a frame.
+            or a polars or pandas frame.
         target: the column to predict. This is the one thing worth always naming: without it
             there is no leakage check. Exact copies of the target are excluded here, and
             ``SplitData`` asks about other suspiciously strong predictors.
@@ -68,9 +69,7 @@ def LoadData(
     null_tokens = (*NULL_TOKENS, *_as_list(null_values))
 
     if isinstance(source, (str, Path)):
-        path = Path(source).expanduser()
-        if not path.is_file():
-            raise FileNotFoundError(f"No file at {path.absolute()}")
+        path = existing_file(source)
         reader = find_reader(path)
         origin = [path.suffixes, fingerprint_file(path, force=force)]
         libraries = (*LIBRARIES, reader.library) if reader.library else LIBRARIES
@@ -78,12 +77,14 @@ def LoadData(
 
         def read() -> tuple[pl.DataFrame, list[str]]:
             frame = _strip_names(reader.read(path, sheet))
+            notes = sheet_notes(path, sheet)
             if reader.typed:
-                return frame, []
-            return parse_text_columns(frame, null_tokens=null_tokens, day_first=day_first)
+                return frame, notes
+            frame, more = parse_text_columns(frame, null_tokens=null_tokens, day_first=day_first)
+            return frame, [*notes, *more]
 
     else:
-        given = source if isinstance(source, pl.DataFrame) else pl.from_pandas(source)
+        given = as_frame(source)
         origin = ["frame", fingerprint_frame(given)]
         libraries = LIBRARIES
         label = name or "data"
@@ -153,8 +154,7 @@ def _assign_roles(
             if name in present
         }
     chosen = [name for name in (target, exposure, time, group) if name not in (None, AUTO)]
-    if unknown := [name for name in (*chosen, *exclude, *keep) if name not in frame.columns]:
-        raise ValueError(f"Not in the data: {unknown}. Columns: {frame.columns}")
+    expect_columns((*chosen, *exclude, *keep), frame.columns)
     if both := sorted(set(exclude) & set(keep)):
         raise ValueError(f"In both exclude and keep: {both}")
 
