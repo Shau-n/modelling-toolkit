@@ -24,7 +24,7 @@ def test_levels_are_shrunk_as_by_buhlmann():
     names = [f"g{i}" for i in group]
     table = term(FitModel(LoadData(pl.DataFrame({"y": y, "g": names}), "y"), "gam"), "g")
     found = dict(table.select("level", "coefficient").rows())
-    expected = {f"g{i}": credibility * (means[i] - means.mean()) / y.std() for i in range(groups)}
+    expected = {f"g{i}": credibility * (means[i] - means.mean()) for i in range(groups)}
     assert found == pytest.approx(expected, rel=0.02)
 
 
