@@ -41,6 +41,8 @@ affects, all three methods give 71 to 73 million.
 
 Reserves are not discounted, and leave out claims expenses, reinsurance and any risk margin.
 
+**A full analysis:** [`reserves.py`](../examples/reserves.py).
+
 ## Choosing a method
 
 | Method | What it assumes | Needs | Weak when |
@@ -89,7 +91,7 @@ compared its 90% range with what the claims had cost ten years on. A good range 
 The Bayesian average is no more accurate than the chain ladder, only more honest about its error. On paid
 cost for 1998 to 2007 it also leaned low, with 64% of outcomes above its middle. No range allows for something that the data has not seen, such as a new law or a sudden change in inflation.
 
-`percentile()` uses the Bayesian model if it was fitted. Pass `method="chain_ladder"` for the other.
+`percentile()` takes a percentage, such as 75. It uses the Bayesian model if it was fitted. Pass `method="chain_ladder"` for the other.
 
 ## Using it with a model
 

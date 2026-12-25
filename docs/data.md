@@ -15,7 +15,7 @@ and Stata files, install with `pip install -e ".[legacy]"`.
 | --- | --- |
 | Choose the exposure, date or customer column, or have none | `exposure="Years"`, `time=None`, `group="customer_id"` |
 | Leave a column out, or insist on it | `exclude="Cost"`, `keep="broker_id"` |
-| Choose an Excel sheet | `sheet="2024"` |
+| Choose an Excel sheet, when it is not the first | `sheet="2024"` |
 | Treat other text as missing | `null_values=["n/a", "-1"]` |
 | Read 01/02/2024 as 2 January | `day_first=False` |
 
@@ -37,6 +37,10 @@ You are asked, with "Decision needed", about two kinds of column:
   Only you know whether it was available in time.
 - **An identifier with few values,** such as `broker_id`. It is **left out** until you answer. If you
   keep it, it is used as a category and never as a number.
+
+**A second date,** such as when a claim was reported, is used but pointed out. New rows have later dates
+than any in training, so replace it with the days since the first date. In
+[`claim_triage.py`](../examples/claim_triage.py) that took predictions from 17% too low to within 1%.
 
 Weaker leaks are not asked about. `train.strongest` ranks every feature by how well it predicts
 alone, so read the top of it.

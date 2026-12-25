@@ -237,3 +237,21 @@ def test_with_frame_checks_new_columns(policies):
 )  # fmt: skip
 def test_normalise(name, expected):
     assert normalise(name) == expected
+
+
+def test_points_out_a_second_date():
+    days = pl.date_range(pl.date(2020, 1, 1), pl.date(2021, 1, 1), eager=True)
+    frame = pl.DataFrame(
+        {
+            "accident_date": days,
+            "report_date": days.dt.offset_by("9d"),
+            "birth_date": days,
+        }
+    ).with_columns(y=pl.int_range(pl.len()) % 7 + 0.5)
+    notes = [note for note in LoadData(frame, "y").notes if "second date" in note]
+    assert len(notes) == 1
+    assert notes[0].startswith("report_date: a second date.")
+    assert "days since accident_date" in notes[0]
+    for choice in ("keep", "exclude"):
+        data = LoadData(frame, "y", **{choice: "report_date"})
+        assert not any("second date" in note for note in data.notes)

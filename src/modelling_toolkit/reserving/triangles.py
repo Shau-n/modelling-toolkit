@@ -12,6 +12,14 @@ from typing import Any
 import numpy as np
 import polars as pl
 
+from modelling_toolkit.core.checks import (
+    as_frame,
+    did_you_mean,
+    existing_file,
+    expect_columns,
+    expect_one_of,
+    read_date,
+)
 from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.core.settings import announce
 from modelling_toolkit.data.parse import NULL_TOKENS, parse_text_columns
@@ -75,8 +83,7 @@ def MakeTriangles(
         day_first: read 01/02/2024 as 1 February when a column's values allow both readings.
         name: a label for messages. The default is the file name.
     """
-    if period not in MONTHS:
-        raise ValueError(f"period must be one of {', '.join(MONTHS)}, not {period!r}.")
+    expect_one_of("period", period, MONTHS)
     if valued is not None and age is not None:
         raise ValueError("Pass valued= or age=, not both.")
     notes: list[str] = []
@@ -98,8 +105,7 @@ def MakeTriangles(
         raise ValueError("Name at least one of paid, incurred, count or claim.")
     column = exposure if isinstance(exposure, str) else None
     needed = [origin, valued, age, *measures.values(), claim, reported, column]
-    if unknown := [n for n in needed if n is not None and n not in frame.columns]:
-        raise ValueError(f"Not in the data: {unknown}. Columns: {frame.columns}")
+    expect_columns([name for name in needed if name is not None], frame.columns)
     if missing := int(frame[origin].is_null().sum()):
         notes.append(f"{missing:,} rows with no {origin} were left out.")
         frame = frame.filter(pl.col(origin).is_not_null())
@@ -167,7 +173,8 @@ class Triangles:
         """One triangle as a table. ``show`` is "cumulative", "incremental" or "factors"."""
         if measure not in self.values:
             raise ValueError(
-                f"There is no {measure} triangle. These have {', '.join(self.values)}."
+                f"There is no {measure} triangle.{did_you_mean(measure, self.values)} "
+                f"These have {', '.join(self.values)}."
             )
         values = self.values[measure]
         ages = [str(age + 1) for age in range(values.shape[1])]
@@ -251,10 +258,8 @@ def _read(source: Source, day_first: bool, notes: list[str]) -> tuple[pl.DataFra
     if isinstance(source, Dataset):
         return source.frame, source.name
     if not isinstance(source, (str, Path)):
-        return (source if isinstance(source, pl.DataFrame) else pl.from_pandas(source)), "claims"
-    path = Path(source).expanduser()
-    if not path.is_file():
-        raise FileNotFoundError(f"No file at {path.absolute()}")
+        return as_frame(source), "claims"
+    path = existing_file(source)
     reader = find_reader(path)
     frame = reader.read(path, None)
     frame = frame.rename({column: column.strip() for column in frame.columns})
@@ -441,7 +446,7 @@ def _valuation_month(
     elif isinstance(as_at, int):
         latest = date(as_at, 12, 31)
     else:
-        latest = date.fromisoformat(as_at) if isinstance(as_at, str) else as_at
+        latest = read_date("as_at", as_at) if isinstance(as_at, str) else as_at
         following = date(latest.year + latest.month // 12, latest.month % 12 + 1, 1)
         if (following - date(latest.year, latest.month, latest.day)).days != 1:
             raise ValueError("as_at must be the last day of a month.")

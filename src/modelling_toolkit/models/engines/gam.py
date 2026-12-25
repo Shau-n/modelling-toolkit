@@ -25,7 +25,7 @@ from modelling_toolkit.models.encoding import Encoding, Inputs
 from modelling_toolkit.models.engines import Engine, Fitted, Task, engine
 from modelling_toolkit.models.interactions import MISSING
 from modelling_toolkit.models.objectives import Objective
-from modelling_toolkit.models.ridge import Fitting, one_blas_thread
+from modelling_toolkit.models.ridge import Fitting, glum_settings, one_blas_thread
 
 # Evenly spaced, with two more so that thin ends, such as the youngest drivers, are followed
 # closely. More are slower and hardly help, because the penalties decide how much a curve bends.
@@ -88,7 +88,12 @@ class _Curve:
 
 @engine("gam")
 class Gam(Engine):
+    suits = "A GLM with smoother curves"
+    readable = True
     libraries = ("glum", "scipy")
+
+    def settings(self) -> set[str]:
+        return {"knot_quantiles", *glum_settings()}
 
     @one_blas_thread()
     def fit(self, task: Task) -> Fitted:

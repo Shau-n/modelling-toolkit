@@ -7,6 +7,8 @@ imputation.
 
 from __future__ import annotations
 
+import contextlib
+import warnings
 from typing import Any
 
 import numpy as np
@@ -21,7 +23,7 @@ from modelling_toolkit.models.boosting import (
     smallest_leaf,
 )
 from modelling_toolkit.models.encoding import Encoding, Inputs
-from modelling_toolkit.models.engines import Fitted, Task, engine
+from modelling_toolkit.models.engines import Fitted, Task, arguments_of, engine
 from modelling_toolkit.models.objectives import Objective
 
 DEFAULTS = {
@@ -35,6 +37,7 @@ DEFAULTS = {
 
 @engine("xgboost")
 class XGBoost(Boosting):
+    suits = "Accuracy on most data"
     libraries = ("xgboost",)
     trees = True
     tunable = {
@@ -46,6 +49,16 @@ class XGBoost(Boosting):
         "reg_lambda": (0.1, 50.0),
     }
 
+    def library_settings(self) -> set[str]:
+        import xgboost as xgb
+
+        return arguments_of(xgb.XGBModel.__init__)
+
+    def unknown_settings(self, params: dict[str, Any]) -> list[str]:
+        return unused_by_xgboost(
+            {k: v for k, v in params.items() if k not in ("fits", self.rounds)}
+        )
+
     def fit_once(self, task: Task) -> Fitted:
         booster, info = boost(task)
         return Fitted(bytes(booster.save_raw("ubj")), importance(booster, task.encoding), info)
@@ -55,6 +68,27 @@ class XGBoost(Boosting):
     ) -> np.ndarray:
         booster, matrix = read(state, inputs, encoding)
         return booster.predict(matrix).astype(float)
+
+
+def unused_by_xgboost(params: dict[str, Any]) -> list[str]:
+    """Those of ``params`` that XGBoost would ignore, by fitting one tree to four rows.
+
+    It has settings that its Python functions do not list, but it warns about any it did not use.
+    """
+    import xgboost as xgb
+
+    by_feature = ("monotone_constraints", "interaction_constraints")  # they need the real features
+    tried = {name: value for name, value in params.items() if name not in by_feature}
+    if not tried:
+        return []
+    data = xgb.DMatrix(np.arange(4.0).reshape(-1, 1), label=[0, 1, 0, 1])
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        # A value that it refuses is left for the fit to report
+        with contextlib.suppress(xgb.core.XGBoostError):
+            xgb.train({**tried, "verbosity": 1}, data, 1)
+    ignored = " ".join(text for item in caught if "are not used" in (text := str(item.message)))
+    return [name for name in tried if f'"{name}"' in ignored]
 
 
 def boost(task: Task, start: np.ndarray | None = None) -> tuple[Any, dict[str, Any]]:
