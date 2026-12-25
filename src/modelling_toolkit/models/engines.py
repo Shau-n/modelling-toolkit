@@ -64,8 +64,16 @@ class Fitted:
 
 
 class Engine(Protocol):
+    """What an engine must have. ``+ features`` and ``+ interactions`` work with any engine, and
+    read these attributes if they are there:
+
+    quick: settings for a faster fit, used while searching.
+    own_interactions: True if the engine reads ``params["interactions"]`` itself.
+    trees: True if the engine splits columns itself, and so has no use for averages of the target.
+    checked_rows: the most rows to predict while searching, for an engine that is slow to score.
+    """
+
     library: str
-    # An engine that sets ``own_interactions = True`` gets ``params["interactions"]`` as it is.
 
     def fit(self, task: Task) -> Fitted: ...
 
@@ -77,9 +85,8 @@ class Engine(Protocol):
 
 
 ENGINES: dict[str, Engine] = {}
-# What can follow an engine's name, as in "glm + interactions". Each is a setting with an "auto"
-# value.
-EXTRAS = ("interactions",)
+# What can follow an engine's name, as in "glm + features". Each is a setting with an "auto" value.
+EXTRAS = ("features", "interactions")
 
 
 def engine(name: str) -> Callable[[type], type]:
@@ -102,7 +109,7 @@ def find_engine(name: str) -> Engine:
 
 
 def read_specification(engine: str, params: dict[str, Any] | None) -> tuple[str, dict[str, Any]]:
-    """Read "glm + interactions" as the glm engine with ``interactions="auto"`` in its params."""
+    """Read "glm + features" as the glm engine with ``features="auto"`` among its params."""
     name, *extras = (part.strip() for part in engine.split("+"))
     find_engine(name)
     if unknown := [extra for extra in extras if extra not in EXTRAS]:

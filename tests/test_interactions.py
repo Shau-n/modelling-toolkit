@@ -266,5 +266,5 @@ def test_an_extreme_value_cannot_make_a_correction_explode():
 
 def test_names_what_can_follow_an_engine():
     data = LoadData(simulate(n=500), "y")
-    with pytest.raises(ValueError, match="Cannot add 'magic' to glm. Available: interactions"):
+    with pytest.raises(ValueError, match="Cannot add 'magic' to glm. Available: features"):
         FitModel(data, "glm + magic")

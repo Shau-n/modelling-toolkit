@@ -72,7 +72,8 @@ clean = clean.with_frame(clean.frame.with_columns(young=pl.col("DrivAge") < 25))
 ```
 
 Columns keep their purpose, and the new ones are checked for leaks. Use only fixed rules here. Anything
-learned from the data, such as an average by region, would let test rows influence the model.
+learned from the data, such as an average by region, would let test rows influence the model. The
+[features guide](features.md) shows how to add those safely.
 
 ## Splitting
 

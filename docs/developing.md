@@ -55,6 +55,8 @@ change anywhere flows through to everything after it.
 | `data/derive.py` | `Dataset.with_frame` |
 | `models/objectives.py` | Target distributions, their deviance, and how one is inferred |
 | `models/encoding.py` | What is learned about features, and matching new data to it |
+| `models/features.py` | Features made from other columns: their names, what they learn, and rebuilding them |
+| `models/feature_search.py` | What `+ features` does: finding the ones an engine needs |
 | `models/engines.py` | The interface for modelling libraries |
 | `models/glm.py`, `xgb.py`, `lgbm.py`, `cat.py`, `mean.py` | The engines. `mean` has no factors |
 | `models/interactions.py` | What `+ interactions` does: the search for pairs, and their effects |
@@ -104,9 +106,12 @@ does the parsing, so that upgrading it refreshes the cache.
 `@engine("name")`, and import it at the bottom of `models/engines.py`. Encoding, exposure, scaling,
 balancing, caching, saving and evaluation are done for you. `models/xgb.py` is an example. Then run
 `uv run python tests/reference_models.py --update` to record its first approved results.
-It gets `+ interactions` without any work. Set `quick` to cheaper settings for the extra fits that needs. If
-the library has a better way, set `own_interactions = True` and read `params["interactions"]`, as
-`models/glm.py` does.
+`+ features` and `+ interactions` work with it straight away, and the tests try both on every engine. Set
+`quick` to cheaper settings for the extra fits they need. The other optional attributes are listed in
+`Engine`, in `models/engines.py`.
+
+**A kind of feature:** give it a name format and its arithmetic in `models/features.py`, then add it to
+`candidates` in `models/feature_search.py`. Whatever it learns must be JSON.
 
 **A stage:** write a `compute` function that returns a frame and a metadata dictionary, then call
 `run_stage`. `data/clean.py` is the shortest example.
@@ -138,6 +143,14 @@ the shortest working example. Keep reasons and measurements in "Design choices" 
   scores hardly changed.
 - **Tried and left out.** Deeper or shallower trees, and an equal blend of the GLM with XGBoost, lost
   on more of the 68 datasets than they won. The blend helped counts slightly and hurt the rest.
+- **Which features `+ features` tries.** Seven kinds from Kaggle solutions were tested on 68 public
+  datasets. Arithmetic, comparisons with a group and target averages of pairs helped. How common a
+  category is, target averages of one column and counts of gaps did not. Triples of columns gained the
+  GLM a little and hurt XGBoost.
+- **Target averages are searched in two halves.** Each half's averages come from the other, and a fold
+  is only judged against its own half. With ordinary folds, 7 of 40 samples with nothing to find
+  passed the test.
+- **The search uses up to 500,000 rows.** With 50,000, it found nothing on French motor claims.
 - **Rebalancing.** Models with a log link are scaled so that total expected equals total actual on
   the training data. Boosting and non-canonical GLMs do not guarantee this by themselves.
 - **Scaled targets.** Gamma, Tweedie and Gaussian targets are divided by a typical size before

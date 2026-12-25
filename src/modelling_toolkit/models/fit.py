@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from dataclasses import replace
+from functools import partial
 from typing import Any
 
 import numpy as np
@@ -13,6 +16,8 @@ from modelling_toolkit.core.settings import announce, settings
 from modelling_toolkit.data.split import at_random, by_group, latest
 from modelling_toolkit.models.encoding import encode, learn_encoding
 from modelling_toolkit.models.engines import Task, find_engine, read_specification
+from modelling_toolkit.models.feature_search import find_features
+from modelling_toolkit.models.features import Feature, as_column, parse
 from modelling_toolkit.models.metrics import summarise
 from modelling_toolkit.models.model import CODE, Model
 from modelling_toolkit.models.objectives import (
@@ -24,6 +29,8 @@ from modelling_toolkit.models.objectives import (
 
 VALIDATION_FOLDS = 5
 LATEST_SHARE = 0.15
+FEATURE_FOLDS = 5
+_FEATURE_SEED_OFFSET = 3  # the splits, early stopping and CompareModels use 0 to 2
 
 
 def FitModel(
@@ -45,15 +52,16 @@ def FitModel(
     Args:
         train: the training set from ``SplitData``.
         engine: "xgboost", "lightgbm", "catboost", "glm", or "mean" for a model with no factors.
-            Add " + interactions", as in "glm + interactions", to find pairs of features that
-            matter together.
+            Add " + features", as in "glm + features", to find features that improve it, and
+            " + interactions" to find pairs of features that matter together.
         objective: "poisson", "gamma", "tweedie", "gaussian" or "binary". The default is
             inferred from the target.
         tweedie_power: the variance power of a tweedie objective.
         params: settings passed to the library, over the defaults. "glm" also takes ``prior_sd``
             and ``knot_quantiles``. The others average ``fits`` models, 5 by default, and
-            ``n_estimators`` turns off early stopping and averaging. All take ``interactions``:
-            "auto", or a list of pairs of features.
+            ``n_estimators`` turns off early stopping and averaging. All take ``features``:
+            "auto", or a list of features to add, such as ``["income / debt"]``, and
+            ``interactions``: "auto", or a list of pairs of features.
         seed: the default is ``settings.seed``.
         force: ignore the cache.
     """
@@ -141,11 +149,12 @@ def fit_dataset(
     rate = target / weight
     mean = float(np.average(rate, weights=weight))
 
+    params = dict(params)
+    wanted = params.pop("features", [])
     encoding, extra = learn_encoding(frame, train.features)
-    inputs, _ = encode(frame, encoding)
     scale = _scale(objective, rate, weight)
     task = Task(
-        inputs=inputs,
+        inputs=encode(frame, encoding)[0],
         encoding=encoding,
         target=rate / scale,
         # Counts keep their weights, whose size says how much is known. Others only need them
@@ -156,9 +165,17 @@ def fit_dataset(
         params=params,
         seed=seed,
     )
+    added: list[Feature] = []
+    if wanted:
+        folds = partial(_feature_folds, train, frame, seed)
+        added, wider = _add_features(wanted, engine, task, frame, train.features, rate, folds)
+        names = [feature.name for feature in added]
+        encoding, extra = learn_encoding(wider, [*train.features, *names])
+        task = replace(task, encoding=encoding, inputs=encode(wider, encoding)[0])
+        extra.append(f"Features added: {', '.join(names) or 'none, because none would help'}.")
     wrapper = find_engine(engine)
     fitted = wrapper.fit(task)
-    expected = wrapper.predict(fitted.state, inputs, encoding, objective) * scale
+    expected = wrapper.predict(fitted.state, task.inputs, encoding, objective) * scale
     # Make total expected equal total actual on the training data.
     balance = mean / float(np.average(expected, weights=weight)) if objective.link == "log" else 1.0
 
@@ -172,6 +189,7 @@ def fit_dataset(
         "exposure": exposure_name,
         "numeric": encoding.numeric,
         "categorical": encoding.categorical,
+        "added": [feature.to_dict() for feature in added],
         "scale": scale,
         "balance": balance,
         "mean": mean,
@@ -182,6 +200,42 @@ def fit_dataset(
         "training_metrics": summarise(objective, rate, expected * balance, weight, mean),
     }
     return fitted.terms, meta, fitted.state
+
+
+def _add_features(
+    wanted: str | list[str],
+    engine: str,
+    task: Task,
+    frame: pl.DataFrame,
+    columns: list[str],
+    rate: np.ndarray,
+    folds: Callable[[int], np.ndarray],
+) -> tuple[list[Feature], pl.DataFrame]:
+    """Find or read the features, learn them, and add them to the training rows."""
+    if wanted == "auto":
+        chosen = find_features(engine, task, frame, rate, folds)
+    elif isinstance(wanted, str):
+        raise ValueError(f"features must be 'auto' or a list of names, not {wanted!r}.")
+    else:
+        chosen = [parse(name, columns) for name in dict.fromkeys(wanted)]
+    learned = [feature.learn(frame, rate, task.weight) for feature in chosen]
+    unseen = folds(FEATURE_FOLDS)
+    values = [
+        as_column(feature.name, feature.build_unseen(frame, rate, task.weight, unseen))
+        for feature in chosen
+    ]
+    return learned, frame.with_columns(values)
+
+
+def _feature_folds(train: Dataset, frame: pl.DataFrame, seed: int, count: int) -> np.ndarray:
+    """Folds for learning features from the target. A customer's rows stay together."""
+    cuts = tuple(np.arange(1, count) / count)
+    seed += _FEATURE_SEED_OFFSET
+    if train.roles.group is not None:
+        folds = by_group(frame[train.roles.group], cuts, seed).astype(int)
+        if len(np.unique(folds)) == count:
+            return folds
+    return at_random(frame.height, frame[train.roles.target], cuts, seed).astype(int)
 
 
 def _scale(objective: Objective, rate: np.ndarray, weight: np.ndarray) -> float:
