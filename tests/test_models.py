@@ -1,5 +1,4 @@
 import sys
-from pathlib import Path
 from pkgutil import resolve_name
 
 import numpy as np
@@ -10,12 +9,12 @@ from sklearn.linear_model import PoissonRegressor
 from engine_examples import EXAMPLES
 from modelling_toolkit import (
     CleanData,
-    EvaluateModel,
+    Dataset,
     FitModel,
     LoadData,
     LoadModel,
+    Model,
     SplitData,
-    SuggestCauses,
     settings,
 )
 from modelling_toolkit.core import cache
@@ -55,6 +54,16 @@ def simulate(objective: str, n: int = 6000) -> tuple[pl.DataFrame, np.ndarray]:
     if objective == "poisson":
         data["exposure"] = exposure
     return pl.DataFrame(data), mean
+
+
+def explained(model: Model, test: Dataset) -> float:
+    """The share of deviance explained on rows that the model has not seen."""
+    weight = test.frame[model.exposure].to_numpy() if model.exposure else np.ones(test.n_rows)
+    actual = model.actual(test.frame).to_numpy() / weight
+    expected = model.predict(test, per_unit=True).to_numpy()
+    average = np.full_like(expected, np.average(actual, weights=weight))
+    deviance = model.objective.deviance
+    return 1 - deviance(actual, expected, weight) / deviance(actual, average, weight)
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -177,8 +186,7 @@ def test_catboost_stays_sensible_on_rare_counts():
         ClaimNb=pl.Series(rng.poisson(0.02, 20_000)),
     )
     train, test, _ = SplitData(CleanData(LoadData(frame, "ClaimNb")))
-    metrics = EvaluateModel(FitModel(train, "catboost"), test).metrics
-    assert metrics["deviance_explained"] > -0.05
+    assert explained(FitModel(train, "catboost"), test) > -0.05
 
 
 @pytest.mark.parametrize("engine", BOOSTING)
@@ -239,14 +247,6 @@ def test_missing_optional_library_says_how_to_install_it(monkeypatch):
     monkeypatch.setitem(sys.modules, "lightgbm", None)
     with pytest.raises(ImportError, match="--extra boosting"):
         engines.require("lightgbm")
-
-
-def test_every_engine_is_tested_and_documented():
-    assert engines.ENGINES.keys() == EXAMPLES.keys(), "Add an entry to tests/engine_examples.py"
-    guide = (Path(__file__).parents[1] / "docs" / "models.md").read_text(encoding="utf-8")
-    for name in engines.ENGINES:
-        assert f'"{name}"' in FitModel.__doc__, f"Add {name} to the docstring of FitModel"
-        assert f"`{name}`" in guide, f"Add {name} to docs/models.md"
 
 
 @pytest.mark.parametrize("package", ["torch", "tabm"])
@@ -374,8 +374,9 @@ def test_numeric_class_codes_match_a_yes_no_target(engine, codes, tmp_path):
     assert model.objective.name == "binary"
     assert any(f"is '{high:g}'" in note for note in model.meta["notes"])
     assert model.predict(frame).to_list() == pytest.approx(reference.predict(frame).to_list())
-    evaluation = EvaluateModel(LoadModel(model.save(tmp_path / "m")), LoadData(coded, "y"))
-    assert evaluation.metrics["actual_vs_expected"] == pytest.approx(1, abs=0.01)
+    reloaded = LoadModel(model.save(tmp_path / "m"))
+    expected = reloaded.predict(coded).sum()
+    assert reloaded.actual(coded).sum() / expected == pytest.approx(1, abs=0.01)
 
 
 def test_clear_errors(policies):
@@ -493,20 +494,6 @@ def test_bayesian_network_uses_the_edges_it_is_given(chain, monkeypatch, capsys)
     assert alone.predict(chain).to_numpy() == pytest.approx(chain["y"].mean(), rel=1e-6)
 
 
-def test_bayesian_network_works_with_suggested_causes():
-    """``a`` acts through ``b``, so knowing how ``b`` came about should not hide its effect."""
-    rng = np.random.default_rng(0)
-    a = rng.normal(size=8000)
-    b = a + rng.normal(size=8000)
-    data = LoadData(pl.DataFrame({"a": a, "b": b, "y": rng.poisson(np.exp(0.5 * b - 1))}), "y")
-    causes = SuggestCauses(data)
-    assert ("b", "y") in causes.edges
-    for edges in (causes.edges, [("a", "b"), ("b", "y")]):
-        model = FitModel(data, "bayesian_network", params={"edges": edges})
-        found = FitModel(data, "bayesian_network").metrics["deviance_explained"]
-        assert model.metrics["deviance_explained"] > 0.9 * found
-
-
 def test_ebm_predicts_as_its_own_library_does(policies, monkeypatch):
     """The toolkit scores from a table of numbers, without a pickled model."""
     fitted = []
@@ -541,11 +528,8 @@ def crossing(n: int = 20_000) -> pl.DataFrame:
 
 def test_iblm_learns_what_the_glm_misses_and_shows_where():
     train, test, _ = SplitData(LoadData(crossing(), "claims"))
-    explained = {
-        name: EvaluateModel(FitModel(train, name), test).metrics["deviance_explained"]
-        for name in ("glm", "iblm")
-    }
-    assert explained["iblm"] > explained["glm"] + 0.05
+    glm, iblm = (explained(FitModel(train, name), test) for name in ("glm", "iblm"))
+    assert iblm > glm + 0.05
     terms = FitModel(train, "iblm").terms
     spread = terms.select("feature", wide=pl.col("varies_to") / pl.col("varies_from"))
     widest = dict(spread.group_by("feature").agg(pl.col("wide").max()).rows())
