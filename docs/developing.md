@@ -90,9 +90,11 @@ change anywhere flows through to everything after it.
 | `severity/curves.py` | The severity curves and their tail: shares above, quantiles and limited means |
 | `severity/estimate.py` | Fitting them with limits and deductibles, and the draws behind each range |
 | `severity/fit.py`, `plot.py` | `FitSeverity`, the `Severity` it returns, and the chart |
+| `underwriting/familiar.py` | How many training rows are like a new case |
+| `underwriting/recommend.py` | `RecommendTerms`, and the `Recommendations` it returns |
 | `workflow.py` | `BuildModel` |
 
-Imports go one way: `workflow` uses `evaluation`, which uses `models`, which uses `data`, which uses `core`. `causal` uses `models` and `data`. `forecasting` uses `core`, one helper from `models` and the chart styles in `evaluation`. `reserving` uses only `data` and `core`, and `severity` only `core`. `core` does not import from `data`, except inside three `Dataset` methods.
+Imports go one way: `workflow` uses `evaluation`, which uses `models`, which uses `data`, which uses `core`. `causal` uses `models` and `data`. `forecasting` uses `core`, one helper from `models` and the chart styles in `evaluation`. `reserving` uses only `data` and `core`, and `severity` only `core`. `underwriting` uses `models`, `severity` and the bins in `evaluation`. `core` does not import from `data`, except inside three `Dataset` methods.
 
 ## Rules to keep
 
@@ -296,6 +298,25 @@ warning at the top of this one, then lead with the shortest working example. Kee
   enter the likelihood of both, as in the R package actuarialfitdist.
 - **Tried and left out for severity:** a tail of at most 250 claims. It was better at 99.98% with 20,000
   claims, but put the average claim 10% too low on Washington workers' compensation.
+- **A case is referred when two kinds of model disagree.** Claims were simulated on four public portfolios from
+  six kinds of model, with 15,000 training rows. "Badly wrong" is more than 1.5 times too high or too low.
+  The first four rows each flag up to 5% of cases, for XGBoost:
+
+  | Flagged by | Badly wrong if flagged | If not |
+  | --- | --- | --- |
+  | The GAM disagrees | 45% | 9% |
+  | 8 refits on resampled rows differ | 20% | 9% |
+  | The five averaged fits differ | 19% | 9% |
+  | 8 GLMs on resampled rows differ | 15% | 10% |
+  | Few training rows like it (6% of cases) | 24% | 9% |
+
+  The result does not depend on what made the claims. Without the runs where that was XGBoost or a GAM,
+  the first row is 43% against 10%. LightGBM was a poor second opinion, because it makes the same mistakes.
+- **At most 5% of training rows count as disagreeing.** On 407,000 French motor policies, XGBoost and the GAM
+  were over 1.5 times apart on 18%, mostly because the GAM misses interactions.
+- **Limits need 10 claims above them.** In samples of 1,000 claims from six public sets, the cost of the layer
+  from half a limit up to it was typically 15% out with 10 to 19 claims above the limit, 39% with 1 or 2, and
+  51% with none.
 - **Fold hashes differ from split hashes.** With the same seed, every training customer would fall
   in the same few folds.
 - **Forecasts are a median of three methods.** Chosen on 1,020 series from the M4 competition. No single

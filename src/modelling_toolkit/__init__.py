@@ -22,6 +22,7 @@ from modelling_toolkit.models.quantiles import FitQuantiles, QuantileModel
 from modelling_toolkit.reserving.estimate import EstimateReserves, Reserves
 from modelling_toolkit.reserving.triangles import MakeTriangles, Triangles
 from modelling_toolkit.severity.fit import FitSeverity, Severity
+from modelling_toolkit.underwriting.recommend import Recommendations, RecommendTerms
 from modelling_toolkit.workflow import Build, BuildModel
 
 __all__ = [
@@ -47,6 +48,8 @@ __all__ = [
     "MeasureChange",
     "Model",
     "QuantileModel",
+    "RecommendTerms",
+    "Recommendations",
     "Reserves",
     "Roles",
     "Severity",
