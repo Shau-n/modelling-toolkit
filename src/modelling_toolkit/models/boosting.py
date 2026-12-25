@@ -30,6 +30,8 @@ class Boosting:
     stopping. A library provides ``fit_once`` and ``predict_once``.
     """
 
+    quick = {"fits": 1}  # enough to show what the engine misses
+
     def fit(self, task: Task) -> Fitted:
         params = dict(task.params)
         fits = params.pop("fits", 1 if "n_estimators" in params else FITS)

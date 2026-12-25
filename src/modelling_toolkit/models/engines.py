@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import importlib
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from types import ModuleType
 from typing import Any, Protocol
 
@@ -36,6 +36,16 @@ class Task:
     params: dict[str, Any]
     seed: int
 
+    def take(self, rows: np.ndarray) -> Task:
+        """The same task on the marked rows only."""
+        return replace(
+            self,
+            inputs=self.inputs.take(rows),
+            target=self.target[rows],
+            weight=self.weight[rows],
+            validation=lambda fold=0: self.validation(fold)[rows],
+        )
+
 
 @dataclass(frozen=True)
 class Fitted:
@@ -55,6 +65,7 @@ class Fitted:
 
 class Engine(Protocol):
     library: str
+    # An engine that sets ``own_interactions = True`` gets ``params["interactions"]`` as it is.
 
     def fit(self, task: Task) -> Fitted: ...
 
@@ -66,10 +77,18 @@ class Engine(Protocol):
 
 
 ENGINES: dict[str, Engine] = {}
+# What can follow an engine's name, as in "glm + interactions". Each is a setting with an "auto"
+# value.
+EXTRAS = ("interactions",)
 
 
 def engine(name: str) -> Callable[[type], type]:
+    """Register an engine, and add interactions unless it says that it handles them itself."""
+    from modelling_toolkit.models.corrections import WithInteractions
+
     def register(cls: type) -> type:
+        if not getattr(cls, "own_interactions", False):
+            cls = type(cls.__name__, (WithInteractions, cls), {"__module__": cls.__module__})
         ENGINES[name] = cls()
         return cls
 
@@ -80,6 +99,15 @@ def find_engine(name: str) -> Engine:
     if name not in ENGINES:
         raise ValueError(f"No engine called {name!r}. Available: {', '.join(sorted(ENGINES))}.")
     return ENGINES[name]
+
+
+def read_specification(engine: str, params: dict[str, Any] | None) -> tuple[str, dict[str, Any]]:
+    """Read "glm + interactions" as the glm engine with ``interactions="auto"`` in its params."""
+    name, *extras = (part.strip() for part in engine.split("+"))
+    find_engine(name)
+    if unknown := [extra for extra in extras if extra not in EXTRAS]:
+        raise ValueError(f"Cannot add {unknown[0]!r} to {name}. Available: {', '.join(EXTRAS)}.")
+    return name, {**{extra: "auto" for extra in extras}, **(params or {})}
 
 
 def require(library: str) -> ModuleType:
