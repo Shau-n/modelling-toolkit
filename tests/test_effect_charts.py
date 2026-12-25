@@ -114,11 +114,10 @@ def test_effects_from_predictions_do_not_mix_up_related_features():
     group = rng.choice(["a", "b"], 4000)
     age = np.where(group == "a", 30, 50) + rng.normal(0, 8, 4000)
     rows = pl.DataFrame({"y": rng.poisson(np.exp((age - 40) / 20)), "age": age, "group": group})
-    model = FitModel(
-        LoadData(rows, "y"), "xgboost", objective="poisson", params=EXAMPLES["xgboost"].quick
-    )
+    # Not boosted trees, which split the effect between the two by chance, differently by seed
+    model = FitModel(LoadData(rows, "y"), "gam", objective="poisson")
     found = effects.local_effect(model, "group", rows).table["effect"]
-    assert found.max() / found.min() < 1.5  # the averages differ by exp(1), which is 2.7
+    assert found.max() / found.min() < 1.1  # the averages differ by exp(1), which is 2.7
 
 
 def test_an_amount_is_in_units_of_the_target_however_terms_are_saved(fitted):
