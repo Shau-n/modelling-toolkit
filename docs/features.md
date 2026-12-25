@@ -49,8 +49,8 @@ deviance on unseen rows, averaged over the five, with the same engine without ad
 | GLM with [interactions](interactions.md) | 14 | 29 | 3 | 6.0% lower |
 | XGBoost | 5 | 41 | 0 | 2.2% lower, but 0.1% without the best three datasets |
 
-On 9 insurance sets of 18,000 to 413,000 rows, added features changed no set's average deviance by as much as 0.1%. The GLM
-was tested on five splits, and the other two on one.
+On 9 insurance sets of 18,000 to 413,000 rows, added features changed no set's average
+deviance by as much as 0.1%. The GLM was tested on five splits, and the other two on one.
 
 The settings were chosen on 68 other datasets, but an earlier run on these 46 exposed a flaw that is now
 fixed, so the figures are slightly flattering.
