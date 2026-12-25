@@ -69,7 +69,7 @@ def add_surface(
     for name, values, limit in zip(columns, (latitude, longitude), (90, 180), strict=True):
         if known.any() and np.abs(values[known]).max() > limit:
             raise ValueError(f"{name} goes past {limit}, so it is not in degrees.")
-    plane = _Plane.around(latitude[known], longitude[known]) if known.any() else None
+    plane = Plane.around(latitude[known], longitude[known]) if known.any() else None
     if plane is None or len(np.unique(plane.place(latitude, longitude)[known], axis=0)) < (
         LEAST_PLACES
     ):
@@ -97,6 +97,8 @@ def add_surface(
         "limits": [float(effect.min()), float(effect.max())],
         "spread": spread,
         "level": 0.0,
+        # The share of deviance explained in places left out, and the ends of its 95% range.
+        "gain": [explained, *(explained + side * 1.96 * error for side in (-1, 1))],
     }
     note = f"Surface over {' and '.join(columns)} added by {basis.method}. It explains {gain}."
     return saved, _terms(saved, basis.knots, plane, data), note
@@ -150,7 +152,7 @@ def surface_effect(saved: dict[str, Any], numeric: dict[str, np.ndarray]) -> np.
     latitude, longitude = (numeric[name] for name in saved["columns"])
     effect = np.zeros(len(latitude))
     known = ~np.isnan(latitude + longitude)
-    xy = _Plane(**saved["plane"]).place(latitude[known], longitude[known])
+    xy = Plane(**saved["plane"]).place(latitude[known], longitude[known])
     xy = np.clip(xy, saved["low"], saved["high"])
     places, position = np.unique(xy, axis=0, return_inverse=True)
     if len(places):
@@ -170,14 +172,13 @@ def read_options(
             f"'method' and 'columns', not {wanted!r}."
         )
     if columns is None:
-        found = [[n for n in numeric if kind.search(n)] for kind in (_LATITUDE, _LONGITUDE)]
-        if [len(names) for names in found] != [1, 1]:
+        columns = coordinate_columns(numeric)
+        if columns is None:
             raise ValueError(
                 "Cannot tell which columns are the latitude and longitude. Name them with params="
                 "{'spatial': {'columns': ['latitude', 'longitude']}}. Both must be numbers that "
                 "the model may use."
             )
-        columns = [names[0] for names in found]
     if isinstance(columns, str) or len(columns) != 2 or not set(columns) <= set(numeric):
         raise ValueError(
             f"spatial needs a latitude and a longitude column, not {columns!r}. Both must be "
@@ -186,8 +187,23 @@ def read_options(
     return list(columns), METHODS if method == "auto" else (method,)
 
 
+def coordinate_columns(names: list[str]) -> list[str] | None:
+    """The latitude and longitude, by name, or None unless there is exactly one of each."""
+    found = [[name for name in names if kind.search(name)] for kind in (_LATITUDE, _LONGITUDE)]
+    return [each[0] for each in found] if [len(each) for each in found] == [1, 1] else None
+
+
+def within_training_area(
+    saved: dict[str, Any], latitude: np.ndarray, longitude: np.ndarray
+) -> np.ndarray:
+    """Whether each place is inside the box that the surface was learned in."""
+    xy = Plane(**saved["plane"]).place(latitude, longitude)
+    low, high = np.array(saved["low"]) - _CLOSE, np.array(saved["high"]) + _CLOSE
+    return ((xy >= low) & (xy <= high)).all(1)
+
+
 @dataclass(frozen=True)
-class _Plane:
+class Plane:
     """A flat map around the data. ``size`` is the typical distance from its centre, in degrees."""
 
     latitude: float
@@ -195,7 +211,7 @@ class _Plane:
     size: float = 1.0
 
     @classmethod
-    def around(cls, latitude: np.ndarray, longitude: np.ndarray) -> _Plane:
+    def around(cls, latitude: np.ndarray, longitude: np.ndarray) -> Plane:
         turn = np.exp(1j * np.radians(longitude)).mean()  # an average that can cross 180 degrees
         middle = cls(float(latitude.mean()), float(np.degrees(np.angle(turn))))
         size = np.sqrt((middle.place(latitude, longitude) ** 2).sum(1).mean())
@@ -254,7 +270,7 @@ class _Places:
 
     def __init__(self, task: Task, eta: np.ndarray, xy: np.ndarray) -> None:
         self.task, self.eta = task, eta
-        self.xy, self.row = _gather(xy)
+        self.xy, self.row = gather(xy)
         self.weight = np.bincount(self.row, task.weight)
         self.information = np.bincount(self.row, working(task, eta)[1])
         self._dispersion = dispersion(task)
@@ -328,15 +344,15 @@ def _choose(data: _Places, methods: tuple[str, ...]) -> tuple[_Basis, float, flo
     return basis, spread, float(gains.sum() / baseline), float(np.sqrt(gains @ gains) / baseline)
 
 
-def _gather(xy: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def gather(xy: np.ndarray, most: int = MOST_PLACES) -> tuple[np.ndarray, np.ndarray]:
     """The different places, and which one each row is at. Close ones are put together if many."""
     places, row = np.unique(xy, axis=0, return_inverse=True)
     row, side = row.ravel(), _FINEST
     count = np.bincount(row)
     first = places
-    while len(places) > MOST_PLACES:
+    while len(places) > most:
         cells, cell = np.unique(np.round(first / side), axis=0, return_inverse=True)
-        if len(cells) <= MOST_PLACES:
+        if len(cells) <= most:
             cell = cell.ravel()
             size = np.bincount(cell, count)
             places = np.column_stack([np.bincount(cell, count * v) / size for v in first.T])
@@ -371,7 +387,7 @@ def _height(saved: dict[str, Any], places: np.ndarray) -> np.ndarray:
     return np.clip(height, *saved["limits"]) - saved["average"]
 
 
-def _terms(saved: dict[str, Any], knots: np.ndarray, plane: _Plane, data: _Places) -> pl.DataFrame:
+def _terms(saved: dict[str, Any], knots: np.ndarray, plane: Plane, data: _Places) -> pl.DataFrame:
     """The effect at each knot, with the share of exposure that is nearest to it."""
     nearest = _distances(data.xy, knots).argmin(1)
     share = np.bincount(nearest, data.weight, len(knots)) / data.weight.sum()

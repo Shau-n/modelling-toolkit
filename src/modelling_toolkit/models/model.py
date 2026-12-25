@@ -6,11 +6,12 @@ import io
 import json
 import zipfile
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, Unpack
 
 import numpy as np
 import polars as pl
 
+from modelling_toolkit.charts.options import ChartOptions, Options
 from modelling_toolkit.core.cache import Artefact, read_frame, run_stage, this_system
 from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.core.settings import announce
@@ -19,6 +20,9 @@ from modelling_toolkit.models.engines import find_engine
 from modelling_toolkit.models.features import Feature, add_features
 from modelling_toolkit.models.objectives import Objective, as_numbers
 from modelling_toolkit.models.spatial import predict_with_surface, surface_effect
+
+if TYPE_CHECKING:
+    from modelling_toolkit.charts.chart import Chart
 
 CODE = ("core", "data", "models")
 FILE_VERSION = 1
@@ -56,6 +60,22 @@ class Model:
     def tuned(self) -> dict[str, Any]:
         """Settings chosen by ``+ tuning``, to pass back as ``params``. Empty if none were."""
         return (self.meta.get("tuning") or {}).get("params", {})
+
+    def plot_tuning(self, **options: Unpack[ChartOptions]) -> Chart:
+        """Whether ``+ tuning`` helped: every trial against the defaults, and the second check.
+
+        ``options`` are those of every chart: see docs/charts.md.
+        """
+        from modelling_toolkit.models.tuning import list_trials
+        from modelling_toolkit.models.tuning_plots import plot_trials
+
+        names = Options.read(options)
+        engine, tuning = names.name(self.engine), self.meta.get("tuning")
+        return plot_trials(
+            list_trials(tuning), tuning["check"], kept=not tuning["params"], engine=engine,
+            target=names.name(self.target), options=options,
+            source=f"Model: {engine}, tuned on {self.meta['n_rows']:,} rows",
+        )  # fmt: skip
 
     @property
     def metrics(self) -> dict[str, float | None]:
@@ -118,6 +138,32 @@ class Model:
         else:
             effect = np.exp(effect)
         return pl.Series("place_effect", effect)
+
+    def plot_places(
+        self,
+        data: Dataset | pl.DataFrame | Any = None,
+        *,
+        by: str | None = None,
+        areas: Any = None,
+        **options: Unpack[ChartOptions],
+    ) -> Chart:
+        """A map of what ``+ spatial`` adds at each place. Save it as .html to search and zoom.
+
+        Args:
+            data: rows with a location, such as the training set or a list of postcodes. Without
+                it, the map shows the places that the surface was built on, up to 200.
+            by: the column that names each place, such as "postcode". With ``areas``, it is their
+                property that does.
+            areas: shapes to shade instead of dots: the path of a GeoJSON file, its contents, or a
+                geopandas table. Each takes the average of the places inside it.
+            options: those of every chart: see docs/charts.md.
+        """
+        from modelling_toolkit.models import place_plots
+        from modelling_toolkit.models.places import place_effects
+
+        table, places = place_effects(self, data, by, areas)
+        source = f". Data: {data.name}" if isinstance(data, Dataset) else ""
+        return place_plots.plot_places(self, table, places, source, options=options)
 
     def score(self, frame: pl.DataFrame, per_unit: bool = False) -> tuple[pl.Series, list[str]]:
         """``predict`` for a table, without the cache. Returns the notes, not announcing them."""
