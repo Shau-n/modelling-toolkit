@@ -151,13 +151,32 @@ xgboost is clearly the best of these.
   from refitting on other data, so treat a narrow win with caution.
 - **If there are dates,** each fold trains on the past and scores the next period.
 
-To look closer:
+`comparison.by_seen()` shows whether a model only wins on customers it already knows.
 
-| Use | To see |
-| --- | --- |
-| `comparison.plot_double_lift()` | Which of two models is right where they disagree |
-| `comparison.by_fold()` | Whether a win is consistent |
-| `comparison.by_seen()` | Whether a model only wins on customers it already knows |
+### Charts of a comparison
+
+```python
+comparison.plot()
+comparison.plot_double_lift("xgboost", "glm")  # without names, the best two models
+```
+
+| Chart | Question it answers | Its table |
+| --- | --- | --- |
+| `plot()` | Which model is best, and is it clear? | `table` |
+| `plot_folds()` | Is the win consistent, or does it come from one period? | `compare_folds()` |
+| `plot_double_lift()` | Which of two models is right where they disagree? | `double_lift()` |
+| `plot_differences()` | How many rows would get a different price, and by how much? | `differences()` |
+
+- **Titles name a winner only if it is clear.** Otherwise they say that there is no clear difference, or just
+  what is shown.
+- **In `plot()`**, a bar that reaches the dashed line means that the model may be as good as the best. `mean`
+  is left out when every model clearly beats it, and scores 0% by definition.
+- **In a double lift**, look at the two ends, where the models disagree most. The better one is closer to actual.
+  A model outside the bar at an end is unlikely to be right there.
+- **`plot_differences()` says how much changes, not which model is right.** Use `beyond=0.05` to count changes of
+  more than 5% instead of 10%. It counts rows, so a policy of one month counts as much as one of a year.
+
+They take the [same options as every chart](charts.md).
 
 ## Changing settings
 

@@ -9,11 +9,12 @@ from typing import TYPE_CHECKING, Any, Unpack
 import numpy as np
 import polars as pl
 
-from modelling_toolkit.charts.options import ChartOptions, Options
+from modelling_toolkit.charts.options import ChartOptions
 from modelling_toolkit.core.cache import read_frame, run_stage, this_system
 from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.core.settings import announce, settings
-from modelling_toolkit.evaluation.bins import equal_bins, range_label
+from modelling_toolkit.evaluation.bins import equal_bins
+from modelling_toolkit.evaluation.differences import count_differences, rate_range, short_ranges
 from modelling_toolkit.models.crossfit import Folds, make_folds, predict_unseen
 from modelling_toolkit.models.engines import find_engine, libraries_for, read_specification
 from modelling_toolkit.models.fit import resolve_objective, usable_rows
@@ -73,7 +74,9 @@ def CompareModels(
     shared = [train.fingerprint, folds, method, objective, tweedie_power, seed]
     prepared = _Prepared(train, folds, method, objective, tweedie_power, seed)
 
-    base = run_stage("folds", shared, prepared.describe, code=CODE, force=force)
+    # What describes the folds is in this folder, unlike the code behind the predictions.
+    code = (*CODE, "evaluation")
+    base = run_stage("folds", shared, prepared.describe, code=code, force=force)
     predictions = {}
     for name, (engine, params) in specifications.items():
         wrapper = find_engine(engine)
@@ -147,6 +150,35 @@ class Comparison:
         """``table`` for each fold. When folds go by time, later folds are later periods."""
         return self._by("fold")
 
+    def compare_folds(self, first: str | None = None, second: str | None = None) -> pl.DataFrame:
+        """How much more the first model explains than the second, in each fold and in all of them.
+
+        ``gap`` is a share of the no-factor model's deviance, with an approximate 95% interval. The
+        default is the best two models. ``period`` is what each fold covers, if folds go by time.
+        """
+        first, second = self._pair(first, second)
+        numbers = self.frame["fold"].unique().sort().to_list()
+        periods = self.meta["periods"] or [None] * len(numbers)
+        parts = [(str(n), period, self.frame.filter(pl.col("fold") == n))
+                 for n, period in zip(numbers, periods, strict=True)]  # fmt: skip
+        rows = []
+        for name, period, part in [*parts, ("all", None, self.frame)]:
+            baseline, one, two = (self._losses(part, model) for model in (BASELINE, first, second))
+            total, excess = float(baseline.sum()), two - one
+            known = total > 0
+            gap = float(excess.sum()) / total if known else None
+            margin = _Z * _spread(excess, part["weight"].to_numpy(), part["group"])
+            rows.append({
+                "fold": name, "period": period, "rows": part.height,
+                f"{first}_explained": 1 - float(one.sum()) / total if known else None,
+                f"{second}_explained": 1 - float(two.sum()) / total if known else None,
+                "gap": gap,
+                "gap_low": gap - margin / total if known else None,
+                "gap_high": gap + margin / total if known else None,
+            })  # fmt: skip
+        words = {"fold": pl.String, "period": pl.String, "rows": pl.Int64}
+        return pl.DataFrame(rows, {name: words.get(name, pl.Float64) for name in rows[0]})
+
     def double_lift(
         self, first: str | None = None, second: str | None = None, bins: int = 10
     ) -> pl.DataFrame:
@@ -154,26 +186,76 @@ class Comparison:
 
         Rows are sorted by the first model's prediction relative to the second's. The better model
         is the one that stays closer to actual in the end bins. The default is the best two models.
+        ``actual_low`` and ``actual_high`` are an approximate 95% interval for the actual rate,
+        which treats all rows of a customer as one observation.
         """
         first, second = self._pair(first, second)
-        frame, weight = self.frame, self.frame["weight"]
-        one, two = frame[_column(first)], frame[_column(second)]
-        disagreement = one / two if self.objective.link == "log" else (one - two) / weight
+        weight = self.frame["weight"]
+        one, two = self.frame[_column(first)], self.frame[_column(second)]
+        is_ratio = self.objective.link == "log"
+        disagreement = one / two if is_ratio else (one - two) / weight
         table = pl.DataFrame({
             "order": equal_bins(disagreement, weight, bins), "value": disagreement,
-            "weight": weight, "actual": frame["actual"], "one": one, "two": two,
+            "weight": weight, "actual": self.frame["actual"], "one": one, "two": two,
+            "group": self.frame["group"],
         })  # fmt: skip
-        rate = pl.col("actual", "one", "two").sum() / pl.col("weight").sum()
-        ends = pl.struct(low=pl.col("value").min(), high=pl.col("value").max())
-        label = "ratio" if self.objective.link == "log" else "difference"
-        return (
-            table.group_by("order")
-            .agg(ends.map_elements(range_label, pl.String).alias(label), pl.len().alias("rows"),
-                 pl.col("weight").sum().alias("exposure"), rate)
-            .sort("order").drop("order")
-            .with_row_index("bin", 1).with_columns(pl.col("bin").cast(pl.String))
-            .rename({"actual": "actual_rate", "one": f"{first}_rate", "two": f"{second}_rate"})
-        )  # fmt: skip
+        rows, ends = [], []
+        for part in table.sort("order", maintain_order=True).partition_by("order"):
+            exposure = part["weight"].sum()
+            error = _spread(part["actual"].to_numpy(), part["weight"].to_numpy(), part["group"])
+            rate = part["actual"].sum() / exposure
+            low, high = rate_range(self.objective, rate, error / exposure, exposure)
+            ends.append((part["value"].min(), part["value"].max()))
+            rows.append({
+                "rows": part.height, "exposure": exposure, "actual_rate": rate,
+                "actual_low": low, "actual_high": high,
+                f"{first}_rate": part["one"].sum() / exposure,
+                f"{second}_rate": part["two"].sum() / exposure,
+            })  # fmt: skip
+        places = {name: pl.Float64 for name in rows[0]} | {"rows": pl.Int64}
+        names = pl.Series("ratio" if is_ratio else "difference", short_ranges(ends), pl.String)
+        numbers = pl.Series("bin", [str(i + 1) for i in range(len(rows))])
+        return pl.DataFrame([numbers, names]).hstack(pl.DataFrame(rows, places))
+
+    def differences(
+        self, first: str | None = None, second: str | None = None, beyond: float = 0.1
+    ) -> pl.DataFrame:
+        """How many rows get a different prediction from two models, and by how much.
+
+        ``change`` is the first model's prediction relative to the second's, so 0.1 is 10% higher.
+        No bin crosses ``beyond`` in either direction, so shares can be added up. The first and last
+        bins also hold anything further out. The default is the best two models.
+        """
+        first, second = self._pair(first, second)
+        one, two = self.frame[_column(first)].to_numpy(), self.frame[_column(second)].to_numpy()
+        if not ((one > 0).all() and (two > 0).all()):
+            raise ValueError(
+                "Differences are ratios of two predictions, and some of these are zero or "
+                "negative. Use double_lift(), which can subtract them."
+            )
+        return count_differences(one / two, self.frame["weight"].to_numpy(), beyond)
+
+    def plot(self, **options: Unpack[ChartOptions]) -> Chart:
+        """Chart ``table``: how much each model explains, and whether the best is clearly best.
+
+        ``options`` are those of every chart: see docs/charts.md.
+        """
+        from modelling_toolkit.evaluation.compare_plots import plot_ranking
+
+        return plot_ranking(self.table, BASELINE, source=self._source(), options=options)
+
+    def plot_folds(
+        self, first: str | None = None, second: str | None = None, **options: Unpack[ChartOptions]
+    ) -> Chart:
+        """Chart ``compare_folds``: whether one model wins in every fold, or only in some.
+
+        ``options`` are those of every chart: see docs/charts.md.
+        """
+        from modelling_toolkit.evaluation.compare_plots import plot_folds
+
+        first, second = self._pair(first, second)
+        table = self.compare_folds(first, second)
+        return plot_folds(table, first, second, source=self._source(), options=options)
 
     def plot_double_lift(
         self,
@@ -186,16 +268,33 @@ class Comparison:
         from modelling_toolkit.evaluation.compare_plots import plot_double_lift
 
         first, second = self._pair(first, second)
-        names = Options.read(options)
-        exposure, target = self.meta["exposure"], names.name(self.meta["target"])
-        rate = f"{target} per {names.name(exposure)}" if exposure else f"Mean {target}"
         return plot_double_lift(
-            self.double_lift(first, second, bins), first, second,
-            title=f"{target} where {names.name(first)} and {names.name(second)} disagree",
-            subtitle=f"{rate}. The better model stays closer to actual at both ends",
-            source=f"Data: {self.meta['name']}, {self.frame.height:,} rows not used in fitting",
-            rate=rate, options=options,
+            self.double_lift(first, second, bins), first, second, target=self.meta["target"],
+            exposure=self.meta["exposure"], source=self._source(), options=options,
         )  # fmt: skip
+
+    def plot_differences(
+        self,
+        first: str | None = None,
+        second: str | None = None,
+        beyond: float = 0.1,
+        **options: Unpack[ChartOptions],
+    ) -> Chart:
+        """Chart ``differences``: how many rows would get a different prediction.
+
+        ``options`` are those of every chart: see docs/charts.md.
+        """
+        from modelling_toolkit.evaluation.compare_plots import plot_differences
+
+        first, second = self._pair(first, second)
+        overall = self.frame[_column(first)].sum() / self.frame[_column(second)].sum() - 1
+        return plot_differences(
+            self.differences(first, second, beyond), first, second, beyond=beyond,
+            overall=overall, source=self._source(), options=options,
+        )  # fmt: skip
+
+    def _source(self) -> str:
+        return f"Data: {self.meta['name']}, {self.frame.height:,} rows not used in fitting"
 
     def _pair(self, first: str | None, second: str | None) -> tuple[str, str]:
         ranked = self.table["model"].to_list()
@@ -218,14 +317,18 @@ class Comparison:
             for part in parts
         )
 
+    def _losses(self, frame: pl.DataFrame, model: str) -> np.ndarray:
+        """The deviance of each row, times its weight."""
+        weight, actual, expected = (
+            frame[name].to_numpy() for name in ("weight", "actual", _column(model))
+        )
+        return self.objective.unit_deviance(actual / weight, expected / weight) * weight
+
     def _summarise(self, frame: pl.DataFrame) -> pl.DataFrame:
         weight = frame["weight"].to_numpy()
         actual = frame["actual"].to_numpy() / weight
         rates = {name: frame[_column(name)].to_numpy() / weight for name in self.models}
-        losses = {
-            name: self.objective.unit_deviance(actual, rate) * weight
-            for name, rate in rates.items()
-        }
+        losses = {name: self._losses(frame, name) for name in self.models}
         totals = {name: float(loss.sum()) for name, loss in losses.items()}
         # Ties go to the model with no factors, then to the order given.
         ranked = sorted(self.models, key=lambda name: (totals[name], name != BASELINE))
@@ -349,8 +452,8 @@ class _Prepared:
         meta = {
             "name": self._data.name, "target": roles.target, "exposure": exposure,
             "group": roles.group, "method": folds.method, "column": folds.column,
-            "folds": folds.count, "objective": self.objective.name,
-            "power": self.objective.power, "notes": notes,
+            "folds": folds.count, "periods": _periods(frame, folds),
+            "objective": self.objective.name, "power": self.objective.power, "notes": notes,
             "open_decisions": self._data.open_decisions,
         }  # fmt: skip
         return table, meta
@@ -368,6 +471,21 @@ def _specify(models: Sequence[str] | Mapping[str, Specification]) -> dict[str, t
     if chosen.get(BASELINE, (BASELINE, {})) != (BASELINE, {}):
         raise ValueError(f"The name {BASELINE!r} is kept for the model with no factors.")
     return {BASELINE: (BASELINE, {}), **chosen}
+
+
+def _periods(frame: pl.DataFrame, folds: Folds) -> list[str] | None:
+    """What each fold covers, such as "2023-01-01 to 2023-03-31", if folds go by time."""
+    if folds.method != "time":
+        return None
+    times = frame[folds.column]
+    if times.dtype.is_temporal():
+        times = times.cast(pl.Date)
+    names = []
+    for fold in range(folds.count):
+        scored = times.filter(pl.Series(folds.scored == fold))
+        ends = [str(scored.min()), str(scored.max())]
+        names.append(" to ".join(dict.fromkeys(ends)))
+    return names
 
 
 def _spread(excess: np.ndarray, weight: np.ndarray, groups: pl.Series) -> float:
