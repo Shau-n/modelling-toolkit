@@ -59,6 +59,9 @@ def test_growth_chart_has_room(size):
 before you commit it. Start its name with the area, so that two areas never use the same one. Use a table that
 is written out in the test where you can, so that a better model does not change the picture.
 
+Only draw in `plot.py`, `plots.py` and `..._plots.py`. The cache ignores files with these names, so that a
+change to a chart does not fit any model again. A calculation there could leave an old result in the cache.
+
 ### The parts
 
 `tests/chart_specimens.py` uses every one, and `tests/images/` shows the results.

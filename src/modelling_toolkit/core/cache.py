@@ -14,6 +14,7 @@ import io
 import json
 import os
 import platform
+import re
 import shutil
 import tempfile
 import time
@@ -34,6 +35,7 @@ BLOB_FILE = "blob.bin"
 PARTIAL_PREFIX = ".partial-"
 LIBRARIES = ("polars", "numpy")
 _PACKAGE_ROOT = Path(__file__).resolve().parent.parent
+_ONLY_DRAWS = re.compile(r"(.+_)?plots?\.py")
 
 
 # --- Fingerprints -------------------------------------------------------------------------------
@@ -104,9 +106,15 @@ def fingerprint_file(path: Path, *, force: bool = False) -> str:
 def code_fingerprint(subpackages: tuple[str, ...]) -> str:
     """Hash the source of the given subpackages, so that editing them invalidates their output.
 
-    Line endings are ignored, because Git often changes them on Windows.
+    Line endings are ignored, because Git often changes them on Windows. Files that only draw,
+    such as ``plots.py``, are left out, so that a change to a chart does not fit any model again.
     """
-    files = [file for name in subpackages for file in (_PACKAGE_ROOT / name).rglob("*.py")]
+    files = [
+        file
+        for name in subpackages
+        for file in (_PACKAGE_ROOT / name).rglob("*.py")
+        if not _ONLY_DRAWS.fullmatch(file.name)
+    ]
     sources = [
         file.read_bytes().replace(b"\r\n", b"\n") for file in sorted(files, key=Path.as_posix)
     ]
