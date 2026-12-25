@@ -12,3 +12,20 @@
   enter the likelihood of both, as in the R package actuarialfitdist.
 - **Tried and left out for severity:** a tail of at most 250 claims. It was better at 99.98% with 20,000
   claims, but put the average claim 10% too low on Washington workers' compensation.
+
+## Charts
+
+- **The range in `plot_fit()` is for the claims, not the curve.** If the curve is right, the share above the claim in
+  place k follows a beta distribution. With limits and deductibles, Greenwood's variance gives the number
+  of fully known claims that would be as sure, `claims_behind`, which takes the place of the count. The range treats
+  the curve as known, although it was fitted to the same claims, so it is a little too wide. In 120
+  simulated sets where the curve was of the right kind, no title named a miss.
+- **The title names the miss that costs most:** the gap times the share of claims around it. The largest gap in
+  percent is nearly always among the smallest claims, where it does not matter.
+- **`plot_large_from()` compares each higher start with the one in use.** Their claims overlap, so their ranges
+  cannot be compared by eye. The variance of the difference is the difference of the variances (Hausman, 1978).
+  It leaves out the lean towards a shape of 0.3, which pulls harder with fewer claims: with it, a tail of 0.9
+  that never changed was named 13% to 25% of the time, against 5% to 8% without (150 sets of 800 to 20,000 claims).
+  At 0.3, it was 4% to 9%. When the shape did change within the top 5%, the chart found it in 46% of sets of 8,000
+  claims, so "no clear difference" is weak evidence.
+- **Unlimited cover is set apart and joined with a dashed line,** because it has no place on a scale of limits.
