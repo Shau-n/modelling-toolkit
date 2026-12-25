@@ -57,9 +57,8 @@ change anywhere flows through to everything after it.
 | `models/encoding.py` | What is learned about features, and matching new data to it |
 | `models/features.py` | Features made from other columns: their names, what they learn, and rebuilding them |
 | `models/feature_search.py` | What `+ features` does: finding the ones an engine needs |
-| `models/engines.py` | `Engine`, the interface for modelling libraries, and the list of engines |
-| `models/glm.py`, `xgb.py`, `lgbm.py`, `cat.py`, `mean.py` | The engines. `mean` has no factors |
-| `models/ebm.py`, `kumo.py`, `networks.py`, `bayes.py` | EBM, Kumo Tabular, TabM and the plain neural network, and the Bayesian network |
+| `models/engines/` | `Engine`, the interface for modelling libraries, and every engine, one to a file |
+| `models/private.py` | Engines kept outside the toolkit, and noticing when they are edited |
 | `models/interactions.py` | What `+ interactions` does: the search for pairs, and their effects |
 | `models/corrections.py` | Adds interactions to every engine that does not handle them itself |
 | `models/ridge.py` | The penalised regression that fits the GLM and interactions |
@@ -105,18 +104,19 @@ does the parsing, so that upgrading it refreshes the cache.
 
 **A modelling library:** it takes one file in `src/`, and tests point out the steps you miss.
 
-1. Subclass `Engine` in a new file in `models/`, with `libraries`, `fit` and `predict`, and decorate it
-   with `@engine("name")`. `models/xgb.py` is an example. Subclass `Boosting` instead to average several
-   fits. Encoding, exposure, scaling, balancing, caching, saving and evaluation are done for you.
-2. Import the file at the bottom of `models/engines.py`.
-3. Add its packages to an extra in `pyproject.toml`, and run `uv lock`.
-4. Add an entry to `tests/engine_examples.py`. Every shared test then covers it.
-5. Name it in the docstring of `FitModel` and in `docs/models.md`.
-6. Record its first results with `uv run python tests/reference_models.py --update`. On Linux,
+1. Put a new file in `models/engines/`, with a subclass of `Engine` that has `libraries`, `fit` and
+   `predict` and is decorated with `@engine("name")`. It is found automatically. `xgb.py` is an example.
+   Subclass `Boosting` instead to average several fits. Encoding, exposure, scaling, balancing, caching,
+   saving and evaluation are done for you.
+2. Add its packages to an extra in `pyproject.toml`, and run `uv lock`.
+3. Add an entry to `tests/engine_examples.py`. Every shared test then covers it.
+4. Name it in the docstring of `FitModel` and in `docs/models.md`.
+5. Record its first results with `uv run python tests/reference_models.py --update`. On Linux,
    `uv run python tests/test_systems.py name` saves a small model for the check on Windows.
 
 `+ features` and `+ interactions` work with it straight away, and the tests try both on every engine.
-`Engine` lists the optional settings, such as cheaper extra fits for those searches (`quick`).
+`Engine` lists the optional settings, such as cheaper extra fits for those searches (`quick`). An engine
+can also stay [outside the toolkit](engines.md).
 
 **A kind of feature:** give it a name format and its arithmetic in `models/features.py`, then add it to
 `candidates` in `models/feature_search.py`. Whatever it learns must be JSON.
@@ -131,6 +131,9 @@ the shortest working example. Keep reasons and measurements in "Design choices" 
 
 - **Invalidation by source hash.** Editing any file in `core/` or `data/` invalidates all data
   artefacts, and editing `models/` invalidates fitted models. This rebuilds more than strictly necessary, but there is no version number to forget.
+- **Private engines are hashed as a folder.** Following each engine's imports would refit less, but could
+  miss one. The folder is only read again at the start of a fit or comparison, so an edit during a long
+  run cannot mix two versions in one result.
 - **Strong predictors are asked about, not dropped.** Strength cannot tell a leak from last year's
   premium. A cut-off of 0.98 on correlation removed the premium and missed a leaked score with an
   AUC of 0.994 on a rare target, which is why AUC is used for events.

@@ -1,7 +1,8 @@
-"""The interface every modelling library is wrapped in.
+"""The interface every modelling library is wrapped in, and the engines, one to a file.
 
-To add one, subclass ``Engine`` in its own module, decorate it with ``@engine("name")`` and import
-the module at the bottom of this file. docs/developing.md lists the other steps.
+To add one, put a file in this folder with a subclass of ``Engine`` decorated ``@engine("name")``.
+Every file here is imported automatically. docs/developing.md lists the other steps, and
+docs/engines.md says how to keep one outside the toolkit.
 
 Targets arrive per unit of exposure and scaled to a typical size of 1 (except counts and classes),
 so engine defaults do not depend on the units of the data.
@@ -10,6 +11,7 @@ so engine defaults do not depend on the units of the data.
 from __future__ import annotations
 
 import importlib
+import pkgutil
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from types import ModuleType
@@ -18,6 +20,8 @@ from typing import Any
 import numpy as np
 import polars as pl
 
+from modelling_toolkit.core.settings import settings
+from modelling_toolkit.models import private
 from modelling_toolkit.models.encoding import Encoding, Inputs
 from modelling_toolkit.models.objectives import Objective
 
@@ -82,6 +86,8 @@ class Engine:
     own_interactions = False
     # True if the engine splits columns itself, and so has no use for averages of the target
     trees = False
+    # A fingerprint of the code of an engine from outside the toolkit, set when it is registered
+    source = ""
 
     @property
     def depends_on(self) -> tuple[str, ...]:
@@ -99,6 +105,7 @@ class Engine:
 
 
 ENGINES: dict[str, Engine] = {}
+BUILT_IN: frozenset[str] = frozenset()  # the names of those in this folder
 # What can follow an engine's name, as in "glm + features". Each is a setting with an "auto" value.
 EXTRAS = ("features", "interactions")
 
@@ -108,9 +115,17 @@ def engine(name: str) -> Callable[[type[Engine]], type[Engine]]:
     from modelling_toolkit.models.corrections import WithInteractions
 
     def register(cls: type[Engine]) -> type[Engine]:
+        source = private.source_of(cls)
+        if source and name in BUILT_IN:
+            raise ValueError(f"{name!r} is an engine in the toolkit. Give yours another name.")
+        other = ENGINES.get(name)
+        same_code = other is not None and source and other.source == source
+        if same_code and type(other).__module__ != cls.__module__:
+            raise ValueError(f"Two files in {settings.engines_dir} have an engine {name!r}.")
         if not cls.own_interactions:
             cls = type(cls.__name__, (WithInteractions, cls), {"__module__": cls.__module__})
         ENGINES[name] = cls()
+        ENGINES[name].source = source
         return cls
 
     return register
@@ -118,13 +133,20 @@ def engine(name: str) -> Callable[[type[Engine]], type[Engine]]:
 
 def find_engine(name: str) -> Engine:
     if name not in ENGINES:
-        raise ValueError(f"No engine called {name!r}. Available: {', '.join(sorted(ENGINES))}.")
+        private.refresh(ENGINES)
+    if name not in ENGINES:
+        hint = "" if settings.engines_dir else " For your own, set settings.engines_dir."
+        raise ValueError(
+            f"No engine called {name!r}. Available: {', '.join(sorted(ENGINES))}.{hint}"
+        )
     return ENGINES[name]
 
 
 def read_specification(engine: str, params: dict[str, Any] | None) -> tuple[str, dict[str, Any]]:
     """Read "glm + features" as the glm engine with ``features="auto"`` among its params."""
     name, *extras = (part.strip() for part in engine.split("+"))
+    if name not in BUILT_IN:
+        private.refresh(ENGINES)  # only here, so that an edit cannot change an engine mid-fit
     find_engine(name)
     if unknown := [extra for extra in extras if extra not in EXTRAS]:
         raise ValueError(f"Cannot add {unknown[0]!r} to {name}. Available: {', '.join(EXTRAS)}.")
@@ -142,4 +164,6 @@ def require(module: str, extra: str = "boosting") -> ModuleType:
         ) from error
 
 
-from modelling_toolkit.models import bayes, cat, ebm, glm, kumo, lgbm, mean, networks, xgb  # noqa: E402, F401
+for _file in pkgutil.iter_modules(__path__):
+    importlib.import_module(f"{__name__}.{_file.name}")
+BUILT_IN = frozenset(ENGINES)

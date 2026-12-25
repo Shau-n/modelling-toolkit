@@ -52,7 +52,8 @@ def FitModel(
     Args:
         train: the training set from ``SplitData``.
         engine: "xgboost", "lightgbm", "catboost", "glm", "ebm", "kumo", "tabm",
-            "neural_network", "bayesian_network", or "mean" for a model with no factors.
+            "neural_network", "bayesian_network", "mean" for a model with no factors, or one of
+            your own (docs/engines.md).
             Add " + features", as in "glm + features", to find features that improve it, and
             " + interactions" to find pairs of features that matter together.
         objective: "poisson", "gamma", "tweedie", "gaussian" or "binary". The default is
@@ -81,7 +82,7 @@ def FitModel(
             train, engine, objective, tweedie_power=tweedie_power, params=params, seed=seed
         )
 
-    inputs = [train.fingerprint, engine, objective, tweedie_power, params, seed]
+    inputs = [train.fingerprint, engine, objective, tweedie_power, params, seed, wrapper.source]
     artefact = run_stage(
         "fit",
         inputs,

@@ -8,10 +8,16 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 CACHE_ENV_VAR = "MODELLING_TOOLKIT_CACHE"
+ENGINES_ENV_VAR = "MODELLING_TOOLKIT_ENGINES"
 
 
 def _default_cache_dir() -> Path:
     return Path(os.environ.get(CACHE_ENV_VAR, ".modelling_cache")).expanduser().absolute()
+
+
+def _default_engines_dir() -> Path | None:
+    folder = os.environ.get(ENGINES_ENV_VAR)
+    return Path(folder).expanduser().absolute() if folder else None
 
 
 @dataclass
@@ -20,11 +26,13 @@ class Settings:
 
     cache_dir: where artefacts are stored. Resolved to an absolute path on import, so a later
         change of working directory does not split the cache.
+    engines_dir: a folder of your own engines, one to a file. See docs/engines.md.
     seed: default seed for anything random.
     verbose: print what each stage inferred and whether it came from the cache.
     """
 
     cache_dir: Path = field(default_factory=_default_cache_dir)
+    engines_dir: Path | str | None = field(default_factory=_default_engines_dir)
     seed: int = 42
     verbose: bool = True
 
