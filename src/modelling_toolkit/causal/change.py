@@ -30,6 +30,7 @@ PERIODS = {"day": "1d", "week": "1w", "month": "1mo", "quarter": "1q", "year": "
 
 _LEAST_GROUPS = 3
 _POOLS = 50
+_LEAST_POOLS = 10
 _DAYS_IN_YEAR = 365.25
 
 Value = str | float | bool
@@ -225,7 +226,7 @@ def _measure(
 
     times, start = _periods(frame[roles.time], since, period)
     changed = _match(frame, column, values)
-    names, alone = _units(frame, changed, column, unit, roles.group, seed, notes, method)
+    names, alone = _units(frame, changed, times, column, unit, roles.group, seed, notes, method)
     cells = pl.DataFrame({
         "time": times, "affected": changed, "unit": names, "total": target, "weight": weight,
     })  # fmt: skip
@@ -337,6 +338,7 @@ def _periods(
 def _units(
     frame: pl.DataFrame,
     changed: pl.Series,
+    times: pl.Series,
     column: str | None,
     unit: str | None,
     group: str | None,
@@ -346,7 +348,8 @@ def _units(
 ) -> tuple[pl.Series, str | None]:
     """What each row belongs to, and the name of the column that says so (None for single rows).
 
-    Many small units are pooled at random, so that each pool has enough data for a rate.
+    Many small units are pooled at random, so that each pool has enough data for a rate. With few
+    rows in each period, they are not single results but totals, so each side is one unit.
     """
     if method == "interrupted_time_series":
         return pl.Series(["all"] * frame.height), None
@@ -359,6 +362,14 @@ def _units(
                 f"Synthetic control needs several comparison groups, and {column} has too few. "
                 "Name a column with more in unit=."
             )
+        rows = pl.DataFrame({"time": times, "changed": changed}).group_by("time", "changed").len()
+        rows = int(rows["len"].median())
+        if alone is None and rows < _LEAST_POOLS:
+            notes.append(
+                "There are few rows for each period, so the interval comes from how far the two "
+                "sides drifted apart from period to period before the change."
+            )
+            return pl.Series(["all"] * frame.height), None
         if not enough:
             notes.append(
                 f"There are too few comparison groups in {column} to see how far apart they drift "
@@ -368,7 +379,8 @@ def _units(
             )
     if alone is None:
         rng = np.random.default_rng(seed)
-        return pl.Series(rng.integers(0, _POOLS, frame.height)).cast(pl.String), None
+        pools = min(_POOLS, rows)
+        return pl.Series(rng.integers(0, pools, frame.height)).cast(pl.String), None
     names = frame[alone].cast(pl.String)
     sizes = pl.DataFrame({"name": names, "changed": changed}).group_by("changed")
     if method == "synthetic_control" or sizes.agg(pl.col("name").n_unique())["name"].max() <= 100:

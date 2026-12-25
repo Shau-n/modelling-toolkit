@@ -18,6 +18,7 @@ from modelling_toolkit.data.profile import profile_frame
 from modelling_toolkit.data.readers import find_reader, sheet_notes
 from modelling_toolkit.data.roles import (
     AUTO,
+    ask_about_dates,
     find_copies,
     find_identifiers,
     infer_exposure,
@@ -197,6 +198,10 @@ def _assign_roles(
             for name in trusted
             if name in leaks
         ]
+
+    if time is not None:
+        used = [n for n in frame.columns if n not in reserved | identifiers.keys() | leaks.keys()]
+        notes += ask_about_dates(frame, used, time)
 
     excluded = {name: Exclusion("user", "excluded by you") for name in exclude}
     roles = Roles(target, exposure, time, group, excluded, tuple(keep))

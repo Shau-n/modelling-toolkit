@@ -41,6 +41,8 @@ affects, all three methods give 71 to 73 million.
 
 Reserves are not discounted, and leave out claims expenses, reinsurance and any risk margin.
 
+**A full analysis:** [`reserves.py`](../examples/reserves.py).
+
 ## Choosing a method
 
 | Method | What it assumes | Needs | Weak when |

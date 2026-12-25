@@ -20,6 +20,7 @@ from modelling_toolkit.models.quantiles import QuantileModel
 
 HOLDOUT_LOG = "holdout_log.jsonl"
 _MAX_EXACT_LEVELS = 20
+_MAX_DATES = 24  # two years of months
 _Z = 1.96
 
 
@@ -93,8 +94,9 @@ class Evaluation:
     def ae_by(self, column: str, bins: int = 10) -> pl.DataFrame:
         """Actual vs expected by the values of any column, whether or not the model used it.
 
-        Numeric columns with many values are cut into bins of equal exposure. The interval is
-        an approximate 95% range for A/E from the spread of individual results.
+        Numeric columns with many values are cut into bins of equal exposure, and dates are
+        grouped by month, quarter or year. The interval is an approximate 95% range for A/E from the
+        spread of individual results.
         """
         return self._ae_by(column, bins).drop("squares")
 
@@ -103,6 +105,8 @@ class Evaluation:
         values = self.frame[column]
         if values.dtype.is_numeric() and values.n_unique() > _MAX_EXACT_LEVELS:
             return self._tabulate(equal_bins(values, self.frame["weight"], bins), column)
+        if values.dtype in (pl.Date, pl.Datetime):
+            values = _calendar_groups(values)
         if values.dtype.is_numeric() or values.dtype.is_temporal():
             order = values.rank("dense")
         else:
@@ -203,6 +207,16 @@ class Evaluation:
         summary = f"Tested {self.model.engine} on {self.name}: "
         open_decisions = self.model.meta.get("open_decisions", [])
         return "\n  ".join([summary + format_metrics(self.metrics), *open_decisions])
+
+
+def _calendar_groups(dates: pl.Series) -> pl.Series:
+    """The first day of the month, quarter or year, whichever is the finest with few groups."""
+    grouped = dates
+    for every in ("1mo", "1q", "1y"):
+        if grouped.n_unique() <= _MAX_DATES:
+            return grouped
+        grouped = dates.cast(pl.Date).dt.truncate(every)
+    return grouped
 
 
 def _add_ratios(totals: pl.DataFrame, model: Model) -> pl.DataFrame:
