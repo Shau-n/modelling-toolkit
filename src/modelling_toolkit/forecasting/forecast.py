@@ -13,6 +13,7 @@ from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.core.settings import announce
 from modelling_toolkit.forecasting import methods as library
 from modelling_toolkit.forecasting.series import PERIODS, Period, prepare
+from modelling_toolkit.forecasting.summaries import score
 
 if TYPE_CHECKING:
     from modelling_toolkit.charts.chart import Chart
@@ -94,11 +95,17 @@ class Forecast:
     """A forecast for each series, and how the same methods did on past periods.
 
     ``table`` has the ``forecast`` for each period, which is named by its first day, and the
-    ``low`` and ``high`` ends of its range. ``history`` has the values it was made from.
+    ``low`` and ``high`` ends of its range. ``history`` has the values it was made from. ``past``
+    has what each method forecast in the tests on past periods, beside what happened. Those
+    forecasts used only the values up to ``known_to``.
     """
 
     def __init__(self, frame: pl.DataFrame, meta: dict[str, Any]) -> None:
         self.meta = meta
+        self.past = frame.filter(pl.col("method").is_not_null()).select(
+            *meta["by"], "method", "known_to", "period", "actual", "forecast", "low", "high"
+        )
+        frame = frame.filter(pl.col("method").is_null()).drop("method", "known_to")
         future = pl.col("actual").is_null()
         self.table = frame.filter(future).drop("actual")
         self.history = frame.filter(~future).drop("forecast", "low", "high")
@@ -122,6 +129,44 @@ class Forecast:
         from modelling_toolkit.forecasting.plot import plot_forecast
 
         return plot_forecast(self, series, options=options)
+
+    def plot_past(self, *series: Any, **options: Unpack[ChartOptions]) -> Chart:
+        """Draw the forecasts of the past tests over what happened. Name a series as in ``plot``."""
+        from modelling_toolkit.forecasting.plot import plot_past
+
+        return plot_past(self, series, options=options)
+
+    def plot_methods(self, *series: Any, **options: Unpack[ChartOptions]) -> Chart:
+        """Rank the methods by how far they missed in the past tests.
+
+        With several series, it covers all of them unless you name one.
+        """
+        from modelling_toolkit.forecasting.plot import plot_methods
+
+        return plot_methods(self, series, options=options)
+
+    def plot_season(self, *series: Any, **options: Unpack[ChartOptions]) -> Chart:
+        """Draw one line for each year, or each week of days, to show the pattern within it.
+
+        ``highlight=2020`` picks out a year. Name a series as in ``plot``.
+        """
+        from modelling_toolkit.forecasting.plot import plot_season
+
+        return plot_season(self, series, options=options)
+
+    def plot_series(self, *, relative: bool = False, **options: Unpack[ChartOptions]) -> Chart:
+        """Draw the series side by side on one scale, with the largest forecast first.
+
+        Args:
+            relative: draw each as a percentage of its own average over the last year (or week,
+                for days), so that small series can be compared with large ones. Those forecast to
+                grow the most come first.
+            options: those of every chart: see docs/charts.md. ``highlight=`` also brings in a
+                series that there was no room for.
+        """
+        from modelling_toolkit.forecasting.plot import plot_series
+
+        return plot_series(self, relative, options=options)
 
     def __repr__(self) -> str:
         meta, by = self.meta, self.meta["by"]
@@ -189,7 +234,8 @@ def _check(data, horizon, by, every, methods, level, combine, gaps) -> None:
         raise ValueError("level must be between 0.5 and 0.99.")
 
 
-_RESERVED = ("period", "actual", "forecast", "low", "high", "date", "value", "weight")
+_RESERVED = ("period", "actual", "forecast", "low", "high", "date", "value", "weight", "method",
+             "known_to")  # fmt: skip
 
 
 # --- The stage ----------------------------------------------------------------------------------
@@ -205,7 +251,7 @@ def _forecast(
     level: float,
 ) -> tuple[pl.DataFrame, dict[str, Any]]:
     floor = 0.0 if series["actual"].min() >= 0 else -np.inf
-    parts, tally = [], _Tally(methods)
+    parts, past = [], []
     failed: dict[str, int] = {}
     tests, count, shortened = 0, 0, False
     groups = series.partition_by(by, maintain_order=True) if by else [series]
@@ -219,7 +265,7 @@ def _forecast(
         for end in ends:
             found = _run(values[:end], horizon, period.season, methods, level, floor, {})
             found[REPEAT] = library.repeat(values[:end], horizon, period.season)[None]
-            tally.add(values[end : end + horizon], found)
+            past.append(_beside_actual(history[end - 1 : end + horizon], found, by))
         tests = max(tests, len(ends))
 
         best = _run(values, horizon, period.season, methods, level, floor, failed)[COMBINED]
@@ -233,20 +279,21 @@ def _forecast(
         ).to_series()
         future = pl.DataFrame({"period": ahead, "forecast": best[0], "low": best[1],
                                "high": best[2]})  # fmt: skip
-        key = [pl.lit(history[name][0], dtype=history[name].dtype).alias(name) for name in by]
-        parts += [history, future.select(*key, pl.all())]
+        parts += [history, future.select(*_same(history, by), pl.all())]
 
     if shortened:
         notes.append(f"Only the latest {_MOST_PERIODS} {period.name}s of each series were used.")
     for name, times in failed.items():
         where = f" for {times:,} series" if by else ""
         notes.append(f"{name} could not be fitted{where}, so it was left out there.")
-    empty = {name: pl.Float64 for name in ("forecast", "low", "high")}
-    columns = [*by, "period", "actual", *empty]
-    frame = pl.concat(parts, how="diagonal").select(columns)
+    order = {name: place for place, name in enumerate([COMBINED, *methods, REPEAT])}
+    tested = pl.concat(past) if past else pl.DataFrame(schema=_PAST)
+    scores = score(tested).sort(pl.col("method").replace_strict(order, return_dtype=pl.Int64))
+    columns = [*by, "period", "actual", "forecast", "low", "high", "method", "known_to"]
+    frame = pl.concat([*parts, tested], how="diagonal").select(columns)
     meta = {
         "every": period.every, "horizon": horizon, "level": level, "by": by, "n_series": count,
-        "tests": tests, "scores": tally.scores(), "notes": notes,
+        "tests": tests, "scores": scores.to_dicts(), "notes": notes,
     }  # fmt: skip
     return frame, meta
 
@@ -282,33 +329,30 @@ def _run(
     return {**found, COMBINED: library.combine(list(found.values()))}
 
 
-class _Tally:
-    """The total miss of each method, over every series, test and period."""
+_PAST = {"method": pl.String, "known_to": pl.Date, "period": pl.Date, "actual": pl.Float64,
+         "forecast": pl.Float64, "low": pl.Float64, "high": pl.Float64}  # fmt: skip
 
-    def __init__(self, methods: list[str]) -> None:
-        self._methods = [COMBINED, *methods, REPEAT]
-        self._misses = {name: [] for name in self._methods}
-        self._inside = {name: [] for name in self._methods}
-        self._size = {name: [] for name in self._methods}
 
-    def add(self, actual: np.ndarray, found: dict[str, np.ndarray]) -> None:
-        for name, result in found.items():
-            self._misses[name].append(np.abs(actual - result[0]).sum())
-            self._size[name].append(np.abs(actual).sum())
-            if len(result) == 3:
-                self._inside[name].append(np.mean((actual >= result[1]) & (actual <= result[2])))
+def _beside_actual(
+    history: pl.DataFrame, found: dict[str, np.ndarray], by: list[str]
+) -> pl.DataFrame:
+    """What each method forecast, for all but the first of these periods, and what happened."""
+    known_to, ahead = history["period"][0], history[1:]
+    whole = np.full((len(found), 3, ahead.height), np.nan)  # "repeat" has no range
+    for place, result in enumerate(found.values()):
+        whole[place, : len(result)] = result
+    forecast, low, high = whole.transpose(1, 0, 2).reshape(3, -1)
+    names = pl.Series("method", list(found), dtype=pl.String)
+    return pl.DataFrame({"method": names}).join(ahead, how="cross").select(
+        *_same(history, by), "method", known_to=pl.lit(known_to, pl.Date), period="period",
+        actual="actual", forecast=pl.Series(forecast), low=pl.Series(low).fill_nan(None),
+        high=pl.Series(high).fill_nan(None),
+    )  # fmt: skip
 
-    def scores(self) -> list[dict[str, Any]]:
-        return [
-            {
-                "method": name,
-                "error": float(sum(self._misses[name]) / size) if size else None,
-                "inside": float(np.mean(self._inside[name])) if self._inside[name] else None,
-            }
-            for name in self._methods
-            if self._misses[name]
-            for size in [sum(self._size[name])]
-        ]
+
+def _same(history: pl.DataFrame, by: list[str]) -> list[pl.Expr]:
+    """What names this series, as columns for rows about it."""
+    return [pl.lit(history[name][0], dtype=history[name].dtype).alias(name) for name in by]
 
 
 def _count(number: int, noun: str) -> str:

@@ -87,9 +87,16 @@ def forecast(**options):
     frame = pl.DataFrame({
         "period": months, "actual": np.where(t < 72, value, np.nan), "forecast": value * ahead,
         "low": (value - 60) * ahead, "high": (value + 60) * ahead,
-    }).fill_nan(None)  # fmt: skip
-    meta = {"by": [], "every": "1mo", "level": 0.8, "label": "Crashes", "name": "crashes"}
-    return Forecast(frame, meta).plot(**options)
+        "method": None, "known_to": None,
+    }, schema_overrides={"method": pl.String, "known_to": pl.Date}).fill_nan(None)  # fmt: skip
+    tests = frame[60:72].with_columns(
+        forecast=1.05 * pl.col("actual"), low=0.95 * pl.col("actual"), high=1.2 * pl.col("actual"),
+        method=pl.lit("combined"), known_to=pl.lit(months[59]),
+    )  # fmt: skip
+    again = tests.with_columns(forecast=0.9 * pl.col("actual"), method=pl.lit("repeat"))
+    meta = {"by": [], "every": "1mo", "horizon": 12, "level": 0.8, "label": "Crashes",
+            "name": "crashes", "n_series": 1}  # fmt: skip
+    return Forecast(pl.concat([frame, tests, again]), meta).plot(**options)
 
 
 def change(**options):
