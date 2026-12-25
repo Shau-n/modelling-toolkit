@@ -27,6 +27,7 @@ FEW_TREES = {"n_estimators": 20}
 EXAMPLES = {
     "mean": Example(accuracy=0, repeatable=False, saved=False),
     "glm": Example(accuracy=0.98, library_calls=("glum.GeneralizedLinearRegressor.fit",)),
+    "gam": Example(accuracy=0.98, library_calls=("glum.GeneralizedLinearRegressor.fit",)),
     "xgboost": Example(
         TREES, FEW_TREES, library_calls=("xgboost.train", "xgboost.QuantileDMatrix.__init__")
     ),
