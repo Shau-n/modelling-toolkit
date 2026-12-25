@@ -1,10 +1,14 @@
 # Models
 
+> **Experimental, and mostly written by AI with limited human review.** Check anything you rely on. See the
+> [warning in the README](../README.md).
+
 ## Which engine
 
 | Engine | Use it for | Deviance explained | Time for 5 folds |
 | --- | --- | --- | --- |
 | `glm` | A model you can explain, with a relativity for each level | 5.3% | 8 s |
+| `gam` | The same, with smoother curves and an interval for every effect | 5.4% | 75 s |
 | `xgboost` | The default when accuracy matters most | 8.3% | 84 s |
 | `lightgbm` | Larger data | 8.5% | 110 s |
 | `catboost` | Smaller data, or categories with many levels | 8.2% | 15 min |
@@ -17,6 +21,8 @@ and their order changes with the data, so start with `glm` and `xgboost`.
   It has no standard errors or p-values, because that pull makes the usual ones invalid. Judge
   factors by actual vs expected on the test set. Add [`+ interactions`](interactions.md) to let the effect
   of one feature depend on another, or [`+ features`](features.md) to look for ratios and group comparisons.
+  With latitude and longitude, add [`+ spatial`](spatial.md).
+- **The GAM** is a GLM that sets its own smoothness and credibility. See [below](#the-gam).
 - **The boosting engines** average five fits, so that the result depends less on the random seed.
   Each fit finds its own number of trees.
 
@@ -46,6 +52,7 @@ patterns, so trust that column more.
 | `ebm` | 6.1% | 7.5% | 6 min |
 | `kumo` | 6.1% | 7.2% | 8 to 11 min |
 | `neural_network` | 5.8% | 7.4% with one fit | 7 min |
+| `gam` | 5.0% | 5.4% | 75 s |
 | `glm` | 4.9% | 5.3% | 8 s |
 | `bayesian_network` | 3.6% | 4.6% | under 20 s |
 
@@ -71,6 +78,32 @@ All of them take exposure, and all five distributions. None needs a graphics car
 
 **Licences.** All allow commercial use: InterpretML (EBM) is MIT, TabM and the Kumo code are Apache 2.0,
 and the Kumo weights are OpenMDW 1.1.
+
+## The GAM
+
+A generalised additive model is a price made of one factor for each feature, as in a GLM. The data
+decides how much each curve bends and how far thin levels move towards the average.
+
+```python
+model = FitModel(train, "gam")
+model.terms.filter(pl.col("feature") == "DrivAge")
+```
+
+| Column of `terms` | Meaning |
+| --- | --- |
+| `relativity` | Effect relative to the average, at a few points on each curve and for each level |
+| `relativity_low`, `relativity_high` | An approximate 95% interval |
+| `degrees_of_freedom` | How much the feature is used: about 0 is not at all, 1 is a straight line, and more is a bend |
+| `importance` | Share of the model's total effect. Add it up by feature |
+
+- **Prefer it to the GLM** when a target is noisy. On 14,968 French claims, the GLM predicted cost worse
+  than a flat average (-2.0%), and the GAM matched it. On small yes or no data, compare both, because either
+  can win.
+- **The intervals** are for one feature, given the others in the model. They ignore repeated customers and
+  the choice of features, so they are too narrow when either matters.
+- **Outside the training range,** curves stay level.
+- **It is still additive.** Use `gam + interactions` to let one feature's effect depend on another.
+- `params={"knot_quantiles": [...]}` changes where curves can bend. There is rarely a need.
 
 ## Reading a comparison
 

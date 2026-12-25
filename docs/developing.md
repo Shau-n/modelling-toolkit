@@ -1,5 +1,8 @@
 # Developing
 
+> **Experimental, and mostly written by AI with limited human review.** Check anything you rely on. See the
+> [warning in the README](../README.md).
+
 ## Commands
 
 ```bash
@@ -61,13 +64,16 @@ change anywhere flows through to everything after it.
 | `models/private.py` | Engines kept outside the toolkit, and noticing when they are edited |
 | `models/interactions.py` | What `+ interactions` does: the search for pairs, and their effects |
 | `models/corrections.py` | Adds interactions to every engine that does not handle them itself |
+| `models/spatial.py` | What `+ spatial` does: a surface over latitude and longitude, for any engine |
 | `models/ridge.py` | The penalised regression that fits the GLM and interactions |
 | `models/boosting.py` | What the boosting engines share, and averaging of fits |
 | `models/fit.py`, `models/model.py` | `FitModel`, and the `Model` it returns |
+| `models/quantiles.py` | `FitQuantiles`, and the `QuantileModel` it returns |
 | `models/metrics.py` | Gini, deviance and other summary statistics |
 | `models/crossfit.py` | Folds, and predictions for rows a model was not fitted on |
 | `evaluation/compare.py` | `CompareModels`, its intervals and double lift |
 | `evaluation/evaluate.py` | `EvaluateModel`, its tables and the holdout log |
+| `evaluation/coverage.py` | What `EvaluateModel` returns for quantiles |
 | `evaluation/bins.py`, `plots.py` | Bins of equal exposure, and charts |
 | `causal/encode.py` | Columns as numbers, and how they vary together in each half of the data |
 | `causal/graph.py` | The search for a graph, and which of its arrows are settled |
@@ -78,9 +84,12 @@ change anywhere flows through to everything after it.
 | `forecasting/series.py` | One value for each period, from dated rows |
 | `forecasting/methods.py` | The forecasting methods, and how they are combined |
 | `forecasting/forecast.py`, `plot.py` | `ForecastSeries`, the `Forecast` it returns, and the chart |
+| `reserving/triangles.py` | `MakeTriangles`: each layout of claims data, and the `Triangles` it returns |
+| `reserving/methods.py`, `bootstrap.py` | The reserving methods, Mack's standard error and the simulation |
+| `reserving/estimate.py`, `plot.py` | `EstimateReserves`, the `Reserves` it returns, and the chart |
 | `workflow.py` | `BuildModel` |
 
-Imports go one way: `workflow` uses `evaluation`, which uses `models`, which uses `data`, which uses `core`. `causal` uses `models` and `data`. `forecasting` uses `core`, one helper from `models` and the chart styles in `evaluation`. `core` does not import from `data`, except inside three `Dataset` methods.
+Imports go one way: `workflow` uses `evaluation`, which uses `models`, which uses `data`, which uses `core`. `causal` uses `models` and `data`. `forecasting` uses `core`, one helper from `models` and the chart styles in `evaluation`. `reserving` uses only `data` and `core`. `core` does not import from `data`, except inside three `Dataset` methods.
 
 ## Rules to keep
 
@@ -133,8 +142,8 @@ If it needs another library, list that in `LIBRARIES`.
 **A stage:** write a `compute` function that returns a frame and a metadata dictionary, then call
 `run_stage`. `data/clean.py` is the shortest example.
 
-**A guide:** each topic has one file in `docs/`, and one row in the README's table of guides. Lead with
-the shortest working example. Keep reasons and measurements in "Design choices" below.
+**A guide:** each topic has one file in `docs/`, and one row in the README's table of guides. Copy the
+warning at the top of this one, then lead with the shortest working example. Keep reasons and measurements in "Design choices" below.
 
 ## Design choices
 
@@ -196,6 +205,17 @@ the shortest working example. Keep reasons and measurements in "Design choices" 
   fitting, so defaults such as XGBoost's `min_child_weight` do not depend on currency or units.
 - **The GLM prior.** `alpha = dispersion / (prior_sd² × total weight)` makes the ridge penalty a
   normal prior on each effect. Its strength relative to the data falls as the data grows.
+- **The GAM sets its penalties by REML,** with the update of Fellner and Schall (Wood and Fasiolo, 2017),
+  on glum's fits. This needs no new package: pyGAM requires an older SciPy, and searches a grid instead.
+  On equal groups it matches Bühlmann's credibility. In 60 simulated portfolios, its 95%
+  intervals held the true curve 94% of the time.
+- **The GAM's curves** have 13 knots, two of them near the ends for the youngest and oldest drivers. On
+  French motor claims this explained more than 10 evenly spaced ones, and elsewhere it made no difference.
+  Long-tailed features are curved on a log scale, or their few large values would decide how smooth the
+  rest is. That helped 18 of 50 public datasets and hurt 5.
+- **The GAM against the GLM:** on those 50 datasets, of 300 to 15,000 training rows, it explained more of the
+  test set on 36 and less on 9, counting gaps of more than 0.2 points. Seven of the 9 were yes or no targets,
+  mostly with under 1,000 rows.
 - **Interactions are found inside each fit,** so every fold of a comparison searches again. The GLM fits
   its pairs together with its main effects. For other engines, a pair is a correction to the
   predictions, because that needs nothing from the library and works for engines added later.
@@ -206,6 +226,15 @@ the shortest working example. Keep reasons and measurements in "Design choices" 
 - **Other engines are held to a stricter limit,** which rises with the number of pairs searched. With
   the GLM's limit, small datasets with many columns gave XGBoost and LightGBM false pairs that made
   them worse.
+- **The surface replaces the coordinates.** With `+ spatial`, the engine does not see latitude and
+  longitude. On 163,000 Belgian policies, a GLM that kept its curves of them explained 3.35% on unseen
+  postcodes, against 3.50% without, because the curves left too little for a surface to pass in two of five folds.
+- **A surface has to help in places left out,** by two standard errors, or it is not added. In 140
+  simulated datasets with no pattern, none was. The engine's part comes from fits without each row, so a
+  surface cannot learn from what a boosted model has memorised.
+- **Both surfaces use at most 200 knots,** which makes them one small ridge regression that works with
+  every distribution. With a knot at every place, they match the usual kriging formula and scipy's spline.
+- **Inverse distance weighting was left out,** because it did not beat the GLM alone on random folds.
 - **The decisions file is only written when asked,** and `LoadData` never changes it. It holds roles
   and coarse types, not thresholds or fitted values.
 - **Models are compared on identical rows.** One call makes the folds and fits every model on them,
@@ -214,6 +243,22 @@ the shortest working example. Keep reasons and measurements in "Design choices" 
 - **Intervals for a comparison** come from the difference in deviance on each row, added up by
   customer. In a simulation with 1 to 8 rows for each customer, the 95% interval held the true
   value 94% of the time, against 86% when every row was treated as independent.
+- **Quantiles come from one XGBoost model each,** fitted to logs. Nine methods were compared on 11 public sets
+  of claim amounts, with up to 8,000 claims, 3 folds and levels from 50% to 99%. Loss removed, averaged
+  over the levels and sets:
+
+  | Method | Loss removed |
+  | --- | --- |
+  | One XGBoost model for each quantile | 20.3% |
+  | One small neural network for all quantiles | 20.5% |
+  | A penalised linear model for each quantile | 18.5% |
+  | XGBoost's mean times one quantile of actual / expected | 17.2% |
+  | The GLM's mean times the same | 14.3% |
+
+  The network's lead is too small to matter, and it needs PyTorch. One XGBoost model for all quantiles
+  removed 19.2%, but was worse than no factors at 99% on 7 of the 11 sets. Fitting each quantile to the
+  errors of a mean model removed 20.7%, which did not justify a second model. Leaves grow with the
+  level, to hold about 10 rows beyond it.
 - **Causes are searched for with one covariance matrix.** Numbers enter as three curves of their rank
   and categories as levels, so mixed and curved data work and rows cost little. The search is BOSS
   (Andrews et al., 2023) with basis functions (Ramsey et al., 2025). On purely categorical networks, a
@@ -253,3 +298,10 @@ the shortest working example. Keep reasons and measurements in "Design choices" 
   80 M4 series and checked on 117 others, where the miss was 63% lower than repeating the last year.
 - **Forecasting needs pandas 2,** because `statsforecast` does not allow pandas 3. It is therefore optional,
   and the development environment uses pandas 2 as well. Nothing else in the toolkit needs pandas 2.
+- **Reserving is not an engine and is not cached.** It works on triangles, not rows, and takes under a
+  second. Its results match the published ones for the RAA and Taylor-Ashe triangles, and those of the
+  `chainladder` package, which is not a dependency because it brings pandas and scikit-learn.
+- **Dated periods count back from the valuation date,** so years end in June for data to June. Calendar
+  years would leave the last one part-complete, which the chain ladder reads as low cost.
+- **No reserving method is called the best.** On 173 US triangles, Bornhuetter-Ferguson with the data's
+  own average was closer than the chain ladder half the time, on paid and on incurred cost.

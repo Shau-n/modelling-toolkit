@@ -18,6 +18,7 @@ from modelling_toolkit.models.encoding import Encoding, encode
 from modelling_toolkit.models.engines import find_engine
 from modelling_toolkit.models.features import Feature, add_features
 from modelling_toolkit.models.objectives import Objective, as_numbers
+from modelling_toolkit.models.spatial import predict_with_surface, surface_effect
 
 CODE = ("core", "data", "models")
 FILE_VERSION = 1
@@ -97,11 +98,30 @@ class Model:
             announce(f"Scoring: {note}")
         return expected
 
+    def place_effect(self, frame: pl.DataFrame) -> pl.Series:
+        """What ``+ spatial`` adds at each row's location, such as one row for each postcode.
+
+        It is a relativity to the average place, or an amount to add if the target can be negative.
+        """
+        saved = self.meta.get("spatial")
+        if not saved:
+            raise ValueError("This model has no surface. Fit it with ' + spatial'.")
+        inputs, _ = encode(frame.select(saved["columns"]), self.encoding)
+        effect = surface_effect(saved, inputs.numeric)
+        if self.objective.link == "identity":
+            effect = effect * self.meta["scale"]
+        else:
+            effect = np.exp(effect)
+        return pl.Series("place_effect", effect)
+
     def score(self, frame: pl.DataFrame, per_unit: bool = False) -> tuple[pl.Series, list[str]]:
         """``predict`` for a table, without the cache. Returns the notes, not announcing them."""
         added = [Feature.from_dict(item) for item in self.meta.get("added", [])]
         inputs, notes = encode(add_features(frame, added), self.encoding)
-        rate = find_engine(self.engine).predict(self._state, inputs, self.encoding, self.objective)
+        rate = predict_with_surface(
+            self.meta.get("spatial"), find_engine(self.engine),
+            self._state, inputs, self.encoding, self.objective,
+        )  # fmt: skip
         expected = pl.Series("expected", rate * self.meta["scale"] * self.meta["balance"])
         if per_unit or self.exposure is None:
             return expected, notes
@@ -143,13 +163,16 @@ class Model:
 
 
 def LoadModel(path: str | Path) -> Model:
-    """Read a model written by ``Model.save``."""
+    """Read a model written by ``save``, from ``FitModel`` or ``FitQuantiles``."""
+    from modelling_toolkit.models.quantiles import QuantileModel
+
     with zipfile.ZipFile(path) as archive:
         header = json.loads(archive.read("model.json"))
         if header["version"] != FILE_VERSION:
             raise ValueError(f"{path} uses model file version {header['version']}, not supported.")
         terms = pl.read_parquet(io.BytesIO(archive.read("terms.parquet")))
-        model = Model(header["fingerprint"], header["meta"], terms, archive.read("state.bin"))
+        kind = QuantileModel if header["meta"]["objective"] == "quantile" else Model
+        model = kind(header["fingerprint"], header["meta"], terms, archive.read("state.bin"))
     fitted_on = model.meta.get("system")
     if fitted_on not in (None, this_system()):
         announce(

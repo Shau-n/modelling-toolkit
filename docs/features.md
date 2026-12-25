@@ -1,5 +1,8 @@
 # Features
 
+> **Experimental, and mostly written by AI with limited human review.** Check anything you rely on. See the
+> [warning in the README](../README.md).
+
 Add `+ features` to any engine, and it looks for features that improve it:
 
 ```python
