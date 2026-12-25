@@ -433,6 +433,29 @@ def test_missing_values_are_not_outside_the_range(on_policies, policies):
     assert range_notes(on_policies, policies.with_columns(DrivAge=pl.lit(None, pl.Int64))) == []
 
 
+@pytest.mark.parametrize("engine", ["glm", "iblm", "gam", "xgboost"])
+def test_numbers_too_close_to_zero_are_read_as_zero(engine):
+    """Corrupt values can be near 1e-312, where dividing by the gap between two overflows."""
+    frame, _ = simulate("gaussian", 600)
+    tiny = np.arange(600) * 1e-314
+    clean = frame.with_columns(mixed=pl.Series(np.where(tiny < 3e-312, 0, 5.0)))
+    odd = frame.with_columns(
+        mixed=pl.Series(np.where(tiny < 3e-312, tiny, 5.0)), account=pl.Series(tiny)
+    )
+    model, plain = (FitModel(LoadData(data, "y"), engine) for data in (odd, clean))
+    assert (
+        "account: left out, because every value is zero or too close to it." in model.meta["notes"]
+    )
+    np.testing.assert_allclose(model.predict(odd), plain.predict(clean))
+
+
+def test_gaps_stay_gaps_beside_numbers_too_close_to_zero():
+    frame = pl.DataFrame({"x": [None, 1e-312, -1e-312, 1e-99, 2.0]})
+    encoding, _ = learn_encoding(frame, ["x"])
+    values = encode(frame, encoding)[0].numeric["x"]
+    np.testing.assert_array_equal(values, [np.nan, 0, 0, 1e-99, 2])
+
+
 # --- Bayesian network, EBM and pretrained model ---------------------------------------------------
 
 
