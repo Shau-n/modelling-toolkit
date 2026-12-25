@@ -38,6 +38,8 @@ VALIDATION_FOLDS = 5
 LATEST_SHARE = 0.15
 FEATURE_FOLDS = 5
 _FEATURE_SEED_OFFSET = 3  # the splits, early stopping and CompareModels use 0 to 2
+# Columns of ``terms`` that are in units of the target when effects add up instead of multiplying
+_AMOUNTS = ("coefficient", "std_error", "glm_coefficient", "varies_from", "varies_to")
 
 
 def FitModel(
@@ -259,7 +261,10 @@ def fit_dataset(
         "open_decisions": train.open_decisions,
         "training_metrics": summarise(objective, rate, expected * balance, weight, mean),
     }
-    return pl.concat([fitted.terms, heights], how="diagonal"), meta, fitted.state
+    terms = pl.concat([fitted.terms, heights], how="diagonal")
+    if objective.link == "identity":  # a relativity needs no scale, but an amount does
+        terms = terms.with_columns(pl.col(set(_AMOUNTS) & set(terms.columns)) * scale)
+    return terms, meta, fitted.state
 
 
 def _add_features(
