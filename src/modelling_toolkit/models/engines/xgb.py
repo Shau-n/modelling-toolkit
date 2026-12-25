@@ -7,6 +7,8 @@ categories are handled natively, without imputation.
 
 from __future__ import annotations
 
+from typing import Any
+
 import numpy as np
 import polars as pl
 
@@ -36,44 +38,60 @@ class XGBoost(Boosting):
     trees = True
 
     def fit_once(self, task: Task) -> Fitted:
-        import xgboost as xgb
-
-        params = {
-            **DEFAULTS,
-            **_objective_params(task.objective),
-            "min_child_weight": smallest_leaf(task),
-            "base_score": float(np.average(task.target, weights=task.weight)),
-            "seed": task.seed,
-            **task.params,
-        }
-        trees = params.pop("n_estimators", None)
-        info = {}
-        if trees is None:
-            held_out = task.validation()
-            train = _matrix(task, ~held_out)
-            booster = xgb.train(
-                params, train, MAX_TREES,
-                evals=[(_matrix(task, held_out, reference=train), "validation")],
-                early_stopping_rounds=PATIENCE, verbose_eval=False,
-            )  # fmt: skip
-            trees = booster.best_iteration + 1
-            info["validation_loss"] = float(booster.best_score)
-        booster = xgb.train(params, _matrix(task), trees, verbose_eval=False)
-
-        info = {"trees": trees, **info, "params": params}
-        return Fitted(bytes(booster.save_raw("ubj")), _importance(booster, task.encoding), info)
+        booster, info = boost(task)
+        return Fitted(bytes(booster.save_raw("ubj")), importance(booster, task.encoding), info)
 
     def predict_once(
         self, state: bytes, inputs: Inputs, encoding: Encoding, objective: Objective
     ) -> np.ndarray:
-        import xgboost as xgb
-
-        booster = xgb.Booster()
-        booster.load_model(bytearray(state))
-        matrix = xgb.DMatrix(
-            _array(inputs), feature_types=_feature_types(encoding), enable_categorical=True
-        )
+        booster, matrix = read(state, inputs, encoding)
         return booster.predict(matrix).astype(float)
+
+
+def boost(task: Task, start: np.ndarray | None = None) -> tuple[Any, dict[str, Any]]:
+    """Find the number of trees and fit them to all rows. Returns the booster and its settings.
+
+    ``start`` is a linear predictor for the trees to add to, in place of the average. It makes
+    a long fit on many rows much slower, because XGBoost scores every earlier tree again.
+    """
+    import xgboost as xgb
+
+    params = {
+        **DEFAULTS,
+        **_objective_params(task.objective),
+        "min_child_weight": smallest_leaf(task),
+        "base_score": float(np.average(task.target, weights=task.weight)),
+        "seed": task.seed,
+        **task.params,
+    }
+    trees = params.pop("n_estimators", None)
+    info = {}
+    if trees is None:
+        held_out = task.validation()
+        train = _matrix(task, ~held_out, start=start)
+        booster = xgb.train(
+            params, train, MAX_TREES,
+            evals=[(_matrix(task, held_out, train, start), "validation")],
+            early_stopping_rounds=PATIENCE, verbose_eval=False,
+        )  # fmt: skip
+        trees = booster.best_iteration + 1
+        info["validation_loss"] = float(booster.best_score)
+    booster = xgb.train(params, _matrix(task, start=start), trees, verbose_eval=False)
+
+    info = {"trees": trees, **info, "params": params}
+    return booster, info
+
+
+def read(state: bytes, inputs: Inputs, encoding: Encoding) -> tuple[Any, Any]:
+    """A saved booster, and the rows to score as it needs them."""
+    import xgboost as xgb
+
+    booster = xgb.Booster()
+    booster.load_model(bytearray(state))
+    matrix = xgb.DMatrix(
+        _array(inputs), feature_types=_feature_types(encoding), enable_categorical=True
+    )
+    return booster, matrix
 
 
 def _objective_params(objective: Objective) -> dict:
@@ -99,7 +117,12 @@ def _feature_types(encoding: Encoding) -> list[str]:
     return ["q"] * len(encoding.numeric) + ["c"] * len(encoding.categorical)
 
 
-def _matrix(task: Task, rows: np.ndarray | None = None, reference=None):
+def _matrix(
+    task: Task,
+    rows: np.ndarray | None = None,
+    reference: Any = None,
+    start: np.ndarray | None = None,
+):
     import xgboost as xgb
 
     everything = rows is None
@@ -111,10 +134,11 @@ def _matrix(task: Task, rows: np.ndarray | None = None, reference=None):
         feature_types=_feature_types(task.encoding),
         enable_categorical=True,
         ref=reference,
+        base_margin=start if everything or start is None else start[rows],
     )
 
 
-def _importance(booster, encoding: Encoding) -> pl.DataFrame:
+def importance(booster, encoding: Encoding) -> pl.DataFrame:
     gain = booster.get_score(importance_type="total_gain")
     return importance_table(
         encoding, [gain.get(f"f{i}", 0.0) for i in range(len(encoding.features))]

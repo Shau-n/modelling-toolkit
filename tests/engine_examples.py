@@ -31,6 +31,16 @@ EXAMPLES = {
     "xgboost": Example(
         TREES, FEW_TREES, library_calls=("xgboost.train", "xgboost.QuantileDMatrix.__init__")
     ),
+    "iblm": Example(
+        FEW_TREES,  # more would overfit, because the GLM has done most of the work
+        FEW_TREES,
+        library_calls=(
+            "glum.GeneralizedLinearRegressor.fit",
+            "xgboost.train",
+            "xgboost.QuantileDMatrix.__init__",
+            "xgboost.Booster.predict",
+        ),
+    ),
     # Its default of 31 leaves overfits samples this small when the number of trees is fixed.
     "lightgbm": Example({**TREES, "num_leaves": 10}, FEW_TREES, library_calls=("lightgbm.train",)),
     "catboost": Example(
