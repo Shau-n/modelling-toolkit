@@ -1,12 +1,19 @@
 # Reserving
 
+> **Experimental, and mostly written by AI with limited human review.** Check anything you rely on. See the
+> [warning in the README](../README.md).
+
 Estimate what is still to be paid on claims that have already happened.
 
 ```python
 from modelling_toolkit import MakeTriangles, EstimateReserves
 
 triangles = MakeTriangles(
-    "payments.csv", origin="AccidentDate", valued="PaymentDate", paid="Paid", claim="ClaimNo",
+    "payments.csv",
+    origin="AccidentDate",
+    valued="PaymentDate",
+    paid="Paid",
+    claim="ClaimNo",
     exposure={2022: 81_000, 2023: 84_500, 2024: 90_200},
 )
 reserves = EstimateReserves(triangles)

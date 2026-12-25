@@ -1,5 +1,6 @@
 """Fast, cached statistical modelling with sensible defaults."""
 
+from modelling_toolkit.causal.change import ChangeEffect, MeasureChange
 from modelling_toolkit.causal.suggest import Causes, SuggestCauses
 from modelling_toolkit.core.cache import cache_info, clear_cache
 from modelling_toolkit.core.dataset import Dataset, Roles
@@ -19,6 +20,7 @@ __all__ = [
     "Build",
     "BuildModel",
     "Causes",
+    "ChangeEffect",
     "CleanData",
     "CompareModels",
     "Comparison",
@@ -30,6 +32,7 @@ __all__ = [
     "LoadData",
     "LoadModel",
     "MakeTriangles",
+    "MeasureChange",
     "Model",
     "Reserves",
     "Roles",
