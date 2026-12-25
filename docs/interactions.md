@@ -57,6 +57,8 @@ With costs recorded, the GLM finds three pairs:
 - **An interaction can come from the data and not the risk.** The published `ClaimNb` includes claims that
   have no recorded cost. Using it, the search finds four pairs with `VehAge`, all of which disappear
   once those claims are removed. Check that a pair makes sense.
+- **`model.plot_interaction("DrivAge", "BonusMalus")` draws a pair** as a heatmap. Without names it draws the
+  strongest. Pale cells have too little data to trust.
 - **The gains listed are slightly flattering,** because the best pairs were picked by them.
   `CompareModels` is the fair test, because it searches again inside each fold.
 - **Small data rarely shows any.** With 1,000 rows, real interactions are usually missed.

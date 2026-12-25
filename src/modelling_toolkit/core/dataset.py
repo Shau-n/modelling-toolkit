@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from functools import partial
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, Unpack
 
 import polars as pl
 
+from modelling_toolkit.charts.options import ChartOptions
 from modelling_toolkit.core.cache import Artefact, read_frame
+
+if TYPE_CHECKING:
+    from modelling_toolkit.charts.chart import Chart
 
 
 @dataclass(frozen=True)
@@ -164,6 +168,58 @@ class Dataset:
         from modelling_toolkit.data.derive import derive
 
         return derive(self, frame)
+
+    # Every chart takes the options in docs/charts.md. docs/data.md shows what each one is for.
+
+    def plot(self, columns: Sequence[str] | None = None, **options: Unpack[ChartOptions]) -> Chart:
+        """Every column at a glance: its shape, range, share missing and distinct values."""
+        from modelling_toolkit.data import plots, summaries
+
+        chosen = None if columns is None else summaries.check_columns(self, columns)
+        return plots.plot_overview(self, chosen, options=options)
+
+    def plot_column(
+        self, column: str, *, log: bool | None = None, **options: Unpack[ChartOptions]
+    ) -> Chart:
+        """How one column is spread. ``log=None`` uses a log scale if there is a long tail."""
+        from modelling_toolkit.data import plots, summaries
+
+        summaries.check_columns(self, [column])
+        return plots.plot_spread(self, column, log, options=options)
+
+    def plot_target(self, column: str, bins: int = 10, **options: Unpack[ChartOptions]) -> Chart:
+        """How the target moves with one factor, before any model. Not for test or holdout sets."""
+        from modelling_toolkit.data import plots, summaries
+
+        summaries.check_target(self, column, bins)
+        return plots.plot_target(self, column, bins, options=options)
+
+    def plot_missing(self, **options: Unpack[ChartOptions]) -> Chart:
+        """Where values are missing, along time or the file, and which columns share their gaps."""
+        from modelling_toolkit.data.plots import plot_missing
+
+        return plot_missing(self, options=options)
+
+    def plot_related(self, **options: Unpack[ChartOptions]) -> Chart:
+        """Which features carry the same information, from 0 for none to 1 for all."""
+        from modelling_toolkit.data.plots import plot_related
+
+        return plot_related(self, options=options)
+
+    def plot_mix(
+        self,
+        other: Dataset | None = None,
+        columns: Sequence[str] | None = None,
+        bins: int = 5,
+        **options: Unpack[ChartOptions],
+    ) -> Chart:
+        """What has changed between this set and another, or between earlier and later rows."""
+        from modelling_toolkit.data import plots, summaries
+
+        if columns is not None:
+            for each in (self, *([other] if other is not None else [])):
+                columns = summaries.check_columns(each, columns)
+        return plots.plot_mix(self, other, columns, bins, options=options)
 
     def _role_of(self, column: str) -> str:
         for role in ("target", "exposure", "time"):

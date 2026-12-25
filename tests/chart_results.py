@@ -66,17 +66,18 @@ def lift(**options):
 
 
 def double_lift(**options):
-    edges = np.linspace(0.057, 1.9, 11)
+    edges = np.linspace(0.05, 1.9, 11)
     x = np.linspace(-1, 1, 10)
+    actual = 0.1 + 0.02 * x
     table = pl.DataFrame({
         "bin": [str(i) for i in range(1, 11)],
-        "ratio": [f"{a:.4g} to {b:.4g}" for a, b in zip(edges[:-1], edges[1:], strict=True)],
-        "rows": [900] * 10, "exposure": [500.0] * 10, "actual_rate": 0.1 + 0.02 * x,
+        "ratio": [f"{a:.2f} to {b:.2f}" for a, b in zip(edges[:-1], edges[1:], strict=True)],
+        "rows": [900] * 10, "exposure": [500.0] * 10, "actual_rate": actual,
+        "actual_low": actual - 0.009, "actual_high": actual + 0.01,
         "xgboost_rate": 0.1 + 0.025 * x + 0.002, "glm_rate": 0.1 - 0.01 * x,
     })  # fmt: skip
-    words = WORDS | {"subtitle": "The better model stays closer to actual at both ends"}
-    return plot_double_lift(table, "xgboost", "glm", title="ClaimNb where xgboost and glm disagree",
-                            options=options, **words)  # fmt: skip
+    return plot_double_lift(table, "xgboost", "glm", target="ClaimNb", exposure="Exposure",
+                            source=WORDS["source"], options=options)  # fmt: skip
 
 
 def forecast(**options):
@@ -87,9 +88,16 @@ def forecast(**options):
     frame = pl.DataFrame({
         "period": months, "actual": np.where(t < 72, value, np.nan), "forecast": value * ahead,
         "low": (value - 60) * ahead, "high": (value + 60) * ahead,
-    }).fill_nan(None)  # fmt: skip
-    meta = {"by": [], "every": "1mo", "level": 0.8, "label": "Crashes", "name": "crashes"}
-    return Forecast(frame, meta).plot(**options)
+        "method": None, "known_to": None,
+    }, schema_overrides={"method": pl.String, "known_to": pl.Date}).fill_nan(None)  # fmt: skip
+    tests = frame[60:72].with_columns(
+        forecast=1.05 * pl.col("actual"), low=0.95 * pl.col("actual"), high=1.2 * pl.col("actual"),
+        method=pl.lit("combined"), known_to=pl.lit(months[59]),
+    )  # fmt: skip
+    again = tests.with_columns(forecast=0.9 * pl.col("actual"), method=pl.lit("repeat"))
+    meta = {"by": [], "every": "1mo", "horizon": 12, "level": 0.8, "label": "Crashes",
+            "name": "crashes", "n_series": 1}  # fmt: skip
+    return Forecast(pl.concat([frame, tests, again]), meta).plot(**options)
 
 
 def change(**options):
