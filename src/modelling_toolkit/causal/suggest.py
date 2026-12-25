@@ -145,6 +145,12 @@ class Causes:
 
         return plot_causes(self, options=options)
 
+    def plot_drivers(self, **options: Unpack[ChartOptions]) -> Chart:
+        """Draw how much each feature says about the target, and how repeatable that is."""
+        from modelling_toolkit.causal.plot import plot_drivers
+
+        return plot_drivers(self, options=options)
+
     def __repr__(self) -> str:
         meta, target = self.meta, self.meta["target"]
         lines = [
