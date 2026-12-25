@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+from pathlib import Path
 
 import numpy as np
 import polars as pl
@@ -130,6 +131,16 @@ class Evaluation:
 
         title = f"{self.model.target} by predicted level, low to high"
         return plot_actual_expected(self.lift(bins), "bin", title, self._labels(), weights=False)
+
+    def save_record(self, path: str | Path) -> Path:
+        """Write a record of the data, the model and these results, for you to complete.
+
+        It is a Markdown file with headings for what only you can say, such as the purpose, the
+        limits and who checked it. An existing file is never replaced.
+        """
+        from modelling_toolkit.evaluation.record import write_record
+
+        return write_record(self, Path(path))
 
     def _labels(self) -> tuple[str, str, str]:
         exposure = self.model.exposure

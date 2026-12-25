@@ -39,7 +39,26 @@ For US motor insurers from 1998 to 2007 (Friedland, 2010, in thousands of dollar
 Case estimates back up that note. With `basis="incurred"`, which a change in payment speed hardly
 affects, all three methods give 71 to 73 million.
 
-Reserves are not discounted, and leave out claims expenses, reinsurance and any risk margin.
+Reserves are not discounted, and leave out claims expenses, reinsurance and any risk margin. The next section
+adds all but reinsurance.
+
+## From a reserve to a provision
+
+```python
+reserves.provision(yields=[0.040, 0.041, 0.042], expenses=0.05)  # one yield for each year ahead
+reserves.sensitivity()  # each reserve after one change at a time
+```
+
+`provision` discounts each year's payments, adds claims handling expenses and a margin. The margin is the
+larger of what is enough 75% of the time and half a standard deviation, as APRA's GPS 340 sets for the minimum.
+
+- **The margin only knows this triangle.** Pass `variation=0.15` to use your own standard deviation, as a share
+  of the reserve, that allows for the model being wrong or the world changing.
+- **It is for one class, before reinsurance and diversification.**
+- **Discounting needs a paid triangle.** A tail is taken as paid in the year after the oldest age.
+- **Sensitivities are examples, not limits.**
+
+[Australian guidance](professional_guidance.md) says which standards may apply, and what is left to you.
 
 ## Choosing a method
 

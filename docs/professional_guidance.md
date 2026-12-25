@@ -1,0 +1,95 @@
+# Australian professional guidance
+
+> **Experimental, and mostly written by AI with limited human review.** Check anything you rely on. See the
+> [warning in the README](../README.md).
+
+Which rules and guidance bear on what the toolkit does, and which parts of the toolkit help. **Using it does
+not make work compliant.** You decide what applies, and you sign the work. This is not legal advice.
+
+Read on 25 December 2026, by AI, from the linked pages. Check a clause at its source before you cite it.
+
+## What applies
+
+**Mandatory, where it applies to you:**
+
+| Source | Applies to | Matters here because |
+| --- | --- | --- |
+| [Code of Conduct](https://content.actuaries.asn.au/resources/resource-ce6yyqn64sx3-2093352434-60195), 1 July 2025 | All Institute members | Work must be competent and careful, and communicated appropriately |
+| [PS 302](https://content.actuaries.asn.au/resources/resource-ce6yyqn64sx3-2093352434-55724), October 2024 | Members valuing general insurance claims for regulators or accounts. Internal valuations only if agreed with the client (1.1.9) | Inflation, discounting, expenses, experience, uncertainty and documentation |
+| [GPS 340](https://www.apra.gov.au/standards/gps-340), 1 July 2023 | APRA-regulated general insurers | How insurance liabilities are valued, and the smallest risk margin |
+| [CPS 320](https://www.apra.gov.au/standards/cps-320), 1 July 2026. [New version](https://www.apra.gov.au/system/files/2026-07/Prudential%20Standard%20CPS%20320%20Actuarial%20and%20Related%20Matters%20-%20clean%20%282%29.pdf) from 1 January 2027 | APRA-regulated insurers and their Appointed Actuary | Reports cover data, methods, key limits, experience and whether premiums are adequate |
+| Age, Disability, Racial and Sex Discrimination Acts, and state laws | Anyone who prices or decides | See [pricing](#pricing-and-protected-attributes) |
+| [Australian Privacy Principles 1.7 to 1.9](https://www.oaic.gov.au/__data/assets/pdf_file/0021/269013/APP-1.7-1.9-Transparency-Obligation-Fact-Sheet.PDF), 10 December 2026 | Organisations under the Privacy Act | Privacy policies must describe automated decisions that significantly affect people. Assessing eligibility for insurance is an example. The fact sheet does not say whether setting a premium is |
+
+**Good practice, not binding in itself:**
+
+| Source | Matters here because |
+| --- | --- |
+| [PG 1, General Actuarial Practice](https://content.actuaries.asn.au/resources/resource-ce6yyqn64sx3-2093352434-59455), March 2020 | Model governance, sensitivity and documentation, for pricing as well as reserving. Consider explaining significant departures (1.2.3) |
+| [AI and discrimination in pricing and underwriting](https://content.actuaries.asn.au/resources/resource-ce6yyqn64sx3-2093352434-17914), December 2022, with the Human Rights Commission | Evidence for protected attributes, stand-ins for them, and testing |
+| [Considerations for AI adoption](https://content.actuaries.asn.au/resources/resource-ce6yyqn64sx3-2093352434-61449), August 2026 | Testing extremes and not only averages, monitoring, and human control |
+| [APRA letter on AI](https://www.apra.gov.au/apra-letter-to-industry-on-artificial-intelligence-ai), 30 April 2026 | APRA expects an inventory of AI uses, monitoring, and people involved in high-risk decisions. It rests on standards that do bind |
+| [ASIC REP 838](https://download.asic.gov.au/media/ntqd1uth/rep838-published-11-august-2026.pdf), August 2026 | No insurer reviewed told customers the key factors behind a car premium |
+
+The Institute lists no standard for general insurance pricing, so the Code and PG 1 are the starting point.
+A [revised General Insurance Code of Practice](https://www.clydeco.com/en/insights/2026/11/beyond-compliance)
+went to ASIC in October 2026, and we found no approval yet.
+
+## Reserving
+
+| Guidance | In the toolkit | Left to you |
+| --- | --- | --- |
+| Allow for claims inflation, even without discounting (PS 302, 10.2.1 and 10.2.4) | `inflation=` for `average_cost`, with a note if it is zero. The other methods carry on past inflation without showing it | The rate, and whether the past is a fair guide |
+| Record the discounting approach (PS 302, 10.2.2). Use Commonwealth Government yields that match the payments (GPS 340, 30) | `provision(yields=)` | The yields, and claims reported only as incurred cost |
+| Include claims handling expenses (GPS 340, 9), or say if indirect ones are left out (PS 302, 10.4.1) | `provision(expenses=)` | The rate |
+| Hold the greater of 75% sufficiency and half a standard deviation above the mean (GPS 340, 15 and 23) | `provision()` takes the larger of the two | Risks the triangle does not show, through `variation=`, and diversification between classes |
+| Test key assumptions, and say that the tests are not limits (PS 302, 12.1.4 and 12.1.5) | `sensitivity()` | Whether these are reasonable changes for your class |
+| Compare actual with expected (PS 302, 8.1) | `check`, and A/E in the summary. They compare with what each method would have said, not your last report | Your previous basis, and the reasons |
+| Reconcile to the previous valuation (PS 302, 13.2 and 13.3) | Nothing | All of it |
+| Results gross and net of recoveries, by class (PS 302, 11.2.1). Premium liabilities (GPS 340, 8) | One set of triangles at a time | Recoveries, reinsurance and premium liabilities |
+
+The margin is not an AASB 17 risk adjustment, which rests on what the insurer requires for bearing the risk.
+
+## Pricing and protected attributes
+
+`LoadData` notes features that look like age, sex, disability, marital status, race or national origin. It
+goes by name only, so it misses codes, other names and other attributes, such as those in state laws.
+
+- **Age, disability and sex** may be used if the data supports it and it is reasonable to rely on. Records of the data
+  relied on should be kept. For sex, there is no exemption without data.
+- **Race and national origin** have no insurance exemption.
+- **Leaving a column out may not be enough,** because others can stand in for it. A postcode or a map
+  surface might do so. Keep the column in the file but out of the model, and look:
+
+```python
+build = BuildModel("motor.csv", target="Claims", exclude=["Cost", "Sex"])
+build.results.ae_by("Sex")  # expected_rate: do prices differ? ae: is the difference borne out?
+
+BuildModel("motor.csv", target="Sex", exclude=["Claims", "Cost"])  # can the other columns tell?
+```
+
+A difference is not proof of discrimination, and no difference is not proof of its absence. Take advice.
+
+**To explain a premium,** `glm` and `gam` give a relativity for each factor in `model.terms`. For boosted
+models, `terms` holds importance, which does not explain one customer's price.
+
+## Records and checks
+
+```python
+build.results.save_record("motor_record.md")
+```
+
+This writes the data, what was left out and why, settings, versions, results and any
+protected columns to one file. Headings marked "To complete" are for the purpose, limits, monitoring and
+sign-off. It helps with PG 1, 2.10 and 2.14, which look for enough detail for another actuary to follow the work, and a
+check by someone who did not build the model. It covers one model from `FitModel`, not reserves or quantiles.
+
+## Other areas
+
+| Area | What to watch |
+| --- | --- |
+| [Large losses](claim_sizes.md) | Its ranges cover the fit only. It is not a catastrophe model, and knows nothing of events that hit many policies |
+| [Forecasting](forecasting.md) | It continues the past. State what you assume about price, mix and inflation |
+| [Possible causes](causes.md) and [changes](change.md) | Suggestions are not evidence of a cause. Do not use them alone to justify a rating factor |
+| [Private engines](engines.md) and `kumo` | You are responsible for understanding a model someone else trained, and its limits |
+| Monitoring | Run `EvaluateModel` on each new period. Nothing runs by itself or raises an alert |

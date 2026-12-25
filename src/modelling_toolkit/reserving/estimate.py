@@ -139,6 +139,11 @@ def EstimateReserves(
             f"Expected cost is {fitted.prior[0]:,.4g} per unit of exposure, the average in this "
             "data. Pass expected= to use your own, such as a planned loss ratio."
         )
+    if "average_cost" in methods and not inflation:
+        notes.append(
+            "The average cost allows for no claims inflation. Pass inflation=, such as 0.04, if "
+            "costs rise."
+        )
     last = development.factors[-1]
     if tail == 1 and abs(last - 1) >= 0.005:
         notes.append(
@@ -161,6 +166,8 @@ def EstimateReserves(
         posterior=fitted.posterior,
         average_costs=fitted.averages,
         notes=notes,
+        options=options,
+        expected=fitted.prior,
     )
     announce(repr(reserves))
     return reserves
@@ -178,6 +185,8 @@ class Reserves:
     * ``simulated``: for "chain_ladder" and "bayesian", reserves by simulation and origin period
 
     ``explain()`` puts the results into words, and ``plot()`` and ``plot_development()`` draw them.
+    ``provision()`` adds discounting, expenses and a margin, and ``sensitivity()`` changes one
+    assumption at a time.
     """
 
     triangles: Triangles
@@ -191,6 +200,8 @@ class Reserves:
     average_costs: np.ndarray | None = None
     posterior: Posterior | None = None
     notes: list[str] = field(default_factory=list)
+    options: _Options | None = None
+    expected: np.ndarray | None = None  # cost per unit of exposure, for Bornhuetter-Ferguson
 
     @property
     def factors(self) -> pl.DataFrame:
@@ -219,6 +230,44 @@ class Reserves:
         if method not in self.simulated:
             raise ValueError(f"There are no simulations for {method}, only {list(self.simulated)}.")
         return float(np.percentile(self.simulated[method].sum(axis=1), level))
+
+    def provision(
+        self,
+        *,
+        yields: float | Sequence[float] | None = None,
+        expenses: float = 0.0,
+        level: float = 75,
+        variation: float | None = None,
+    ) -> pl.DataFrame:
+        """Each method's reserve, discounted, with claims handling expenses and a risk margin.
+
+        The margin is the larger of what is enough at ``level`` and half a standard deviation,
+        which is the minimum in APRA's GPS 340. It is for one class of business, before
+        reinsurance and any diversification benefit.
+
+        Args:
+            yields: risk-free yields a year, as one rate or a list of zero-coupon rates with one
+                for each year ahead. Payments are taken as made in the middle of each period, and
+                the tail in the period after the oldest age. The default is not to discount.
+            expenses: claims handling expenses as a share of claims, such as 0.05.
+            level: how often the provision should be enough, in percent.
+            variation: your own standard deviation as a share of the reserve, such as 0.12, to
+                allow for risks that the triangle does not show. The total is then taken as
+                lognormal. The default is the simulations, as in ``percentile``.
+        """
+        from modelling_toolkit.reserving.provision import make_provision
+
+        return make_provision(self, yields, expenses, level, variation)
+
+    def sensitivity(self) -> pl.DataFrame:
+        """How each reserve moves when one assumption changes: inflation, tail, average or cost.
+
+        The changes are examples, not limits on what could happen. The Bayesian model is not
+        fitted again, so it has no row for a different average.
+        """
+        from modelling_toolkit.reserving.provision import find_sensitivity
+
+        return find_sensitivity(self)
 
     def explain(self) -> str:
         """What each method did, why they differ and what the range means, in words."""
