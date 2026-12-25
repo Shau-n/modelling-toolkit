@@ -196,8 +196,8 @@ def test_double_lift_adds_up_and_plots(comparison):
     assert actual == pytest.approx(comparison.frame["actual"].sum())
     ratio = table["small_rate"] / table["glm_rate"]
     assert ratio.to_list() == sorted(ratio)
-    figure = comparison.plot_double_lift("small", "glm")
-    assert len(figure.axes[0].lines) == 3
+    chart = comparison.plot_double_lift("small", "glm")
+    assert len(chart.figure.axes[0].lines) == 3
     with pytest.raises(ValueError, match="No model called"):
         comparison.double_lift("small", "catboost")
 

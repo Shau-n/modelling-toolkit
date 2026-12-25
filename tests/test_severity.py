@@ -164,9 +164,9 @@ def test_stops_when_the_terms_do_not_match_the_amounts(ground_up):
 
 def test_draws_the_curve(policies, tmp_path):
     data = LoadData(policies, "Amount", name="claims")
-    figure = FitSeverity(data, limit="Limit", deductible="Deductible").plot()
-    figure.savefig(tmp_path / "severity.png")
-    panel = figure.axes[0]
+    chart = FitSeverity(data, limit="Limit", deductible="Deductible").plot()
+    chart.savefig(tmp_path / "severity.png")
+    panel = chart.figure.axes[0]
     assert panel.get_xscale() == panel.get_yscale() == "log"
     assert [text.get_text() for text in panel.get_legend().get_texts()]
 

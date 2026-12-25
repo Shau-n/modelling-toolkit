@@ -125,7 +125,7 @@ def test_each_series_gets_its_own_forecast():
     means = dict(level.iter_rows())
     assert means["NSW"] / means["QLD"] == pytest.approx(10, rel=0.1)
     assert "2 series by State" in repr(forecast)
-    assert forecast.plot("QLD").axes[0].get_title(loc="left").startswith("Claims by month, QLD")
+    assert forecast.plot("QLD").title == "Claims by month, QLD"
     with pytest.raises(ValueError, match="value for each of State"):
         forecast.plot()
     with pytest.raises(ValueError, match="no series for VIC"):

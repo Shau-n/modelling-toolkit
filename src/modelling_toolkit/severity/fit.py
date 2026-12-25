@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from functools import cached_property
-from typing import Any
+from typing import TYPE_CHECKING, Any, Unpack
 
 import numpy as np
 import polars as pl
@@ -24,6 +24,10 @@ from modelling_toolkit.severity.estimate import (
     fit_tail,
     tail_start,
 )
+
+if TYPE_CHECKING:
+    from modelling_toolkit.charts.chart import Chart
+    from modelling_toolkit.charts.options import ChartOptions
 
 CODE = ("core", "severity")
 LIBRARIES = ("polars", "numpy", "scipy")
@@ -190,11 +194,14 @@ class Severity:
             schema_overrides={"limit": pl.Float64},
         )  # fmt: skip
 
-    def plot(self):
-        """Chart the share of claims above each amount, fitted and observed."""
+    def plot(self, **options: Unpack[ChartOptions]) -> Chart:
+        """Chart the share of claims above each amount, fitted and observed.
+
+        ``options`` are those of every chart: see docs/charts.md.
+        """
         from modelling_toolkit.severity.plot import plot_severity
 
-        return plot_severity(self)
+        return plot_severity(self, options=options)
 
     def range_above(self, amounts: Sequence[float]) -> tuple[np.ndarray, np.ndarray]:
         """The range for ``share_above`` at each amount, as low and high."""

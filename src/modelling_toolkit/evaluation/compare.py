@@ -5,11 +5,12 @@ from __future__ import annotations
 import time
 from collections.abc import Callable, Mapping, Sequence
 from functools import cached_property, partial
-from typing import Any
+from typing import TYPE_CHECKING, Any, Unpack
 
 import numpy as np
 import polars as pl
 
+from modelling_toolkit.charts.options import ChartOptions, Options
 from modelling_toolkit.core.cache import read_frame, run_stage, this_system
 from modelling_toolkit.core.checks import did_you_mean, expect_dataset
 from modelling_toolkit.core.dataset import Dataset
@@ -21,6 +22,9 @@ from modelling_toolkit.models.fit import FitModel, choose_columns, resolve_objec
 from modelling_toolkit.models.metrics import summarise
 from modelling_toolkit.models.model import CODE, Model
 from modelling_toolkit.models.objectives import Objective, as_numbers
+
+if TYPE_CHECKING:
+    from modelling_toolkit.charts.chart import Chart
 
 BASELINE = "mean"
 _Z = 1.96
@@ -193,18 +197,26 @@ class Comparison:
             .rename({"actual": "actual_rate", "one": f"{first}_rate", "two": f"{second}_rate"})
         )  # fmt: skip
 
-    def plot_double_lift(self, first: str | None = None, second: str | None = None, bins: int = 10):
-        """Chart ``double_lift``. Returns the matplotlib figure."""
-        from modelling_toolkit.evaluation.plots import plot_double_lift
+    def plot_double_lift(
+        self,
+        first: str | None = None,
+        second: str | None = None,
+        bins: int = 10,
+        **options: Unpack[ChartOptions],
+    ) -> Chart:
+        """Chart ``double_lift``. ``options`` are those of every chart: see docs/charts.md."""
+        from modelling_toolkit.evaluation.compare_plots import plot_double_lift
 
         first, second = self._pair(first, second)
-        exposure = self.meta["exposure"]
-        target = self.meta["target"]
+        names = Options.read(options)
+        exposure, target = self.meta["exposure"], names.name(self.meta["target"])
+        rate = f"{target} per {names.name(exposure)}" if exposure else f"Mean {target}"
         return plot_double_lift(
             self.double_lift(first, second, bins), first, second,
-            title=f"{target} where {first} and {second} disagree",
-            subtitle=f"{self.meta['name']}, rows not used in fitting",
-            rate_label=f"{target} per {exposure}" if exposure else f"Mean {target}",
+            title=f"{target} where {names.name(first)} and {names.name(second)} disagree",
+            subtitle=f"{rate}. The better model stays closer to actual at both ends",
+            source=f"Data: {self.meta['name']}, {self.frame.height:,} rows not used in fitting",
+            rate=rate, options=options,
         )  # fmt: skip
 
     def _pair(self, first: str | None, second: str | None) -> tuple[str, str]:

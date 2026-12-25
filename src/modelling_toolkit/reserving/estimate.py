@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any, Unpack
 
 import numpy as np
 import polars as pl
@@ -32,6 +32,10 @@ from modelling_toolkit.reserving.triangles import (
     increments,
     latest_values,
 )
+
+if TYPE_CHECKING:
+    from modelling_toolkit.charts.chart import Chart
+    from modelling_toolkit.charts.options import ChartOptions
 
 METHODS = ("chain_ladder", "average_cost", "bornhuetter_ferguson", "bayesian")
 _LOOK_BACK = 3
@@ -324,20 +328,23 @@ class Reserves:
 
         return explain_reserves(self)
 
-    def plot(self):
-        """Reserves by origin period, and the total with its range, as a matplotlib figure."""
+    def plot(self, **options: Unpack[ChartOptions]) -> Chart:
+        """The total reserve with its range, and reserves by origin period.
+
+        ``options`` are those of every chart: see docs/charts.md.
+        """
         from modelling_toolkit.reserving.plot import plot_reserves
 
-        return plot_reserves(self)
+        return plot_reserves(self, options=options)
 
-    def plot_development(self, method: str | None = None):
+    def plot_development(self, method: str | None = None, **options: Unpack[ChartOptions]) -> Chart:
         """Each origin period's cost by age, and how a method completes it."""
         from modelling_toolkit.reserving.plot import plot_development
 
         method = method or self.summary["method"][0]
         if method not in self.projected:
             raise ValueError(f"{method} was not fitted. Choose from {', '.join(self.projected)}.")
-        return plot_development(self, method)
+        return plot_development(self, method, options=options)
 
     def __repr__(self) -> str:
         rows, origins = self.summary.to_dicts(), self.triangles.origins

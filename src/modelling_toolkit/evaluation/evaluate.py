@@ -6,10 +6,12 @@ import datetime as dt
 import json
 from pathlib import Path
 from statistics import NormalDist
+from typing import TYPE_CHECKING, Any, Unpack
 
 import numpy as np
 import polars as pl
 
+from modelling_toolkit.charts.options import ChartOptions, Options
 from modelling_toolkit.core.checks import expect_columns, expect_dataset
 from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.core.settings import announce, settings
@@ -18,6 +20,9 @@ from modelling_toolkit.evaluation.coverage import QuantileEvaluation
 from modelling_toolkit.models.metrics import summarise
 from modelling_toolkit.models.model import Model, format_metrics
 from modelling_toolkit.models.quantiles import QuantileModel
+
+if TYPE_CHECKING:
+    from modelling_toolkit.charts.chart import Chart
 
 HOLDOUT_LOG = "holdout_log.jsonl"
 _MAX_EXACT_LEVELS = 20
@@ -155,22 +160,29 @@ class Evaluation:
             lift=pl.col("actual_rate") / overall if overall else None,
         )
 
-    def plot_ae(self, column: str, bins: int = 10):
-        """Chart ``ae_by``, with exposure below. Returns the matplotlib figure."""
-        from modelling_toolkit.evaluation.plots import plot_actual_expected
+    def plot_ae(self, column: str, bins: int = 10, **options: Unpack[ChartOptions]) -> Chart:
+        """Chart ``ae_by``, with exposure. ``options`` are those of every chart: see docs/charts.md.
 
-        title = f"Actual vs expected {self.model.target} by {column}"
-        dtype = self.frame.schema.get(column)
-        joined = dtype is not None and (dtype.is_numeric() or dtype.is_temporal())
+        Numbers and dates go from left to right. Groups have a row each, largest first.
+        """
+        from modelling_toolkit.evaluation import plots
+
         table = self.ae_by(column, bins)
-        return plot_actual_expected(table, column, title, self._labels(), joined=joined)
+        dtype = self.frame.schema[column]
+        ordered = dtype.is_numeric() or dtype.is_temporal()
+        draw = plots.plot_actual_expected if ordered else plots.plot_actual_expected_groups
+        words = self._words(options)
+        title = f"Actual vs expected {words.pop('target')} by {words.pop('names').name(column)}"
+        return draw(table, column, title=title, options=options, **words)
 
-    def plot_lift(self, bins: int = 10):
-        """Chart ``lift``. Returns the matplotlib figure."""
+    def plot_lift(self, bins: int = 10, **options: Unpack[ChartOptions]) -> Chart:
+        """Chart ``lift``. ``options`` are those of every chart: see docs/charts.md."""
         from modelling_toolkit.evaluation.plots import plot_actual_expected
 
-        title = f"{self.model.target} by predicted level, low to high"
-        return plot_actual_expected(self.lift(bins), "bin", title, self._labels(), weights=False)
+        words = self._words(options) | {"weight": None}
+        title = f"{words.pop('target')} by predicted level, low to high"
+        words.pop("names")
+        return plot_actual_expected(self.lift(bins), "bin", title=title, options=options, **words)
 
     def save_record(self, path: str | Path) -> Path:
         """Write a record of the data, the model and these results, for you to complete.
@@ -182,10 +194,19 @@ class Evaluation:
 
         return write_record(self, Path(path))
 
-    def _labels(self) -> tuple[str, str, str]:
-        exposure = self.model.exposure
-        rate = f"{self.model.target} per {exposure}" if exposure else f"Mean {self.model.target}"
-        return f"{self.model.engine}, {self.name}", rate, exposure or "Rows"
+    def _words(self, options: ChartOptions) -> dict[str, Any]:
+        """What charts call things, using any readable names."""
+        names = Options.read(options)
+        target, exposure = names.name(self.model.target), self.model.exposure
+        rate = f"{target} per {names.name(exposure)}" if exposure else f"Mean {target}"
+        return {
+            "names": names,
+            "target": target,
+            "rate": rate,
+            "weight": names.name(exposure) if exposure else "Rows",
+            "subtitle": f"{rate}, by the {names.name(self.model.engine)} model",
+            "source": f"Data: {self.name}, {self.frame.height:,} rows",
+        }
 
     def _tabulate(
         self, order: pl.Series, column: str, labels: pl.Series | None = None

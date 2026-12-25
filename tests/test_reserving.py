@@ -217,7 +217,7 @@ def test_draws_every_combination(tmp_path):
     triangles = triangle(TAYLOR_ASHE, exposure=[1e5] * 10)
     for options in ({}, {"simulations": 0}, {"methods": ["chain_ladder"]}):
         reserves = EstimateReserves(triangles, **options)
-        assert len(reserves.plot().axes) == 2
+        assert len(reserves.plot().figure.axes) == 2
         reserves.plot().savefig(tmp_path / "reserves.png")
         for method in reserves.summary["method"]:
             reserves.plot_development(method).savefig(tmp_path / "development.png")

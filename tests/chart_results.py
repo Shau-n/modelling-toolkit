@@ -1,0 +1,152 @@
+"""The charts of the toolkit's own results, on small made-up results, for the image tests.
+
+Results are written out or simulated here where possible, so that a better model does not change the
+pictures.
+"""
+
+import datetime as dt
+
+import numpy as np
+import polars as pl
+
+from modelling_toolkit import EstimateReserves, FitSeverity, LoadData, MakeTriangles
+from modelling_toolkit.causal.change import ChangeEffect
+from modelling_toolkit.causal.suggest import Causes
+from modelling_toolkit.evaluation.compare_plots import plot_double_lift
+from modelling_toolkit.evaluation.plots import plot_actual_expected, plot_actual_expected_groups
+from modelling_toolkit.forecasting.forecast import Forecast
+
+WORDS = {"rate": "ClaimNb per Exposure", "source": "Data: made up for tests, 40,000 rows",
+         "subtitle": "ClaimNb per Exposure, by the glm model"}  # fmt: skip
+
+
+def rates(names, column, seed=1, scale=0.08) -> pl.DataFrame:
+    """What ``Evaluation.ae_by`` returns."""
+    rng = np.random.default_rng(seed)
+    count = len(names)
+    exposure = np.sort(rng.uniform(200, 9000, count))[::-1]
+    expected = scale * exposure * np.exp(rng.normal(0, 0.2, count))
+    actual = expected * np.exp(rng.normal(0, 0.1, count))
+    margin = 1.96 / np.sqrt(np.maximum(np.abs(expected), 1))
+    ratio = actual / expected
+    return pl.DataFrame({
+        column: names, "rows": (exposure * 2).astype(int), "exposure": exposure, "actual": actual,
+        "expected": expected, "actual_rate": actual / exposure,
+        "expected_rate": expected / exposure, "ae": ratio, "ae_low": ratio - margin,
+        "ae_high": ratio + margin,
+    })  # fmt: skip
+
+
+AGES = ["18 to 29", "30 to 33", "34 to 37", "38 to 42", "43 to 46", "47 to 50", "51 to 54",
+        "55 to 59", "60 to 67", "68 to 99", "(missing)"]  # fmt: skip
+
+
+def ae_bands(names=AGES, **options):
+    return plot_actual_expected(
+        rates(names, "DrivAge"), "DrivAge", title="Actual vs expected ClaimNb by DrivAge",
+        weight="Exposure", options=options, **WORDS,
+    )  # fmt: skip
+
+
+def ae_groups(names=("Diesel", "Regular", "Electric", "Liquefied petroleum gas", "(missing)"),
+              **options):  # fmt: skip
+    return plot_actual_expected_groups(
+        rates(list(names), "VehGas"), "VehGas", title="Actual vs expected ClaimNb by VehGas",
+        weight="Exposure", options=options, **WORDS,
+    )  # fmt: skip
+
+
+def lift(**options):
+    table = rates([str(i) for i in range(1, 11)], "bin").sort("expected_rate")
+    table = table.with_columns(bin=pl.int_range(1, 11).cast(pl.String))
+    return plot_actual_expected(
+        table, "bin", title="ClaimNb by predicted level, low to high", weight=None,
+        options=options, **WORDS,
+    )  # fmt: skip
+
+
+def double_lift(**options):
+    edges = np.linspace(0.057, 1.9, 11)
+    x = np.linspace(-1, 1, 10)
+    table = pl.DataFrame({
+        "bin": [str(i) for i in range(1, 11)],
+        "ratio": [f"{a:.4g} to {b:.4g}" for a, b in zip(edges[:-1], edges[1:], strict=True)],
+        "rows": [900] * 10, "exposure": [500.0] * 10, "actual_rate": 0.1 + 0.02 * x,
+        "xgboost_rate": 0.1 + 0.025 * x + 0.002, "glm_rate": 0.1 - 0.01 * x,
+    })  # fmt: skip
+    words = WORDS | {"subtitle": "The better model stays closer to actual at both ends"}
+    return plot_double_lift(table, "xgboost", "glm", title="ClaimNb where xgboost and glm disagree",
+                            options=options, **words)  # fmt: skip
+
+
+def forecast(**options):
+    months = [dt.date(2018 + i // 12, i % 12 + 1, 1) for i in range(84)]
+    t = np.arange(84)
+    value = 900 + 2 * t + 80 * np.sin(t * np.pi / 6)
+    ahead = np.where(t >= 72, 1.0, np.nan)
+    frame = pl.DataFrame({
+        "period": months, "actual": np.where(t < 72, value, np.nan), "forecast": value * ahead,
+        "low": (value - 60) * ahead, "high": (value + 60) * ahead,
+    }).fill_nan(None)  # fmt: skip
+    meta = {"by": [], "every": "1mo", "level": 0.8, "label": "Crashes", "name": "crashes"}
+    return Forecast(frame, meta).plot(**options)
+
+
+def change(**options):
+    t = np.arange(24)
+    months = [dt.date(2022 + i // 12, i % 12 + 1, 1) for i in range(24)]
+    expected = 0.12 + 0.01 * np.sin(t * np.pi / 6)
+    periods = pl.DataFrame({"period": months, "after": t >= 14, "weight": 1000.0,
+                            "actual_rate": expected * np.where(t >= 14, 0.8, 1.01),
+                            "expected_rate": expected})  # fmt: skip
+    meta = {"effect": -0.2, "low": -0.26, "high": -0.13, "ratio": True, "target": "Claims",
+            "exposure": "Exposure", "name": "Queensland", "since": "2023-03-01", "binary": False,
+            "method": "difference_in_differences"}  # fmt: skip
+    return ChangeEffect(periods, meta).plot(**options)
+
+
+def causes(**options):
+    links = [("DrivAge", "BonusMalus", "likely", 0.4), ("Area", "Density", "strong", 0.8),
+             ("Density", "Region", "unsettled", 0.2), ("VehBrand", "VehPower", "likely", 0.1),
+             ("Region", "A long name for a column", "strong", 0.3),
+             ("VehPower", "VehGas", "unsettled", 0.05), ("DrivAge", "VehAge", "likely", 0.02),
+             ("BonusMalus", "ClaimNb", "assumed", 0.1)]  # fmt: skip
+    names = ["DrivAge", "BonusMalus", "Area", "Density", "Region", "A long name for a column",
+             "VehBrand", "VehPower", "VehGas", "VehAge"]  # fmt: skip
+    table = pl.DataFrame(links, schema=["cause", "effect", "direction", "strength"], orient="row")
+    drivers = [{"column": name, "role": "direct" if i < 3 else "related", "stability": 0.9,
+                "strength": 0.1, "strength_alone": 0.1, "through": []}
+               for i, name in enumerate(names)]  # fmt: skip
+    meta = {"target": "ClaimNb", "drivers": drivers, "name": "motor", "n_rows": 40_000}
+    return Causes(table, meta).plot(**options)
+
+
+def _reserves():
+    paid = np.array([[100, 180, 220, 240, 250], [110, 200, 240, 262, 0], [120, 210, 262, 0, 0],
+                     [150, 270, 0, 0, 0], [140, 0, 0, 0, 0]]) * 1e4  # fmt: skip
+    rows = [(2018 + i, j + 1, paid[i, j]) for i in range(5) for j in range(5 - i)]
+    table = pl.DataFrame(rows, schema=["year", "age", "paid"], orient="row")
+    triangles = MakeTriangles(table, origin="year", age="age", paid="paid", exposure=[1e4] * 5)
+    methods = ["chain_ladder", "bornhuetter_ferguson"]
+    return EstimateReserves(triangles, methods=methods, seed=1)
+
+
+def reserves(**options):
+    return _reserves().plot(**options)
+
+
+def development(**options):
+    return _reserves().plot_development(**options)
+
+
+def severity(**options):
+    amounts = np.random.default_rng(1).lognormal(8, 1.2, 3000)
+    data = LoadData(pl.DataFrame({"Amount": amounts}), "Amount", name="claims")
+    return FitSeverity(data).plot(**options)
+
+
+RESULTS = {
+    function.__name__: function
+    for function in (ae_bands, ae_groups, lift, double_lift, forecast, change, causes, reserves,
+                     development, severity)
+}  # fmt: skip

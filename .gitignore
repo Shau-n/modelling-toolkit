@@ -227,3 +227,6 @@ audit/data/
 
 # Charts and models written by the examples
 examples/output/
+
+# Charts that differ from their approved picture
+tests/images/failed/

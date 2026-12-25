@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Any
+from typing import TYPE_CHECKING, Any, Unpack
 
 import numpy as np
 import polars as pl
@@ -14,6 +14,10 @@ from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.core.settings import announce
 from modelling_toolkit.forecasting import methods as library
 from modelling_toolkit.forecasting.series import NAMES, PERIODS, Period, prepare
+
+if TYPE_CHECKING:
+    from modelling_toolkit.charts.chart import Chart
+    from modelling_toolkit.charts.options import ChartOptions
 
 CODE = ("core", "forecasting")
 DEFAULT = ("ets", "arima", "theta")
@@ -113,14 +117,15 @@ class Forecast:
         schema = {"method": pl.String, "error": pl.Float64, "inside": pl.Float64}
         return pl.DataFrame(self.meta["scores"], schema=schema).sort("error")
 
-    def plot(self, *series: Any):
-        """Draw the history, forecast and range. Returns the matplotlib figure.
+    def plot(self, *series: Any, **options: Unpack[ChartOptions]) -> Chart:
+        """Draw the history, forecast and range.
 
         With several series, name one by its value in each ``by`` column: ``plot("NSW")``.
+        ``options`` are those of every chart: see docs/charts.md.
         """
         from modelling_toolkit.forecasting.plot import plot_forecast
 
-        return plot_forecast(self, series)
+        return plot_forecast(self, series, options=options)
 
     def __repr__(self) -> str:
         meta, by = self.meta, self.meta["by"]
