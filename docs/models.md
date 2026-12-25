@@ -207,8 +207,49 @@ and asks for it, because it could be classes, ratings or counts.
 
 ## Testing
 
-`EvaluateModel(model, test)` returns `metrics`, `ae_by(column)`, `lift()`, `plot_ae(column)` and
-`plot_lift()`. The intervals for A/E are approximate, and unreliable for groups with few claims.
+```python
+results = EvaluateModel(model, test)
+results.plot()  # which features fit worst
+results.plot_ae("DrivAge").save("age.png")  # then look at one
+```
+
+| Question | Chart | Numbers |
+| --- | --- | --- |
+| Which features fit worst? | `plot()`, the same as `plot_ae_by_feature()` | `.table` of the chart |
+| Does the model fit across a feature? | `plot_ae(column)` | `ae_by(column)` |
+| Do two features miss together? | `plot_ae_pair(first, second)` | `.table` |
+| Does it still hold? | `plot_over_time()` | `.table` |
+| Does it rank risks well? | `plot_lift()` | `lift()` |
+| Is it right at every level? | `plot_calibration()` | `.table` |
+| How much does it separate risks? | `plot_gini()` | `metrics["gini"]` |
+| Is the distribution right? | `plot_residuals()` | `.table` |
+
+- **A/E** is actual divided by expected, so 1.1 means 10% more than the model expected. If the target can be
+  negative, charts show actual minus expected instead.
+- **The 95% range** is where the true A/E could be, given how much results vary by chance. A faded range
+  includes 1. If customers have several rows and the data names them, the range allows for it.
+- **Titles only name a miss that chance does not explain.** With 20 bands, about one falls outside its range by
+  luck, so a dark range alone proves little.
+- **`plot()`** compares the typical gap in each feature with what chance gives. Name other columns to see what the
+  model should have used, as in `plot_ae_by_feature(["Broker", "State"])`.
+- **`plot_over_time()`** needs a time column. It uses months, or longer periods if there are over 24. Change
+  that with `every="1q"`.
+- **`plot_calibration()`** draws the best curve that never falls, so it needs no bins. If it leaves the band, the
+  model is too high or too low there.
+- **`plot_gini()`** can only be compared between models on the same data. Even a perfect model has a Gini
+  below 1.
+- **`plot_residuals()`** checks more than the average. For claim counts, points above the line at the right mean
+  that repeat claims are more common than Poisson gives. Predictions can still be right on average, but simulated
+  totals would vary too little. It does not apply to yes or no targets.
+
+To choose a feature from a list on one web page, worst first:
+
+```python
+from modelling_toolkit.charts.html import write_page
+
+worst = results.plot().table["feature"]
+write_page("fit.html", {name: results.plot_ae(name) for name in worst}, title="Fit", choose=True)
+```
 
 **To see every feature at once,** use `ae_by_feature()`. `stands_out` marks the groups that are further
 from what was expected than chance would explain. It allows for how many groups there are, so a model that

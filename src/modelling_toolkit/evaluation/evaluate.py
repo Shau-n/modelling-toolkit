@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+from collections.abc import Sequence
 from pathlib import Path
-from statistics import NormalDist
 from typing import TYPE_CHECKING, Any, Unpack
 
 import numpy as np
@@ -17,17 +17,26 @@ from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.core.settings import announce, settings
 from modelling_toolkit.evaluation.bins import equal_bins, range_label
 from modelling_toolkit.evaluation.coverage import QuantileEvaluation
+from modelling_toolkit.evaluation.curves import calibration, lorenz, quantile_residuals
+from modelling_toolkit.evaluation.ranges import likely_totals, typical_gap
 from modelling_toolkit.models.metrics import summarise
 from modelling_toolkit.models.model import Model, format_metrics
 from modelling_toolkit.models.quantiles import QuantileModel
 
 if TYPE_CHECKING:
     from modelling_toolkit.charts.chart import Chart
+    from modelling_toolkit.evaluation.plots import About
 
 HOLDOUT_LOG = "holdout_log.jsonl"
+MISSING = "(missing)"
 _MAX_EXACT_LEVELS = 20
+_MOST_PERIODS, _FEWEST_PERIODS = 24, 4
+# How to name each period
+_PERIODS = {"1d": "%-d %b %Y", "1w": "%-d %b %Y", "1mo": "%b %Y", "1q": "", "1y": "%Y"}
+# Columns of the tables that only charts use
+_INSIDE = ["total_variance", "actual_rate_low", "actual_rate_high",
+           "difference", "difference_low", "difference_high"]  # fmt: skip
 _MAX_DATES = 24  # two years of months
-_Z = 1.96
 
 
 def EvaluateModel(
@@ -90,6 +99,10 @@ class Evaluation:
         self.frame = frame.filter(usable)
         if self.frame.is_empty():
             raise ValueError("There are no rows with a target (and a positive exposure).")
+        self._time = data.roles.time
+        group = data.roles.group
+        self._customers = self.frame[group] if group in self.frame.columns else None
+        self._signed = self.frame["actual"].min() < 0
         actual, expected, weights = (
             self.frame[n].to_numpy() for n in ("actual", "expected", "weight")
         )
@@ -101,16 +114,23 @@ class Evaluation:
         """Actual vs expected by the values of any column, whether or not the model used it.
 
         Numeric columns with many values are cut into bins of equal exposure, and dates are
-        grouped by month, quarter or year. The interval is an approximate 95% range for A/E from the
-        spread of individual results.
+        grouped by month, quarter or year. ``ae_low`` and ``ae_high`` are a 95% range for A/E: what
+        the true ratio could be, given how much results vary by chance.
         """
-        return self._ae_by(column, bins).drop("squares")
+        return self._ae_by(column, bins).drop(_INSIDE)
 
     def _ae_by(self, column: str, bins: int) -> pl.DataFrame:
+        order, labels = self._bands(column, bins)
+        return self._tabulate({column: (order, labels)})
+
+    def _bands(
+        self, column: str, bins: int, most_levels: int = _MAX_EXACT_LEVELS
+    ) -> tuple[pl.Series, pl.Series]:
+        """The place and the name of each row's band."""
         expect_columns([column], self._features)
         values = self.frame[column]
-        if values.dtype.is_numeric() and values.n_unique() > _MAX_EXACT_LEVELS:
-            return self._tabulate(equal_bins(values, self.frame["weight"], bins), column)
+        if values.dtype.is_numeric() and values.n_unique() > most_levels:
+            return self._cut(values, bins)
         if values.dtype in (pl.Date, pl.Datetime):
             values = _calendar_groups(values)
         if values.dtype.is_numeric() or values.dtype.is_temporal():
@@ -119,8 +139,17 @@ class Evaluation:
             order = -pl.Series(self.frame["weight"]).to_frame("w").select(
                 pl.col("w").sum().over(values.cast(pl.String).alias("level"))
             ).to_series()  # fmt: skip
-        labels = values.cast(pl.String).fill_null("(missing)")
-        return self._tabulate(order.fill_null(np.inf).cast(pl.Float64), column, labels)
+        labels = values.cast(pl.String).fill_null(MISSING)
+        return order.fill_null(np.inf).cast(pl.Float64), labels
+
+    def _cut(self, values: pl.Series, bins: int) -> tuple[pl.Series, pl.Series]:
+        """Bins of equal exposure, named by their lowest and highest value."""
+        rows = pl.DataFrame({"order": equal_bins(values, self.frame["weight"], bins),
+                             "value": values})  # fmt: skip
+        ends = pl.struct(low=pl.col("value").min(), high=pl.col("value").max())
+        names = rows.group_by("order").agg(ends.alias("ends"))
+        names = names.select("order", pl.col("ends").map_elements(range_label, pl.String))
+        return rows["order"], rows.join(names, on="order", maintain_order="left")["ends"]
 
     def ae_by_feature(self, bins: int = 10) -> pl.DataFrame:
         """``ae_by`` for every feature of the model in one table, with their names in ``feature``.
@@ -128,37 +157,69 @@ class Evaluation:
         ``stands_out`` marks a group that is further from what was expected than chance would
         explain, given how many groups there are.
         """
+        names = [name for name in self.model.features if name in self._features]
+        tables = {name: self._ae_by(name, bins) for name in names}
+        clear = set(_clear_misses(tables, ratio=not self._signed))
         parts = [
-            self._ae_by(name, bins).rename({name: "level"}).with_columns(feature=pl.lit(name))
-            for name in self.model.features
-            if name in self._features
+            table.rename({name: "level"}).with_columns(
+                feature=pl.lit(name),
+                stands_out=pl.Series([(name, row) in clear for row in range(table.height)]),
+            )
+            for name, table in tables.items()
         ]
-        table = pl.concat(parts)
-        limit = NormalDist().inv_cdf(1 - 0.025 / table.height)
-        # A group with few large results understates its own spread, so allow at least its share of
-        # the spread of all rows.
-        size = "rows" if self.model.objective.name == "gaussian" else "expected"
-        share = pl.col(size) / pl.col(size).sum().over("feature")
-        usual = share * pl.col("squares").sum().over("feature")
-        margin = limit * pl.max_horizontal("squares", usual).sqrt()
-        gap = (pl.col("actual") - pl.col("expected")).abs()
-        return table.with_columns(stands_out=gap > margin).select(
-            "feature", pl.exclude("feature", "squares")
-        )
+        return pl.concat(parts).select("feature", pl.exclude("feature", *_INSIDE))
 
     def lift(self, bins: int = 10) -> pl.DataFrame:
         """Actual and expected rates in bins of equal exposure, from lowest to highest prediction.
 
         Rising actual rates show that the model ranks well. Actual close to expected in every
-        bin shows that it is calibrated. ``lift`` is the actual rate over the average.
+        bin shows that it is calibrated. ``lift`` is the actual rate over the average, and
+        ``ae_low`` to ``ae_high`` is a 95% range for A/E.
         """
+        return self._lift(bins).drop(_INSIDE)
+
+    def _lift(self, bins: int) -> pl.DataFrame:
         rate = self.frame["expected"] / self.frame["weight"]
-        table = self._tabulate(equal_bins(rate, self.frame["weight"], bins), "bin")
+        table = self._tabulate({"bin": self._cut(rate, bins)})
         overall = self.frame["actual"].sum() / self.frame["weight"].sum()
-        return table.drop("squares").with_columns(
+        return table.with_columns(
             pl.int_range(1, table.height + 1).cast(pl.String).alias("bin"),
             lift=pl.col("actual_rate") / overall if overall else None,
         )
+
+    def plot(self, **options: Unpack[ChartOptions]) -> Chart:
+        """Chart which features fit worst, as ``plot_ae_by_feature`` does."""
+        return self.plot_ae_by_feature(**options)
+
+    def plot_ae_by_feature(
+        self, columns: Sequence[str] | None = None, bins: int = 10, **options: Unpack[ChartOptions]
+    ) -> Chart:
+        """Rank features by how far actual strays from expected, beside what chance would give.
+
+        Start here, then look at the worst ones with ``plot_ae``. ``columns`` defaults to the
+        features of the model. Name others to see whether it should have used them. ``options``
+        are those of every chart: see docs/charts.md.
+        """
+        from modelling_toolkit.evaluation.plots import plot_worst_features
+
+        if isinstance(columns, str):
+            columns = [columns]
+        if columns is None:
+            columns = [name for name in self.model.features if name in self._features]
+        about = self._about(options)
+        tables = {column: self._ae_by(column, bins) for column in columns}
+        if about.ratio:
+            tables = {name: t.filter(pl.col("expected") > 0) for name, t in tables.items()}
+        furthest: dict[str, int] = {}
+        for name, row in _clear_misses(tables, about.ratio):
+            furthest.setdefault(name, row)
+        strays = (_stray(t, name, about.ratio, furthest.get(name)) for name, t in tables.items())
+        rows = [row for row in strays if row is not None]
+        if not rows:
+            raise ValueError("None of these columns has two or more bands to compare.")
+        overall = self.metrics["actual_vs_expected"] if about.ratio else None
+        table = pl.DataFrame(rows).sort("beyond", "chance", descending=[True, False])
+        return plot_worst_features(table, about=about, overall=overall, options=options)
 
     def plot_ae(self, column: str, bins: int = 10, **options: Unpack[ChartOptions]) -> Chart:
         """Chart ``ae_by``, with exposure. ``options`` are those of every chart: see docs/charts.md.
@@ -167,22 +228,117 @@ class Evaluation:
         """
         from modelling_toolkit.evaluation import plots
 
-        table = self.ae_by(column, bins)
+        table = self._ae_by(column, bins)
         dtype = self.frame.schema[column]
         ordered = dtype.is_numeric() or dtype.is_temporal()
         draw = plots.plot_actual_expected if ordered else plots.plot_actual_expected_groups
-        words = self._words(options)
-        title = f"Actual vs expected {words.pop('target')} by {words.pop('names').name(column)}"
-        return draw(table, column, title=title, options=options, **words)
+        table = table.drop("total_variance")
+        return draw(table, column, about=self._about(options), options=options)
+
+    def plot_ae_pair(
+        self, first: str, second: str, bins: int = 6, **options: Unpack[ChartOptions]
+    ) -> Chart:
+        """Actual vs expected where two columns meet, to find what they miss together.
+
+        ``first`` goes along the bottom and ``second`` down the side. ``options`` are those of
+        every chart: see docs/charts.md.
+        """
+        from modelling_toolkit.evaluation.plots import plot_actual_expected_pair
+
+        if first == second:
+            raise ValueError("Name two different columns.")
+        bands = {name: self._bands(name, bins, most_levels=2 * bins) for name in (first, second)}
+        table = self._tabulate(bands).drop("total_variance")
+        # Bands in their own order: from low to high, or the largest group first.
+        orders = [
+            pl.DataFrame({"order": order, "name": names}).unique().sort("order", "name")["name"]
+            for order, names in bands.values()
+        ]
+        return plot_actual_expected_pair(
+            table, first, second, orders=[order.to_list() for order in orders],
+            about=self._about(options), options=options,
+        )  # fmt: skip
+
+    def plot_over_time(self, every: str | None = None, **options: Unpack[ChartOptions]) -> Chart:
+        """Actual vs expected by period, to see whether the model still holds.
+
+        Args:
+            every: "1d", "1w", "1mo", "1q" or "1y". The default suits the length of the data.
+            options: those of every chart: see docs/charts.md.
+        """
+        from modelling_toolkit.evaluation.plots import plot_actual_expected_over_time
+
+        if self._time not in self._features:
+            raise ValueError(
+                "There is no time column. Name one with LoadData(..., time=...), or use plot_ae."
+            )
+        if not self.frame.schema[self._time].is_temporal():
+            if every is not None:
+                raise ValueError(f"every= needs dates, and {self._time} does not hold any.")
+            table = self._tabulate({self._time: self._bands(self._time, _MOST_PERIODS, 60)})
+        else:
+            dates = self.frame[self._time].cast(pl.Date)
+            every = every or _period_for(dates)
+            if every not in _PERIODS:
+                raise ValueError(f"every must be one of {', '.join(_PERIODS)}, not {every!r}.")
+            periods = dates.dt.truncate(every)
+            order = periods.cast(pl.Int32).cast(pl.Float64).fill_null(np.inf)
+            names = _name_periods(periods, every).fill_null(MISSING)
+            table = self._tabulate({self._time: (order, names)})
+        return plot_actual_expected_over_time(
+            table.drop("total_variance"), self._time, about=self._about(options), options=options
+        )
 
     def plot_lift(self, bins: int = 10, **options: Unpack[ChartOptions]) -> Chart:
         """Chart ``lift``. ``options`` are those of every chart: see docs/charts.md."""
-        from modelling_toolkit.evaluation.plots import plot_actual_expected
+        from modelling_toolkit.evaluation.plots import plot_lift
 
-        words = self._words(options) | {"weight": None}
-        title = f"{words.pop('target')} by predicted level, low to high"
-        words.pop("names")
-        return plot_actual_expected(self.lift(bins), "bin", title=title, options=options, **words)
+        table = self._lift(bins).drop("total_variance")
+        return plot_lift(table, about=self._about(options), options=options)
+
+    def plot_calibration(self, **options: Unpack[ChartOptions]) -> Chart:
+        """Actual against predicted at every level, with the spread of predictions below.
+
+        The curve is the best fit that never falls, so it does not depend on a choice of bins. The
+        shaded band is where it would be 95% of the time if the model were right. ``options`` are
+        those of every chart: see docs/charts.md.
+        """
+        from modelling_toolkit.evaluation.curve_plots import plot_calibration
+
+        found = calibration(self._fine_bins(), signed=self._signed)
+        return plot_calibration(found, about=self._about(options), options=options)
+
+    def plot_gini(self, **options: Unpack[ChartOptions]) -> Chart:
+        """The Lorenz curve: how much of the target falls on the exposure predicted to be riskiest.
+
+        ``options`` are those of every chart: see docs/charts.md.
+        """
+        from modelling_toolkit.evaluation.curve_plots import plot_gini
+
+        gini = self.metrics["gini"]
+        if gini is None:
+            raise ValueError(
+                f"A Gini needs a {self.model.target} that is never negative and not always zero."
+            )
+        rate = self.frame["actual"] / self.frame["weight"]
+        found = lorenz(self._fine_bins(), rate.to_numpy(), self.frame["weight"].to_numpy(), gini)
+        return plot_gini(found, about=self._about(options), options=options)
+
+    def plot_residuals(self, **options: Unpack[ChartOptions]) -> Chart:
+        """Check the distribution that the model assumes, such as Poisson or gamma.
+
+        Each result is placed on the scale of a standard normal, by how unusual the model finds it.
+        If the distribution is right, the points follow the line. ``options`` are those of every
+        chart: see docs/charts.md.
+        """
+        from modelling_toolkit.evaluation.curve_plots import plot_residuals
+
+        columns = (self.frame[n].to_numpy() for n in ("actual", "expected", "weight"))
+        found = quantile_residuals(self.model.objective, *columns)
+        return plot_residuals(
+            found, distribution=self.model.objective.name, about=self._about(options),
+            options=options,
+        )  # fmt: skip
 
     def save_record(self, path: str | Path) -> Path:
         """Write a record of the data, the model and these results, for you to complete.
@@ -194,51 +350,177 @@ class Evaluation:
 
         return write_record(self, Path(path))
 
-    def _words(self, options: ChartOptions) -> dict[str, Any]:
+    def _about(self, options: ChartOptions) -> About:
         """What charts call things, using any readable names."""
+        from modelling_toolkit.evaluation.plots import About
+
         names = Options.read(options)
         target, exposure = names.name(self.model.target), self.model.exposure
-        rate = f"{target} per {names.name(exposure)}" if exposure else f"Mean {target}"
-        return {
-            "names": names,
-            "target": target,
-            "rate": rate,
-            "weight": names.name(exposure) if exposure else "Rows",
-            "subtitle": f"{rate}, by the {names.name(self.model.engine)} model",
-            "source": f"Data: {self.name}, {self.frame.height:,} rows",
-        }
-
-    def _tabulate(
-        self, order: pl.Series, column: str, labels: pl.Series | None = None
-    ) -> pl.DataFrame:
-        frame = self.frame.select("actual", "expected", "weight").with_columns(
-            order=order, squares=(pl.col("actual") - pl.col("expected")) ** 2
+        return About(
+            target=target,
+            rate=f"{target} per {names.name(exposure)}" if exposure else f"Mean {target}",
+            weight=names.name(exposure) if exposure else "Rows",
+            model=names.name(self.model.engine),
+            source=f"Data: {self.name}, {self.frame.height:,} rows",
+            ratio=not self._signed,
         )
-        if labels is not None:
-            named = pl.col("label").first()
-            frame = frame.with_columns(label=labels)
-            keys = ["order", "label"]
-        else:
-            values = self.frame[column] if column in self.frame.columns else frame["expected"]
-            frame = frame.with_columns(value=values)
-            low, high = pl.col("value").min(), pl.col("value").max()
-            named = pl.struct(low=low, high=high).map_elements(range_label, pl.String)
-            keys = ["order"]
-        rows = pl.len()
+
+    def _fine_bins(self, bins: int = 200) -> pl.DataFrame:
+        """Totals in many bins of equal exposure, from the lowest prediction to the highest.
+
+        ``variance`` is what the model's own distribution gives, at the usual size for this data.
+        """
+        rate = self.frame["expected"] / self.frame["weight"]
+        rows = self._with_noise().with_columns(
+            order=equal_bins(rate, self.frame["weight"], bins),
+            squares=self._squares([]),
+        )
+        size = self._usual_size(rows["squares"].sum(), rows["noise"].sum())
+        totals = rows.group_by("order").agg(
+            pl.len().alias("rows"), pl.col("weight", "actual", "expected", "noise").sum()
+        )
+        return totals.sort("order").select(
+            "rows", "weight", "actual", "expected", variance=size * pl.col("noise")
+        )
+
+    def _with_noise(self) -> pl.DataFrame:
+        """``noise`` is how the variance of each row compares with the others, by the model."""
+        frame = self.frame.select("actual", "expected", "weight")
+        weight = frame["weight"].to_numpy()
+        noise = weight * self.model.objective.variance(frame["expected"].to_numpy() / weight)
+        return frame.with_columns(noise=pl.Series(noise))
+
+    def _squares(self, keys: list[pl.Series]) -> pl.Series:
+        """Squared misses, which add up to the variance. A customer's rows in a band count as one.
+        """  # fmt: skip
+        miss = self.frame.select(miss=pl.col("actual") - pl.col("expected"))
+        if self._customers is None:
+            return miss["miss"] ** 2
+        alone = "row " + pl.int_range(pl.len()).cast(pl.String)
+        named = miss.with_columns(
+            *(key.alias(f"key {i}") for i, key in enumerate(keys)),
+            customer=pl.coalesce(self._customers.cast(pl.String), alone),
+        )
+        together = pl.col("miss").sum().over(named.columns[1:])
+        return named.select(pl.col("miss") * together).to_series()
+
+    def _usual_size(self, squares: float, noise: float) -> float:
+        """The variance of the data over that of the model's distribution.
+
+        A count or a yes or no cannot vary less than its distribution, except by luck.
+        """
+        size = squares / noise if noise > 0 else 1.0
+        return max(size, 1.0) if self.model.objective.name in ("poisson", "binary") else size
+
+    def _tabulate(self, bands: dict[str, tuple[pl.Series, pl.Series]]) -> pl.DataFrame:
+        """Totals, rates and ranges for each band, or for each pair of bands."""
+        orders = [order.alias(f"order {i}") for i, (order, _) in enumerate(bands.values())]
+        names = [names.alias(f"name {i}") for i, (_, names) in enumerate(bands.values())]
+        rows = self._with_noise().with_columns(squares=self._squares([*orders, *names]))
+        keys = [part.name for pair in zip(orders, names, strict=True) for part in pair]
         totals = (
-            frame.group_by(keys)
-            .agg(named.alias("name"), rows.alias("rows"), pl.col("weight").sum(),
-                 pl.col("actual").sum(), pl.col("expected").sum(), pl.col("squares").sum())
+            rows.with_columns(*orders, *names)
+            .group_by(keys)
+            .agg(pl.len().alias("rows"),
+                 pl.col("weight", "actual", "expected", "squares", "noise").sum())
             .sort(keys)
         )  # fmt: skip
-        return _add_ratios(totals.rename({"name": column}).drop(keys), self.model).rename(
-            {"weight": "exposure"}
+        # A band with few large results understates how much it varies, so allow at least what is
+        # usual for the data.
+        size = self._usual_size(totals["squares"].sum(), totals["noise"].sum())
+        totals = totals.with_columns(
+            total_variance=pl.max_horizontal("squares", size * pl.col("noise"))
+        ).drop("squares", "noise", *(order.name for order in orders))
+        shown = zip((name.name for name in names), bands, strict=True)
+        totals = totals.rename(dict(shown))
+        return self._add_rates(totals)
+
+    def _add_rates(self, totals: pl.DataFrame) -> pl.DataFrame:
+        given = (totals[n].to_numpy() for n in ("actual", "expected", "total_variance"))
+        low, high = likely_totals(*given, signed=self._signed)
+        if self.model.objective.name == "binary":
+            high = np.minimum(high, totals["rows"].to_numpy())
+        weight, expected = pl.col("weight"), pl.col("expected")
+        ends = {"actual_rate_low": pl.Series(low), "actual_rate_high": pl.Series(high)}
+        rates = totals.with_columns(**ends).with_columns(
+            pl.col("actual_rate_low", "actual_rate_high").fill_nan(None) / weight,
+            actual_rate=pl.col("actual") / weight,
+            expected_rate=expected / weight,
         )
+        ratios = {"ae": "actual_rate", "ae_low": "actual_rate_low", "ae_high": "actual_rate_high"}
+        gaps = {"difference": "actual_rate", "difference_low": "actual_rate_low",
+                "difference_high": "actual_rate_high"}  # fmt: skip
+        rate = pl.col("expected_rate")
+        rates = rates.with_columns(
+            **{name: pl.when(expected > 0).then(pl.col(of) / rate) for name, of in ratios.items()},
+            **{name: pl.col(of) - rate for name, of in gaps.items()},
+        ).rename({"weight": "exposure"})
+        made = ["exposure", "actual", "expected", "actual_rate", "expected_rate", *ratios]
+        inside = pl.col(_INSIDE)
+        return rates.select(pl.exclude(*made, *_INSIDE), *made, inside)
 
     def __repr__(self) -> str:
         summary = f"Tested {self.model.engine} on {self.name}: "
         open_decisions = self.model.meta.get("open_decisions", [])
         return "\n  ".join([summary + format_metrics(self.metrics), *open_decisions])
+
+
+def _clear_misses(tables: dict[str, pl.DataFrame], ratio: bool) -> list[tuple[str, int]]:
+    """The column and row of each clear miss, by the rule for chart titles, furthest first.
+
+    All of the bands are judged together. With ten columns judged one at a time, a model that is
+    right would often have a clear miss in one of them.
+    """
+    from modelling_toolkit.charts.words import find_misses
+
+    value = "ae" if ratio else "difference"
+    ranges = [value, f"{value}_low", f"{value}_high"]
+    places = [(name, row) for name, table in tables.items() for row in range(table.height)]
+    if not places:
+        return []
+    together = pl.concat([table.select(ranges) for table in tables.values()])
+    found = find_misses(*together.get_columns(), none=1 if ratio else 0)
+    return [places[i] for i in found.clear]
+
+
+def _stray(
+    table: pl.DataFrame, column: str, ratio: bool, furthest: int | None
+) -> dict[str, Any] | None:
+    """How far the bands of one column stray from expected. ``furthest`` is its worst row."""
+    if table.height < 2:
+        return None
+    variance, weight = table["total_variance"].to_numpy(), table["exposure"].to_numpy()
+    if ratio:
+        # As shares of what is expected, once the totals match. That error has its own headline.
+        expected = table["expected"].to_numpy()
+        overall = max(table["actual"].sum() / expected.sum(), 1e-12)
+        found = typical_gap(table["ae"].to_numpy() / overall, variance / expected**2, expected)
+    else:
+        found = typical_gap(table["difference"].to_numpy(), variance / weight**2, weight)
+    if found is None:
+        return None
+    value = "ae" if ratio else "difference"
+    worst = {} if furthest is None else table.row(furthest, named=True)
+    return {
+        "feature": column, "bands": table.height, "typical_gap": found.size,
+        "chance_low": found.low, "chance_high": found.high, "beyond": found.beyond,
+        "chance": found.chance, "furthest": worst.get(column), value: worst.get(value),
+    }  # fmt: skip
+
+
+def _period_for(dates: pl.Series) -> str:
+    """The shortest of month, quarter and year that is not too many, or less for short data."""
+    counts = {every: dates.dt.truncate(every).drop_nulls().n_unique() for every in _PERIODS}
+    if counts["1mo"] >= _FEWEST_PERIODS:
+        return next((e for e in ("1mo", "1q") if counts[e] <= _MOST_PERIODS), "1y")
+    return "1w" if counts["1w"] >= _FEWEST_PERIODS else "1d"
+
+
+def _name_periods(periods: pl.Series, every: str) -> pl.Series:
+    if every == "1q":
+        quarter = "Q" + periods.dt.quarter().cast(pl.String)
+        return quarter + " " + periods.dt.year().cast(pl.String)
+    return periods.dt.strftime(_PERIODS[every])
 
 
 def _calendar_groups(dates: pl.Series) -> pl.Series:
@@ -249,24 +531,6 @@ def _calendar_groups(dates: pl.Series) -> pl.Series:
             return grouped
         grouped = dates.cast(pl.Date).dt.truncate(every)
     return grouped
-
-
-def _add_ratios(totals: pl.DataFrame, model: Model) -> pl.DataFrame:
-    spread = pl.col("squares")
-    if model.objective.name == "poisson":
-        # A group with few claims understates its own spread, so allow at least Poisson noise.
-        spread = pl.max_horizontal("squares", "expected")
-    ratio = pl.col("actual") / pl.col("expected")
-    margin = _Z * spread.sqrt() / pl.col("expected")
-    usable = pl.col("expected") > 0
-    return totals.with_columns(
-        actual_rate=pl.col("actual") / pl.col("weight"),
-        expected_rate=pl.col("expected") / pl.col("weight"),
-        ae=pl.when(usable).then(ratio),
-        ae_low=pl.when(usable).then(ratio - margin),
-        ae_high=pl.when(usable).then(ratio + margin),
-        squares=spread,
-    )
 
 
 def _record_holdout_use(model: Model, data: Dataset) -> None:
