@@ -11,19 +11,23 @@ import polars as pl
 from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.core.settings import announce, settings
 from modelling_toolkit.evaluation.bins import equal_bins, range_label
+from modelling_toolkit.evaluation.coverage import QuantileEvaluation
 from modelling_toolkit.models.metrics import summarise
 from modelling_toolkit.models.model import Model, format_metrics
+from modelling_toolkit.models.quantiles import QuantileModel
 
 HOLDOUT_LOG = "holdout_log.jsonl"
 _MAX_EXACT_LEVELS = 20
 _Z = 1.96
 
 
-def EvaluateModel(model: Model, data: Dataset, *, final: bool = False) -> Evaluation:
+def EvaluateModel(
+    model: Model, data: Dataset, *, final: bool = False
+) -> Evaluation | QuantileEvaluation:
     """Measure a model on a dataset, normally the test set.
 
     Args:
-        model: the result of ``FitModel``.
+        model: the result of ``FitModel`` or ``FitQuantiles``.
         data: the test set.
         final: confirm that you mean to use the holdout set. Each use is recorded, because a
             holdout that helps to choose a model no longer gives an unbiased answer.
@@ -39,7 +43,8 @@ def EvaluateModel(model: Model, data: Dataset, *, final: bool = False) -> Evalua
                 "set, or pass final=True to go ahead."
             )
         _record_holdout_use(model, data)
-    evaluation = Evaluation(model, data)
+    quantiles = isinstance(model, QuantileModel)
+    evaluation = QuantileEvaluation(model, data) if quantiles else Evaluation(model, data)
     announce(repr(evaluation))
     return evaluation
 
