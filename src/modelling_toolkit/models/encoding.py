@@ -18,6 +18,9 @@ MAX_LEVELS = 1000
 # New rows from the same source go past the training range now and then. Speak up only when so many
 # would rarely do so by chance.
 _SURPRISING = 0.001
+# Numbers closer to zero than this are read as zero. Real measurements never are, but corrupt ones
+# can be near 1e-312, where dividing by the gap between two of them overflows.
+_ZERO = 1e-100
 
 
 @dataclass(frozen=True)
@@ -76,6 +79,9 @@ def learn_encoding(frame: pl.DataFrame, features: list[str]) -> tuple[Encoding, 
             }
         else:
             values = as_float(column)
+            if values.drop_nulls().n_unique() + (values.null_count() > 0) < 2:
+                notes.append(f"{name}: left out, because every value is zero or too close to it.")
+                continue
             median = values.median()
             numeric[name] = {
                 "median": 0.0 if median is None else median,
@@ -153,10 +159,12 @@ def _is_categorical(dtype: pl.DataType) -> bool:
 
 
 def as_float(column: pl.Series) -> pl.Series:
+    """Any column as decimals, with gaps where a value is not a number."""
     if column.dtype in (pl.Date, pl.Datetime):
         return column.cast(pl.Datetime("us")).dt.epoch("us").cast(pl.Float64) / 86_400e6
     if column.dtype.is_temporal():
         column = column.to_physical()
     if _is_categorical(column.dtype):
         column = column.cast(pl.String)
-    return column.cast(pl.Float64, strict=False)
+    values = column.cast(pl.Float64, strict=False)
+    return values.set(values.abs() < _ZERO, 0.0)

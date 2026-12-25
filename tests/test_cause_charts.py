@@ -274,6 +274,19 @@ def test_the_gap_so_far_ends_at_the_effect(objective):
         check_layout(getattr(found, name)())
 
 
+def test_one_total_for_each_side_has_ranges_too():
+    rng = np.random.default_rng(5)
+    rows = [{"year": 2000 + year, "new": new, "policies": 900,
+             "claims": int(rng.poisson(90 * (0.6 if new and year > 11 else 1)))}
+            for year in range(18) for new in (True, False)]  # fmt: skip
+    data = LoadData(pl.DataFrame(rows), "claims", exposure="policies", time="year")
+    found = MeasureChange(data, 2012, {"new": True}, objective="poisson")
+    since = found.build_up.filter("after")
+    assert since.null_count().sum_horizontal()[0] == 0
+    assert since["so_far_high"][-1] < 0
+    check_layout(found.plot_build_up())
+
+
 def test_a_period_without_claims_still_has_a_range():
     rng = np.random.default_rng(4)
     rows = [{"year": 2000 + year, "state": f"S{state}", "policies": 100,

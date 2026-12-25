@@ -8,7 +8,7 @@ from typing import Any
 
 import numpy as np
 
-from modelling_toolkit.models.engines import Task
+from modelling_toolkit.models.engines import Task, arguments_of
 
 
 @contextmanager
@@ -22,6 +22,12 @@ def one_blas_thread() -> Iterator[None]:
 
     with threadpool_limits(limits=1, user_api="blas"):
         yield
+
+
+def glum_settings() -> set[str]:
+    import glum
+
+    return arguments_of(glum.GeneralizedLinearRegressor.__init__)
 
 
 class Fitting:

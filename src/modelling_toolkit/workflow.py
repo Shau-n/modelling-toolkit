@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -9,13 +10,14 @@ from typing import Any
 
 import polars as pl
 
+from modelling_toolkit.core.checks import did_you_mean
 from modelling_toolkit.core.dataset import Dataset
+from modelling_toolkit.core.settings import announce
 from modelling_toolkit.data.clean import CleanData
 from modelling_toolkit.data.load import LoadData
 from modelling_toolkit.data.split import SplitData
 from modelling_toolkit.evaluation.compare import CompareModels, Comparison, Specification
 from modelling_toolkit.evaluation.evaluate import EvaluateModel, Evaluation
-from modelling_toolkit.models.fit import FitModel
 from modelling_toolkit.models.model import Model
 
 
@@ -31,15 +33,34 @@ class Build:
     model: Model  # the best in the comparison
     results: Evaluation  # on the test set
 
+    def explain(self) -> str:
+        """The result in plain words: how good it is, where it is weak, and what to do next."""
+        from modelling_toolkit.explain import explain_build
+
+        return explain_build(self)
+
+    def save_tables(self, path: str | Path) -> Path:
+        """Write the summary and every table to an Excel workbook, one sheet for each."""
+        from modelling_toolkit.explain import save_tables
+
+        return save_tables(self, Path(path))
+
     def __repr__(self) -> str:
-        return f"{self.comparison!r}\n{self.results!r}"
+        return self.explain()
 
 
 def BuildModel(
-    source: str | Path | pl.DataFrame | Any,
+    source: str | Path | pl.DataFrame | Dataset | Any,
     target: str | None = None,
     *,
     models: Sequence[str] | Mapping[str, Specification] = ("glm", "xgboost"),
+    objective: str = "auto",
+    tweedie_power: float = 1.5,
+    method: str = "auto",
+    test: float = 0.2,
+    holdout: float = 0.2,
+    folds: int = 5,
+    seed: int | None = None,
     force: bool = False,
     **load_options: Any,
 ) -> Build:
@@ -49,18 +70,47 @@ def BuildModel(
     start here and take over any step later. The holdout set is left alone for your final check.
 
     Args:
-        source: a file or a frame, as in ``LoadData``.
+        source: a file or a frame, as in ``LoadData``, or the result of ``LoadData`` or
+            ``CleanData``, such as one that you added features to.
         target: the column to predict. It can be left out if a ``decisions`` file names it.
         models: what to compare, as in ``CompareModels``.
+        objective, tweedie_power: the distribution of the target, as in ``FitModel``. The default is
+            inferred from the target.
+        method: how to split the data and to make folds: "auto", "time", "group" or "random".
+        test, holdout: shares of rows. The rest is training data.
+        folds: how many times each model is fitted in the comparison.
+        seed: the default is ``settings.seed``.
         force: ignore the cache in every step.
         load_options: anything else ``LoadData`` takes, such as ``exposure``, ``exclude``,
             ``keep`` or ``decisions``.
     """
-    data = LoadData(source, target, force=force, **load_options)
+    known = inspect.signature(LoadData).parameters
+    if unknown := [name for name in load_options if name not in known]:
+        options = [*known, *inspect.signature(BuildModel).parameters]
+        raise TypeError(
+            f"BuildModel has no option {', '.join(map(repr, unknown))}."
+            f"{did_you_mean(unknown, options)} help(BuildModel) and help(LoadData) list them."
+        )
+    if isinstance(source, Dataset):
+        if target is not None or load_options:
+            raise ValueError(
+                "This data is already loaded, so pass the target and other column choices to "
+                "LoadData instead."
+            )
+        if source.stage not in ("loaded", "cleaned"):
+            raise ValueError(f"This is the {source.stage} set. Pass the data before it was split.")
+        data = source
+    else:
+        data = LoadData(source, target, force=force, **load_options)
     if data.roles.target is None:
         raise ValueError("Name the column to predict, such as BuildModel(source, target='Claims').")
-    train, test, holdout = SplitData(CleanData(data, force=force), force=force)
-    comparison = CompareModels(train, models, force=force)
-    engine, params = comparison.specifications[comparison.best]
-    model = FitModel(train, engine, params=params, force=force)
-    return Build(data, train, test, holdout, comparison, model, EvaluateModel(model, test))
+    cleaned = CleanData(data, force=force) if data.stage == "loaded" else data
+    parts = SplitData(cleaned, test=test, holdout=holdout, method=method, seed=seed, force=force)
+    comparison = CompareModels(
+        parts[0], models, folds=folds, method=method, objective=objective,
+        tweedie_power=tweedie_power, seed=seed, force=force,
+    )  # fmt: skip
+    model = comparison.fit(force=force)
+    build = Build(data, *parts, comparison, model, EvaluateModel(model, parts[1]))
+    announce(f"\n{build.explain()}")
+    return build

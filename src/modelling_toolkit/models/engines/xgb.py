@@ -1,12 +1,14 @@
 """Gradient boosted trees, fitted with XGBoost.
 
-The number of trees comes from early stopping on part of the training data. The model is then
-refitted on all of it, and several such fits are averaged (see ``boosting.py``). Missing values and
-categories are handled natively, without imputation.
+The number of trees comes from early stopping on part of the training data, and several such fits
+are averaged (see ``boosting.py``). Missing values and categories are handled natively, without
+imputation.
 """
 
 from __future__ import annotations
 
+import contextlib
+import warnings
 from typing import Any
 
 import numpy as np
@@ -17,10 +19,11 @@ from modelling_toolkit.models.boosting import (
     PATIENCE,
     Boosting,
     importance_table,
+    is_enough,
     smallest_leaf,
 )
 from modelling_toolkit.models.encoding import Encoding, Inputs
-from modelling_toolkit.models.engines import Fitted, Task, engine
+from modelling_toolkit.models.engines import Fitted, Task, arguments_of, engine
 from modelling_toolkit.models.objectives import Objective
 
 DEFAULTS = {
@@ -34,6 +37,7 @@ DEFAULTS = {
 
 @engine("xgboost")
 class XGBoost(Boosting):
+    suits = "Accuracy on most data"
     libraries = ("xgboost",)
     trees = True
     tunable = {
@@ -44,6 +48,16 @@ class XGBoost(Boosting):
         "colsample_bytree": (0.4, 1.0),
         "reg_lambda": (0.1, 50.0),
     }
+
+    def library_settings(self) -> set[str]:
+        import xgboost as xgb
+
+        return arguments_of(xgb.XGBModel.__init__)
+
+    def unknown_settings(self, params: dict[str, Any]) -> list[str]:
+        return unused_by_xgboost(
+            {k: v for k, v in params.items() if k not in ("fits", self.rounds)}
+        )
 
     def fit_once(self, task: Task) -> Fitted:
         booster, info = boost(task)
@@ -56,8 +70,29 @@ class XGBoost(Boosting):
         return booster.predict(matrix).astype(float)
 
 
+def unused_by_xgboost(params: dict[str, Any]) -> list[str]:
+    """Those of ``params`` that XGBoost would ignore, by fitting one tree to four rows.
+
+    It has settings that its Python functions do not list, but it warns about any it did not use.
+    """
+    import xgboost as xgb
+
+    by_feature = ("monotone_constraints", "interaction_constraints")  # they need the real features
+    tried = {name: value for name, value in params.items() if name not in by_feature}
+    if not tried:
+        return []
+    data = xgb.DMatrix(np.arange(4.0).reshape(-1, 1), label=[0, 1, 0, 1])
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        # A value that it refuses is left for the fit to report
+        with contextlib.suppress(xgb.core.XGBoostError):
+            xgb.train({**tried, "verbosity": 1}, data, 1)
+    ignored = " ".join(text for item in caught if "are not used" in (text := str(item.message)))
+    return [name for name in tried if f'"{name}"' in ignored]
+
+
 def boost(task: Task, start: np.ndarray | None = None) -> tuple[Any, dict[str, Any]]:
-    """Find the number of trees and fit them to all rows. Returns the booster and its settings.
+    """Find the number of trees and fit them. Returns the booster and its settings.
 
     ``start`` is a linear predictor for the trees to add to, in place of the average. It makes
     a long fit on many rows much slower, because XGBoost scores every earlier tree again.
@@ -84,7 +119,10 @@ def boost(task: Task, start: np.ndarray | None = None) -> tuple[Any, dict[str, A
         )  # fmt: skip
         trees = booster.best_iteration + 1
         info["validation_loss"] = float(booster.best_score)
-    booster = xgb.train(params, _matrix(task, start=start), trees, verbose_eval=False)
+    if info and is_enough(task):
+        booster = booster[:trees]
+    else:
+        booster = xgb.train(params, _matrix(task, start=start), trees, verbose_eval=False)
 
     info = {"trees": trees, **info, "params": params}
     return booster, info
