@@ -1,8 +1,8 @@
 """Gradient boosted trees, fitted with XGBoost.
 
-The number of trees comes from early stopping on part of the training data. The model is then
-refitted on all of it, and several such fits are averaged (see ``boosting.py``). Missing values and
-categories are handled natively, without imputation.
+The number of trees comes from early stopping on part of the training data, and several such fits
+are averaged (see ``boosting.py``). Missing values and categories are handled natively, without
+imputation.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ from modelling_toolkit.models.boosting import (
     PATIENCE,
     Boosting,
     importance_table,
+    is_enough,
     smallest_leaf,
 )
 from modelling_toolkit.models.encoding import Encoding, Inputs
@@ -57,7 +58,7 @@ class XGBoost(Boosting):
 
 
 def boost(task: Task, start: np.ndarray | None = None) -> tuple[Any, dict[str, Any]]:
-    """Find the number of trees and fit them to all rows. Returns the booster and its settings.
+    """Find the number of trees and fit them. Returns the booster and its settings.
 
     ``start`` is a linear predictor for the trees to add to, in place of the average. It makes
     a long fit on many rows much slower, because XGBoost scores every earlier tree again.
@@ -84,7 +85,10 @@ def boost(task: Task, start: np.ndarray | None = None) -> tuple[Any, dict[str, A
         )  # fmt: skip
         trees = booster.best_iteration + 1
         info["validation_loss"] = float(booster.best_score)
-    booster = xgb.train(params, _matrix(task, start=start), trees, verbose_eval=False)
+    if info and is_enough(task):
+        booster = booster[:trees]
+    else:
+        booster = xgb.train(params, _matrix(task, start=start), trees, verbose_eval=False)
 
     info = {"trees": trees, **info, "params": params}
     return booster, info
