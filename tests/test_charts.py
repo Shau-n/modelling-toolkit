@@ -16,7 +16,13 @@ from PIL import Image
 import chart_results
 from chart_checks import check_image, check_layout
 from chart_results import RESULTS, ae_bands, ae_groups, forecast
-from chart_specimens import SPECIMENS, bands_with_ranges, map_of_places, rows_with_ranges
+from chart_specimens import (
+    SPECIMENS,
+    bands_with_ranges,
+    heatmap_of_amounts,
+    map_of_places,
+    rows_with_ranges,
+)
 from modelling_toolkit import settings
 from modelling_toolkit.charts.axes import Numbers, _ratio_ticks, band_positions, ratio_limits
 from modelling_toolkit.charts.html import write_page
@@ -86,6 +92,15 @@ def test_copes_with_awkward_numbers(draw, case, monkeypatch):
     check_layout(draw())
 
 
+@pytest.mark.parametrize("size", ["page", "phone"])
+def test_a_heatmap_of_groups_names_every_column(size):
+    names = [f"A long column name {i}" for i in range(12)]
+    chart = heatmap_of_amounts(names=names, options={"size": size})
+    check_layout(chart)
+    shown = [label.get_text() for label in chart.figure.axes[0].get_xticklabels()]
+    assert shown == names
+
+
 def test_missing_is_never_joined_to_the_last_band():
     names = ["1", "2", "3", "(missing)"]
     places = band_positions(names)
@@ -114,6 +129,18 @@ def test_words_can_be_replaced_or_removed():
     drawn = [text.get_text() for text in chart.figure.texts]
     assert drawn[0] == "Older drivers cost less" and len(drawn) == 2
     assert chart.alt.startswith("Older drivers cost less. Dots")
+
+
+def test_a_long_title_makes_the_chart_taller_and_not_the_panels_smaller():
+    def heights(**options):
+        figure = ae_bands(**options).figure
+        inches = figure.get_figheight()
+        return inches, figure.axes[0].get_position().height * inches
+
+    usual, long = heights(), heights(title=f"{LONG} " * 5, subtitle=f"{LONG} " * 12)
+    assert long[0] > usual[0] + 0.5
+    assert long[1] >= usual[1] - 0.2  # the usual subtitle has fewer than two lines
+    assert heights(title=f"{LONG} " * 5, size=(8, 5))[0] == 5
 
 
 def test_labels_apply_to_one_chart_or_to_all(monkeypatch):
@@ -220,6 +247,14 @@ def test_savefig_still_works(tmp_path):
 def test_the_same_chart_gives_the_same_file(tmp_path, ending):
     files = [ae_bands().save(tmp_path / f"{name}.{ending}").read_bytes() for name in "ab"]
     assert files[0] == files[1]
+
+
+@pytest.mark.parametrize("name", SPECIMENS)
+def test_panels_are_always_in_exactly_the_same_place(name):
+    """Matplotlib's own layout can differ in the last digit, which changes an SVG now and then."""
+    for panel in CHARTS[name]().figure.axes:
+        place = panel.get_position(original=True).bounds
+        assert place == pytest.approx([round(side, 9) for side in place], abs=1e-14)
 
 
 def test_shows_itself_in_a_notebook():

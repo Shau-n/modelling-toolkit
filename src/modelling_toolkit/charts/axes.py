@@ -237,7 +237,7 @@ def name_bands(
     names = [shorten(chart.name(name)) for name in names]
     if label:
         panel.set_xlabel(label)
-    panel.set_xticks(places, names)
+    _set_names(panel, places, names)
 
     def fit() -> None:
         width = panel.get_window_extent().width / chart.panels[0].figure.dpi
@@ -246,20 +246,26 @@ def name_bands(
         for lines in range(1, _MOST_LINES + 1):
             folded = [_fold(name, lines) for name in names]
             if _fits(chart, at, folded):
-                panel.set_xticks(places, folded)
+                _set_names(panel, places, folded)
                 return
         if not ordered:
-            panel.set_xticks(places, [shorten(name, 24) for name in names], rotation=90)
+            _set_names(panel, places, [shorten(name, 24) for name in names], rotation=90)
             return
         for every in range(2, len(names) + 1):
             for lines in (1, 2):
                 kept = _every(names, every)
                 folded = [_fold(names[i], lines) for i in kept]
                 if _fits(chart, at[kept], folded):
-                    panel.set_xticks(places[kept], folded)
+                    _set_names(panel, places[kept], folded)
                     return
 
     chart.before_layout(fit)
+
+
+def _set_names(panel: Axes, places: np.ndarray, names: list[str], **look: Any) -> None:
+    panel.set_xticks(places, names, **look)
+    # set_xticks uses a formatter of another type, which fit_ticks would take for numbers.
+    panel.xaxis.set_major_formatter(FixedFormatter(names))
 
 
 def _every(names: list[str], every: int) -> list[int]:
