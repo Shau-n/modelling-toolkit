@@ -15,11 +15,13 @@ from modelling_toolkit.data.load import LoadData
 from modelling_toolkit.data.split import SplitData
 from modelling_toolkit.evaluation.compare import CompareModels, Comparison
 from modelling_toolkit.evaluation.evaluate import EvaluateModel, Evaluation
+from modelling_toolkit.forecasting.forecast import Forecast, ForecastSeries
 from modelling_toolkit.models.fit import FitModel
 from modelling_toolkit.models.model import LoadModel, Model
 from modelling_toolkit.models.quantiles import FitQuantiles, QuantileModel
 from modelling_toolkit.reserving.estimate import EstimateReserves, Reserves
 from modelling_toolkit.reserving.triangles import MakeTriangles, Triangles
+from modelling_toolkit.severity.fit import FitSeverity, Severity
 from modelling_toolkit.workflow import Build, BuildModel
 
 __all__ = [
@@ -36,6 +38,9 @@ __all__ = [
     "Evaluation",
     "FitModel",
     "FitQuantiles",
+    "FitSeverity",
+    "Forecast",
+    "ForecastSeries",
     "LoadData",
     "LoadModel",
     "MakeTriangles",
@@ -44,6 +49,7 @@ __all__ = [
     "QuantileModel",
     "Reserves",
     "Roles",
+    "Severity",
     "SplitData",
     "SuggestCauses",
     "Triangles",

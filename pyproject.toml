@@ -11,20 +11,23 @@ dependencies = [
     "matplotlib>=3.9",
     "numpy>=2.0",
     "polars>=2.0",
+    "scipy>=1.14",
     "xgboost>=3.0",
 ]
 
 [project.optional-dependencies]
 # The "catboost", "ebm" and "lightgbm" engines
 boosting = ["catboost>=1.2.8", "interpret-core>=0.7.8", "lightgbm>=4.5"]
+# ForecastSeries. It needs pandas 2.
+forecasting = ["statsforecast>=2.1"]
 # SAS, SPSS and Stata files
 legacy = ["pandas>=2.2", "pyreadstat>=1.2"]
-# The "neural_network", "tabm" and "kumo" engines
-neural = ["structured-data-models>=0.4", "tabm>=0.0.3", "torch>=2.7"]
+# The "neural_network", "tabm" and "kumo" engines, and the "chronos" forecasts
+neural = ["chronos-forecasting>=3.0", "structured-data-models>=0.4", "tabm>=0.0.3", "torch>=2.7"]
 
 [dependency-groups]
 dev = [
-    "modelling-toolkit[boosting,legacy,neural]",
+    "modelling-toolkit[boosting,forecasting,legacy,neural]",
     "hypothesis>=6.150",
     "pyarrow>=17",
     "pytest>=9.1",
