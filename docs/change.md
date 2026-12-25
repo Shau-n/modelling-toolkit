@@ -1,5 +1,8 @@
 # Measure a change
 
+> **Experimental, and mostly written by AI with limited human review.** Check anything you rely on. See the
+> [warning in the README](../README.md).
+
 `MeasureChange` estimates how much a change moved the target, such as a new price, excess or claims
 rule. It compares what happened with what would have happened without the change.
 

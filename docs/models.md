@@ -1,5 +1,8 @@
 # Models
 
+> **Experimental, and mostly written by AI with limited human review.** Check anything you rely on. See the
+> [warning in the README](../README.md).
+
 ## Which engine
 
 | Engine | Use it for | Deviance explained | Time for 5 folds |
