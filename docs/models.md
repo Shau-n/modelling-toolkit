@@ -15,7 +15,8 @@ and their order changes with the data, so start with `glm` and `xgboost`.
 
 - **The GLM** fits curves to numbers, and pulls thin levels towards the average, as credibility does.
   It has no standard errors or p-values, because that pull makes the usual ones invalid. Judge
-  factors by actual vs expected on the test set.
+  factors by actual vs expected on the test set. Add [`+ interactions`](interactions.md) to let the effect
+  of one feature depend on another.
 - **The boosting engines** average five fits, so that the result depends less on the random seed.
   Each fit finds its own number of trees.
 

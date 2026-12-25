@@ -16,29 +16,33 @@ import polars as pl
 
 from modelling_toolkit.models.encoding import Encoding, Inputs
 from modelling_toolkit.models.engines import Engine, Fitted, Task, engine, require
+from modelling_toolkit.models.interactions import named_pairs
 from modelling_toolkit.models.objectives import Objective
 
 FITS = 5
 MISSING = "(missing)"
-DEFAULTS = {"interactions": "1x"}
+INTERACTIONS = "1x"  # as many pairs as there are features
 
 
 @engine("ebm")
 class Ebm(Engine):
     libraries = ("interpret-core",)
+    own_interactions = True
+    quick = {"fits": 1}
 
     def fit(self, task: Task) -> Fitted:
         glassbox = require("interpret.glassbox")
         params = dict(task.params)
         fits = params.pop("fits", FITS)
         names = task.encoding.features
+        pairs = _pairs(params.pop("interactions", "auto"), names)
         settings = {
-            **DEFAULTS,
             "feature_names": names,
             "feature_types": ["continuous"] * len(task.encoding.numeric)
             + ["nominal"] * len(task.encoding.categorical),
             "outer_bags": fits,
             "random_state": task.seed,
+            "interactions": pairs,
             **params,
         }
         kind = "Classifier" if task.objective.name == "binary" else "Regressor"
@@ -52,8 +56,13 @@ class Ebm(Engine):
                 _array(task.inputs), target, sample_weight=task.weight, bags=_bags(task, fits)
             )
         state = _state(model, len(task.encoding.numeric))
-        info = {"interactions": sum(len(term["features"]) > 1 for term in state["terms"])}
-        info |= {"fits": fits, "params": {**DEFAULTS, **params}}
+        kept = [term["features"] for term in state["terms"] if len(term["features"]) > 1]
+        info = {
+            "pairs": len(kept),
+            "interactions": [{"first": names[a], "second": names[b]} for a, b in kept],
+            "fits": fits,
+            "params": {"interactions": pairs, **params},
+        }
         return Fitted(json.dumps(state).encode(), _terms(state, task), info)
 
     def predict(
@@ -65,6 +74,16 @@ class Ebm(Engine):
         for term in saved["terms"]:
             eta += _scores(term, columns)
         return objective.inverse_link(eta)
+
+
+def _pairs(wanted: Any, features: list[str]) -> Any:
+    """The library's own setting for pairs, which knows features by position and not by name."""
+    if wanted is None or wanted == "auto":
+        return INTERACTIONS
+    if isinstance(wanted, (str, int, float)):
+        return int(wanted) if isinstance(wanted, bool) else wanted
+    named = named_pairs(wanted, dict.fromkeys(features))
+    return [(features.index(first), features.index(second)) for first, second in named]
 
 
 def _loss(objective: Objective) -> str:

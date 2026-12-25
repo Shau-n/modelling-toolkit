@@ -6,75 +6,92 @@ outer ones. This follows a bent age curve without hand-made bands, and does not 
 A light ridge penalty plays the part of credibility: it is a normal prior on every effect, with
 standard deviation ``prior_sd`` on the link scale. Thin levels move towards the average and well
 supported ones hardly change.
+
+Two-way interactions are fitted together with the main effects, as surfaces through the same knots.
+See ``interactions.py`` for how they are found.
 """
 
 from __future__ import annotations
 
 import json
+from typing import Any
 
 import numpy as np
 import polars as pl
 
 from modelling_toolkit.models.encoding import Encoding, Inputs
 from modelling_toolkit.models.engines import Engine, Fitted, Task, engine
+from modelling_toolkit.models.interactions import (
+    KNOT_QUANTILES,
+    MISSING,
+    Axis,
+    Found,
+    cells,
+    describe,
+    describe_search,
+    divide,
+    find_pairs,
+    fit_surfaces,
+    interaction_effect,
+    make_axes,
+    named_pairs,
+    place_knots,
+    separate,
+    shares,
+)
 from modelling_toolkit.models.objectives import Objective
+from modelling_toolkit.models.ridge import Fitting
 
-KNOT_QUANTILES = (0.01, 0.1, 0.25, 0.5, 0.75, 0.9, 0.99)
 PRIOR_SD = 1.0
-MISSING = "(missing)"
 
 
 @engine("glm")
 class Glm(Engine):
     libraries = ("glum",)
+    own_interactions = True
 
     def fit(self, task: Task) -> Fitted:
-        import glum
-        import tabmat
-
         params = dict(task.params)
         quantiles = params.pop("knot_quantiles", KNOT_QUANTILES)
         prior_sd = params.pop("prior_sd", PRIOR_SD)
+        wanted = params.pop("interactions", None)
 
-        blocks, owners, curves = [], [], {}
-        for name, values in task.inputs.numeric.items():
-            learned = task.encoding.numeric[name]
-            curves[name] = knots = _knots(values, quantiles)
-            hats = _hats(np.where(np.isnan(values), learned["median"], values), knots)
-            blocks.append(tabmat.DenseMatrix(np.asfortranarray(hats)))
-            owners += [name] * len(knots)
-            if learned["missing"]:
-                flag = np.isnan(values).astype(float).reshape(-1, 1)
-                blocks.append(tabmat.DenseMatrix(np.asfortranarray(flag)))
-                owners.append(name)
-        for name, codes in task.inputs.codes.items():
-            learned = task.encoding.categorical[name]
-            levels = [*learned["levels"], *([MISSING] if learned["missing"] else [])]
-            index = np.where(codes < 0, len(levels) - 1, codes)
-            blocks.append(tabmat.CategoricalMatrix(index, categories=np.arange(len(levels))))
-            owners += [name] * len(levels)
-
-        family = {
-            "gaussian": "normal", "poisson": "poisson", "gamma": "gamma", "binary": "binomial",
-            "tweedie": glum.TweedieDistribution(task.objective.power or 1.5),
-        }[task.objective.name]  # fmt: skip
-        settings = {
-            "family": family,
-            "link": task.objective.link,
-            "alpha": _dispersion(task) / (prior_sd**2 * task.weight.sum()),
-            "l1_ratio": 0,
-            **params,
-        }
-        model = glum.GeneralizedLinearRegressor(**settings)
-        model.fit(tabmat.SplitMatrix(blocks), task.target, sample_weight=task.weight)
-        owners = np.array(owners)
-        effects = {name: model.coef_[owners == name] for name in dict.fromkeys(owners.tolist())}
+        blocks, owners, curves = _main_effects(task, quantiles)
+        fitting = Fitting(task, prior_sd, params)
+        model = fitting.fit(blocks)
+        found: list[Found] = []
+        notes, tables = [], []
+        if wanted:
+            axes = make_axes(task.encoding, curves)
+            pairs = named_pairs(wanted, axes)
+            found = _find(task, fitting, blocks, model, axes, pairs)
+            notes.append(describe_search(found, chosen=pairs is not None))
+        if found:
+            sides = [(axes[pair.first], axes[pair.second]) for pair in found]
+            model, surfaces = fit_surfaces(fitting, blocks, sides)
+            tables = [(*pair, effects) for pair, effects in zip(sides, surfaces, strict=True)]
+        main = model.coef_[: len(owners)].copy()
+        for i, (first, second, effects) in enumerate(tables):
+            # Each feature's own coefficients carry its average effect, so that a combination only
+            # shows how it differs. Predictions are unchanged.
+            ours, theirs, joint = separate(effects, shares(first, second, task))
+            main[owners == first.feature] += first.spread(ours, _learned(first, task))
+            main[owners == second.feature] += second.spread(theirs, _learned(second, task))
+            tables[i] = first, second, joint
+        effects = {name: main[owners == name] for name in dict.fromkeys(owners.tolist())}
         state, terms = _rebase(float(model.intercept_), effects, curves, task)
+        if tables:
+            state["interactions"] = [describe(*table) for table in tables]
+            terms = pl.concat([terms, *(cells(*table, task) for table in tables)])
+        if task.objective.link != "identity":
+            terms = terms.with_columns(relativity=pl.col("coefficient").exp())
         info = {
-            "alpha": float(settings["alpha"]),
-            "prior_sd": prior_sd, "iterations": int(model.n_iter_)
+            "alpha": fitting.alpha(task.weight),
+            "prior_sd": prior_sd, "iterations": int(model.n_iter_),
         }  # fmt: skip
-        return Fitted(json.dumps(state).encode(), terms, info)
+        if wanted:
+            info["interactions"] = [pair.as_row() for pair in found]
+        return Fitted(json.dumps(state).encode(), terms, info, notes)
 
     def predict(
         self, state: bytes, inputs: Inputs, encoding: Encoding, objective: Objective
@@ -87,31 +104,87 @@ class Glm(Engine):
             eta += np.where(np.isnan(values), curve["unknown"], effect)
         for name, effects in saved["categorical"].items():
             eta += np.array(effects)[inputs.codes[name]]  # -1 picks the last, "unknown"
+        for pair in saved.get("interactions", []):
+            eta += interaction_effect(pair, inputs)
         return objective.inverse_link(eta)
 
 
-def _knots(values: np.ndarray, quantiles: tuple[float, ...]) -> list[float]:
-    known = values[~np.isnan(values)]
-    if not len(known):
-        return [0.0, 1.0]
-    knots = np.unique(np.quantile(known, quantiles, method="nearest"))
-    if len(knots) < 2:
-        knots = np.unique([known.min(), knots[0], known.max()])
-    return knots.tolist()
+def _main_effects(
+    task: Task, quantiles: tuple[float, ...]
+) -> tuple[list, np.ndarray, dict[str, list[float]]]:
+    """Columns for each feature alone, the feature that owns each column, and the knots."""
+    import tabmat
+
+    blocks, owners, curves = [], [], {}
+    for name, values in task.inputs.numeric.items():
+        learned = task.encoding.numeric[name]
+        curves[name] = knots = place_knots(values, quantiles)
+        hats = _hats(np.where(np.isnan(values), learned["median"], values), knots)
+        blocks.append(tabmat.DenseMatrix(np.asfortranarray(hats)))
+        owners += [name] * len(knots)
+        if learned["missing"]:
+            flag = np.isnan(values).astype(float).reshape(-1, 1)
+            blocks.append(tabmat.DenseMatrix(np.asfortranarray(flag)))
+            owners.append(name)
+    for name, codes in task.inputs.codes.items():
+        learned = task.encoding.categorical[name]
+        levels = [*learned["levels"], *([MISSING] if learned["missing"] else [])]
+        index = np.where(codes < 0, len(levels) - 1, codes)
+        blocks.append(tabmat.CategoricalMatrix(index, categories=np.arange(len(levels))))
+        owners += [name] * len(levels)
+    return blocks, np.array(owners), curves
+
+
+def _find(
+    task: Task,
+    fitting: Fitting,
+    blocks: list,
+    main,
+    axes: dict[str, Axis],
+    pairs: list[tuple[str, str]] | None,
+) -> list[Found]:
+    """Search for pairs, starting from main effects fitted without the rows being predicted.
+
+    The rows are divided as for early stopping. With dates, only the latest rows are scored.
+    """
+    import tabmat
+
+    folds, scored = divide(task)
+    by_time = len(scored) == 1
+    x = tabmat.SplitMatrix(blocks)
+    start = np.append(main.intercept_, main.coef_)
+    fitted = main.intercept_ + x.matvec(main.coef_)
+    eta = fitted.copy()
+    for fold in scored:
+        held = folds == fold
+        if held.all() or np.ptp(task.target[~held]) == 0:
+            return []
+        model = fitting.fit(blocks, held, start=start)
+        rows = np.ones_like(held) if by_time else held
+        eta[rows] = (model.intercept_ + x.matvec(model.coef_))[rows]
+    return find_pairs(
+        axes, task, eta, (fitted.min(), fitted.max()), folds, scored,
+        pairs,
+    )  # fmt: skip
+
+
+def _learned(axis: Axis, task: Task) -> dict[str, Any]:
+    return (task.encoding.categorical if axis.knots is None else task.encoding.numeric)[
+        axis.feature
+    ]
 
 
 def _hats(values: np.ndarray, knots: list[float]) -> np.ndarray:
     """Linear B-splines: each column is 1 at its own knot and falls to 0 at the neighbours."""
     if len(knots) == 1:
         return np.ones((len(values), 1))
-    return np.column_stack([np.interp(values, knots, row) for row in np.eye(len(knots))])
-
-
-def _dispersion(task: Task) -> float:
-    """Pearson estimate of the dispersion around the mean, for scaling the prior."""
-    mean = np.average(task.target, weights=task.weight)
-    squares = task.weight * (task.target - mean) ** 2 / task.objective.variance(mean)
-    return float(squares.sum() / max(len(squares) - 1, 1))
+    position = np.interp(values, knots, np.arange(len(knots)))
+    lower = np.minimum(position.astype(int), len(knots) - 2)
+    share, rows = position - lower, np.arange(len(values))
+    hats = np.zeros((len(values), len(knots)), order="F")
+    hats[rows, lower] = 1 - share
+    hats[rows, lower + 1] = share
+    return hats
 
 
 def _rebase(
@@ -164,6 +237,4 @@ def _rebase(
 
     schema = ["feature", "level", "exposure_share", "coefficient", "is_base"]
     terms = pl.DataFrame(rows, schema=schema, orient="row")
-    if task.objective.link != "identity":
-        terms = terms.with_columns(relativity=pl.col("coefficient").exp())
     return {"intercept": intercept, "numeric": numeric, "categorical": categorical}, terms

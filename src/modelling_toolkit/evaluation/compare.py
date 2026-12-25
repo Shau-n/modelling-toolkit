@@ -14,7 +14,7 @@ from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.core.settings import announce, settings
 from modelling_toolkit.evaluation.bins import equal_bins, range_label
 from modelling_toolkit.models.crossfit import Folds, make_folds, predict_unseen
-from modelling_toolkit.models.engines import find_engine
+from modelling_toolkit.models.engines import find_engine, read_specification
 from modelling_toolkit.models.fit import resolve_objective, usable_rows
 from modelling_toolkit.models.metrics import summarise
 from modelling_toolkit.models.model import CODE
@@ -48,6 +48,8 @@ def CompareModels(
         train: the training set from ``SplitData``. The test and holdout sets are not needed.
         models: engine names, or a dictionary of your own names, each with an engine or an
             ``(engine, params)`` pair, such as ``{"deep": ("xgboost", {"max_depth": 8})}``.
+            Add " + interactions" to an engine, as in "glm + interactions", to find pairs of
+            features that matter together.
         folds: how many times each model is fitted.
         method: "auto", "time", "group" or "random", as in ``SplitData``.
         objective: shared by all models. The default is inferred from the target.
@@ -346,13 +348,11 @@ def _specify(models: Sequence[str] | Mapping[str, Specification]) -> dict[str, t
     if not isinstance(models, Mapping):
         models = {name: name for name in models}
     chosen = {
-        name: (item, {}) if isinstance(item, str) else (item[0], dict(item[1]))
+        name: read_specification(*((item, None) if isinstance(item, str) else item))
         for name, item in models.items()
     }
     if chosen.get(BASELINE, (BASELINE, {})) != (BASELINE, {}):
         raise ValueError(f"The name {BASELINE!r} is kept for the model with no factors.")
-    for engine, _ in chosen.values():
-        find_engine(engine)
     return {BASELINE: (BASELINE, {}), **chosen}
 
 

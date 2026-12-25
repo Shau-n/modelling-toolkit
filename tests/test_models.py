@@ -74,7 +74,7 @@ def test_glm_matches_scikit_learn(policies):
     data = LoadData(frame, "ClaimNb", exclude="Country")
     model = FitModel(data, "glm", params={"gradient_tol": 1e-9})
     design = [
-        glm._hats(frame[name].to_numpy().astype(float), glm._knots(frame[name].to_numpy(), q))
+        glm._hats(frame[name].to_numpy().astype(float), glm.place_knots(frame[name].to_numpy(), q))
         for name, q in (("DrivAge", glm.KNOT_QUANTILES), ("Density", glm.KNOT_QUANTILES))
     ]
     design += [

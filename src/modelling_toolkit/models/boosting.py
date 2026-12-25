@@ -31,6 +31,7 @@ class Boosting(Engine):
     """
 
     rounds = "n_estimators"  # the setting that fixes the length of training
+    quick = {"fits": 1}  # enough to show what the engine misses
 
     def fit(self, task: Task) -> Fitted:
         params = dict(task.params)

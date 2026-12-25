@@ -12,7 +12,7 @@ from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.core.settings import announce, settings
 from modelling_toolkit.data.split import at_random, by_group, latest
 from modelling_toolkit.models.encoding import encode, learn_encoding
-from modelling_toolkit.models.engines import Task, find_engine
+from modelling_toolkit.models.engines import Task, find_engine, read_specification
 from modelling_toolkit.models.metrics import summarise
 from modelling_toolkit.models.model import CODE, Model
 from modelling_toolkit.models.objectives import (
@@ -46,15 +46,19 @@ def FitModel(
         train: the training set from ``SplitData``.
         engine: "xgboost", "lightgbm", "catboost", "glm", "ebm", "kumo", "tabm",
             "neural_network", "bayesian_network", or "mean" for a model with no factors.
+            Add " + interactions", as in "glm + interactions", to find pairs of features that
+            matter together.
         objective: "poisson", "gamma", "tweedie", "gaussian" or "binary". The default is
             inferred from the target.
         tweedie_power: the variance power of a tweedie objective.
         params: settings passed to the library, over the defaults. "glm" also takes ``prior_sd``
             and ``knot_quantiles``. Most others average ``fits`` models, 5 by default. For
-            boosting, ``n_estimators`` turns off early stopping and averaging. See docs/models.md.
+            boosting, ``n_estimators`` turns off early stopping and averaging. All take
+            ``interactions``: "auto", or a list of pairs of features. See docs/models.md.
         seed: the default is ``settings.seed``.
         force: ignore the cache.
     """
+    engine, params = read_specification(engine, params)
     wrapper = find_engine(engine)
     if train.roles.target is None:
         raise ValueError("The data has no target. Pass target= to LoadData.")
@@ -63,7 +67,6 @@ def FitModel(
     if train.stage == "test":
         announce("Fitting on the test set, so it can no longer be used to compare this model.")
     seed = settings.seed if seed is None else seed
-    params = params or {}
 
     def compute() -> tuple[pl.DataFrame, dict[str, Any], bytes]:
         return fit_dataset(
@@ -190,7 +193,7 @@ def fit_dataset(
         "mean": mean,
         "n_rows": frame.height,
         "info": fitted.info,
-        "notes": [*notes, *extra],
+        "notes": [*notes, *extra, *fitted.notes],
         "open_decisions": train.open_decisions,
         "training_metrics": summarise(objective, rate, expected * balance, weight, mean),
     }
