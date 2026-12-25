@@ -8,6 +8,7 @@ import json
 import numpy as np
 import polars as pl
 
+from modelling_toolkit.core.checks import expect_columns, expect_dataset
 from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.core.settings import announce, settings
 from modelling_toolkit.evaluation.bins import equal_bins, range_label
@@ -32,6 +33,14 @@ def EvaluateModel(
         final: confirm that you mean to use the holdout set. Each use is recorded, because a
             holdout that helps to choose a model no longer gives an unbiased answer.
     """
+    if isinstance(model, Dataset):
+        raise TypeError("The model comes first: EvaluateModel(model, test).")
+    if not isinstance(model, Model):
+        raise TypeError(
+            f"EvaluateModel takes a model from FitModel or FitQuantiles, not a "
+            f"{type(model).__name__}."
+        )
+    expect_dataset(data, "EvaluateModel")
     if model.target not in data.columns:
         raise ValueError(f"The data has no {model.target} column to compare with.")
     if model.exposure is not None and model.exposure not in data.columns:
@@ -86,8 +95,7 @@ class Evaluation:
         Numeric columns with many values are cut into bins of equal exposure. The interval is
         an approximate 95% range for A/E from the spread of individual results.
         """
-        if column not in self._features:
-            raise ValueError(f"{column!r} is not in the data. Columns: {self._features}")
+        expect_columns([column], self._features)
         values = self.frame[column]
         if values.dtype.is_numeric() and values.n_unique() > _MAX_EXACT_LEVELS:
             return self._tabulate(equal_bins(values, self.frame["weight"], bins), column)

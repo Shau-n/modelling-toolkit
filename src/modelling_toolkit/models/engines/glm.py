@@ -40,7 +40,7 @@ from modelling_toolkit.models.interactions import (
     shares,
 )
 from modelling_toolkit.models.objectives import Objective
-from modelling_toolkit.models.ridge import Fitting
+from modelling_toolkit.models.ridge import Fitting, glum_settings
 
 PRIOR_SD = 1.0
 
@@ -50,6 +50,9 @@ class Glm(Engine):
     libraries = ("glum",)
     tunable = {"prior_sd": (0.03, 3.0)}
     own_interactions = True
+
+    def settings(self) -> set[str]:
+        return {"prior_sd", "knot_quantiles", *glum_settings()}
 
     def fit(self, task: Task) -> Fitted:
         params = dict(task.params)

@@ -34,6 +34,7 @@ PERIODS = {
         Period("1y", "year", 1, "year", 3, (365, 366)),
     )
 }
+NAMES = {period.name: every for every, period in PERIODS.items()}  # "month" for "1mo"
 
 
 def prepare(

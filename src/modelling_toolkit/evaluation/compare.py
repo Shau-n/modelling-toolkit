@@ -10,6 +10,7 @@ import numpy as np
 import polars as pl
 
 from modelling_toolkit.core.cache import read_frame, run_stage, this_system
+from modelling_toolkit.core.checks import did_you_mean, expect_dataset
 from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.core.settings import announce, settings
 from modelling_toolkit.evaluation.bins import equal_bins, range_label
@@ -58,6 +59,7 @@ def CompareModels(
         seed: the default is ``settings.seed``.
         force: ignore the cache.
     """
+    expect_dataset(train, "CompareModels")
     specifications = _specify(models)
     if train.roles.target is None:
         raise ValueError("The data has no target. Pass target= to LoadData.")
@@ -191,7 +193,10 @@ class Comparison:
         second = second or next(n for n in ranked if n != first)
         for name in (first, second):
             if name not in self.models:
-                raise ValueError(f"No model called {name!r}. Available: {', '.join(self.models)}.")
+                hint = did_you_mean(name, self.models)
+                raise ValueError(
+                    f"No model called {name!r}.{hint} Available: {', '.join(self.models)}."
+                )
         if first == second:
             raise ValueError("Choose two different models.")
         return first, second

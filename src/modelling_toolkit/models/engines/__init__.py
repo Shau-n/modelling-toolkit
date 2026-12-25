@@ -11,8 +11,9 @@ so engine defaults do not depend on the units of the data.
 from __future__ import annotations
 
 import importlib
+import inspect
 import pkgutil
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from types import ModuleType
 from typing import Any
@@ -20,6 +21,8 @@ from typing import Any
 import numpy as np
 import polars as pl
 
+from modelling_toolkit.core.cache import library_version
+from modelling_toolkit.core.checks import did_you_mean
 from modelling_toolkit.core.settings import settings
 from modelling_toolkit.models import private
 from modelling_toolkit.models.encoding import Encoding, Inputs
@@ -88,6 +91,8 @@ class Engine:
     quick: dict[str, Any] = {}
     # The settings that ``+ tuning`` searches, and the range of each
     tunable: dict[str, Range] = {}
+    # The extra in pyproject.toml that installs ``libraries``, if they are optional
+    extra: str | None = None
     # True if the engine reads ``params["interactions"]`` itself. Otherwise ``WithInteractions``
     # takes that setting out and corrects the engine's predictions.
     own_interactions = False
@@ -100,6 +105,18 @@ class Engine:
     def depends_on(self) -> tuple[str, ...]:
         """Every package that can change a result."""
         return ("polars", "numpy", *self.libraries)
+
+    def settings(self) -> Iterable[str] | None:
+        """Every setting that ``params`` may have, so that a misspelt one is caught before fitting.
+
+        None leaves it to ``fit`` to refuse those it does not know.
+        """
+        return None
+
+    def unknown_settings(self, params: dict[str, Any]) -> list[str]:
+        """Those of ``params`` that would do nothing or stop the fit."""
+        known = self.settings()
+        return [] if known is None else [name for name in params if name not in set(known)]
 
     def fit(self, task: Task) -> Fitted:
         raise NotImplementedError
@@ -143,8 +160,9 @@ def find_engine(name: str) -> Engine:
         private.refresh(ENGINES)
     if name not in ENGINES:
         hint = "" if settings.engines_dir else " For your own, set settings.engines_dir."
+        meant = did_you_mean(name, ENGINES)
         raise ValueError(
-            f"No engine called {name!r}. Available: {', '.join(sorted(ENGINES))}.{hint}"
+            f"No engine called {name!r}.{meant} Available: {', '.join(sorted(ENGINES))}.{hint}"
         )
     return ENGINES[name]
 
@@ -162,8 +180,41 @@ def read_specification(engine: str, params: dict[str, Any] | None) -> tuple[str,
         private.refresh(ENGINES)  # only here, so that an edit cannot change an engine mid-fit
     find_engine(name)
     if unknown := [extra for extra in extras if extra not in EXTRAS]:
-        raise ValueError(f"Cannot add {unknown[0]!r} to {name}. Available: {', '.join(EXTRAS)}.")
-    return name, {**{extra: "auto" for extra in extras}, **(params or {})}
+        hint = did_you_mean(unknown[0], EXTRAS)
+        raise ValueError(
+            f"Cannot add {unknown[0]!r} to {name}.{hint} Available: {', '.join(EXTRAS)}."
+        )
+    params = {**{extra: "auto" for extra in extras}, **(params or {})}
+    check_installed(name, params)
+    check_settings(name, params)
+    return name, params
+
+
+def check_installed(name: str, params: dict[str, Any]) -> None:
+    """Stop before anything is fitted if an optional package that will be needed is absent."""
+    for library in libraries_for(name, params):
+        extra = "tuning" if library == "optuna" else find_engine(name).extra
+        if extra is not None and library_version(library) is None:
+            raise ImportError(_how_to_install(library, extra))
+
+
+def check_settings(name: str, params: dict[str, Any]) -> None:
+    """Stop if the engine has no such setting. Some libraries would only ignore it."""
+    wrapper = find_engine(name)
+    tuning = params.get("tuning")
+    ranges = (tuning.get("ranges") or {}) if isinstance(tuning, Mapping) else {}
+    given = {**dict.fromkeys(ranges, 1), **params}
+    # Not looking further at the usual ones leaves slow libraries unloaded when results are cached
+    usual = {*EXTRAS, *wrapper.tunable, *wrapper.quick}
+    given = {key: value for key, value in given.items() if key not in usual}
+    if given and (unknown := wrapper.unknown_settings(given)):
+        hint = did_you_mean(unknown, {*(wrapper.settings() or ()), *usual})
+        raise ValueError(f"{name} has no setting called {', '.join(map(repr, unknown))}.{hint}")
+
+
+def arguments_of(function: Callable) -> set[str]:
+    """What a function can be given by name, for engines whose library lists its settings there."""
+    return set(inspect.signature(function).parameters) - {"self"}
 
 
 def require(module: str, extra: str = "boosting") -> ModuleType:
@@ -171,10 +222,15 @@ def require(module: str, extra: str = "boosting") -> ModuleType:
     try:
         return importlib.import_module(module)
     except ImportError as error:
-        raise ImportError(
-            f"This engine needs {module}. Install it with: "
-            f'uv sync --extra {extra}, or pip install -e ".[{extra}]"'
-        ) from error
+        raise ImportError(_how_to_install(module, extra)) from error
+
+
+def _how_to_install(library: str, extra: str) -> str:
+    # Without --inexact, uv would remove the extras that are already there
+    return (
+        f"This needs {library}, which is not installed. Use: "
+        f'uv sync --inexact --extra {extra}, or pip install -e ".[{extra}]"'
+    )
 
 
 for _file in pkgutil.iter_modules(__path__):

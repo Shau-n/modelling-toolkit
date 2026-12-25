@@ -15,7 +15,7 @@ and Stata files, install with `pip install -e ".[legacy]"`.
 | --- | --- |
 | Choose the exposure, date or customer column, or have none | `exposure="Years"`, `time=None`, `group="customer_id"` |
 | Leave a column out, or insist on it | `exclude="Cost"`, `keep="broker_id"` |
-| Choose an Excel sheet | `sheet="2024"` |
+| Choose an Excel sheet, when it is not the first | `sheet="2024"` |
 | Treat other text as missing | `null_values=["n/a", "-1"]` |
 | Read 01/02/2024 as 2 January | `day_first=False` |
 

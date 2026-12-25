@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import replace
+from typing import Any
 
 import numpy as np
 import polars as pl
@@ -32,6 +33,13 @@ class Iblm(Engine):
     quick = Boosting.quick
     trees = True
     tunable = XGBoost.tunable  # its GLM keeps its own settings
+
+    def settings(self) -> set[str]:
+        return {*GLM_SETTINGS, *(XGBoost().settings() or ())}
+
+    def unknown_settings(self, params: dict[str, Any]) -> list[str]:
+        others = {name: value for name, value in params.items() if name not in GLM_SETTINGS}
+        return XGBoost().unknown_settings(others)
 
     def fit(self, task: Task) -> Fitted:
         chosen = {name: task.params[name] for name in GLM_SETTINGS if name in task.params}
