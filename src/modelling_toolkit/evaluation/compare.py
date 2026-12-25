@@ -71,6 +71,7 @@ def CompareModels(
     base = run_stage("folds", shared, prepared.describe, code=CODE, force=force)
     predictions = {}
     for name, (engine, params) in specifications.items():
+        wrapper = find_engine(engine)
 
         def compute(engine=engine, params=params) -> tuple[pl.DataFrame, dict[str, Any]]:
             expected = predict_unseen(
@@ -79,8 +80,8 @@ def CompareModels(
             return pl.DataFrame({"expected": expected}), {}
 
         artefact = run_stage(
-            "crossfit", [*shared, engine, params], compute, code=CODE,
-            libraries=find_engine(engine).depends_on,
+            "crossfit", [*shared, engine, params, wrapper.source], compute, code=CODE,
+            libraries=wrapper.depends_on,
             per_system=True, force=force,
         )  # fmt: skip
         verb = "Reloaded from cache" if artefact.hit else "Cross-validated"

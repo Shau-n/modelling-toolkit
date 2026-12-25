@@ -6,9 +6,8 @@ import pytest
 
 from engine_examples import EXAMPLES
 from modelling_toolkit import CleanData, CompareModels, FitModel, LoadData, LoadModel, SplitData
-from modelling_toolkit.models import glm
 from modelling_toolkit.models.encoding import Inputs
-from modelling_toolkit.models.engines import ENGINES
+from modelling_toolkit.models.engines import ENGINES, glm
 from modelling_toolkit.models.interactions import Axis, describe, interaction_effect, surface
 
 GLM = "glm + interactions"

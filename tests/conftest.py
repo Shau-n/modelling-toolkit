@@ -8,7 +8,7 @@ import torch
 import xgboost
 
 from modelling_toolkit import settings
-from modelling_toolkit.models import kumo
+from modelling_toolkit.models.engines import kumo
 
 
 @pytest.fixture(autouse=True)

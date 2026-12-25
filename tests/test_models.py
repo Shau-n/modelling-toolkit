@@ -18,8 +18,9 @@ from modelling_toolkit import (
     settings,
 )
 from modelling_toolkit.core import cache
-from modelling_toolkit.models import ebm, engines, glm
+from modelling_toolkit.models import engines
 from modelling_toolkit.models.encoding import encode, learn_encoding
+from modelling_toolkit.models.engines import ebm, glm
 from modelling_toolkit.models.objectives import infer_objective
 
 ENGINES = [engine for engine in EXAMPLES if engine != "mean"]

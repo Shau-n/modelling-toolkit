@@ -87,8 +87,9 @@ class Model:
                 values, notes = self.score(data.frame, per_unit)
                 return values.to_frame(), {"notes": notes}
 
-            libraries = find_engine(self.engine).depends_on
-            inputs = [self.fingerprint, data.fingerprint, per_unit]
+            wrapper = find_engine(self.engine)
+            libraries = wrapper.depends_on
+            inputs = [self.fingerprint, data.fingerprint, per_unit, wrapper.source]
             artefact = run_stage("predict", inputs, compute, code=CODE, libraries=libraries)
             frame = artefact.frame if artefact.frame is not None else read_frame(artefact.path)
             expected, notes = frame["expected"], artefact.meta["notes"]
