@@ -15,3 +15,19 @@
   80 M4 series and checked on 117 others, where the miss was 63% lower than repeating the last year.
 - **Forecasting needs pandas 2,** because `statsforecast` does not allow pandas 3. It is therefore optional,
   and the development environment uses pandas 2 as well. Nothing else in the toolkit needs pandas 2.
+
+## Charts
+
+- **Past forecasts of every method are kept,** and not only the combined one. They take little space, and the
+  ranking needs them for each test.
+- **The ranking has no ranges, and its title names no winner.** There are three tests at most, and the periods
+  in each miss together. A range from them would look more certain than it is.
+- **Months are compared with the 12 months centred on them,** which takes out the trend. The title rule in
+  `find_misses` then applies to all 12.
+- **That comparison uses cube roots, and one measure of spread for all months.** In simulations without a season,
+  a plain t-test on skewed costs named a month in 20% to 45% of titles. This names one in 2% to 6%, and 9%
+  in the worst case tried: 4 years with one month far more variable than the rest.
+- **Side by side panels share one scale,** so that a small series looks small. `relative=True` divides each by its
+  own average, and leaves out those that average zero or less.
+- **The percentage on each panel has no range.** Ranges are for one period at a time, and adding up their ends
+  would overstate how uncertain the total is.

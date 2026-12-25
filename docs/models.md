@@ -21,6 +21,8 @@ and their order changes with the data, so start with `glm` and `xgboost`.
   It has no standard errors or p-values, because that pull makes the usual ones invalid. Judge
   factors by actual vs expected on the test set. Add [`+ interactions`](interactions.md) to let the effect
   of one feature depend on another, or [`+ features`](features.md) to look for ratios and group comparisons.
+  If categories have many detailed levels, such as occupation or injury, try [`+ tuning`](tuning.md). On workers'
+  compensation claims, a stronger pull towards the average raised the GLM from 44.6% to 53.2%.
   With latitude and longitude, add [`+ spatial`](spatial.md).
 - **The GAM** is a GLM that sets its own smoothness and credibility. See [below](#the-gam).
 - **The boosting engines** average five fits, so that the result depends less on the random seed.
@@ -139,6 +141,38 @@ model.terms.filter(pl.col("feature") == "VehAge")
 - `params` takes the settings of both models, such as `{"prior_sd": 0.5, "max_depth": 3}`.
 - **Large yes or no data is slow,** because XGBoost has no quick way to start from a GLM there.
 
+## Seeing what a model does
+
+```python
+model.plot()  # which features matter most
+model.plot_effect("DrivAge")  # a relativity curve, or dots for groups, above the exposure
+model.plot_interaction()  # the strongest pair, or name one or both of its features
+model.plot_corrections("VehAge")  # iblm: the GLM's effect, and the corrected one
+model.plot_prediction(test.frame[0])  # why one row got its prediction, step by step
+```
+
+| Chart | Works for |
+| --- | --- |
+| `plot`, which is `plot_importance` | Every engine but `mean` |
+| `plot_effect(feature)` | `glm`, `gam`, `ebm` and `iblm`, which state their own effects |
+| `plot_effect(feature, train)` | Every engine. The effect is worked out from predictions |
+| `plot_interaction` | `ebm`, and any model with [`+ interactions`](interactions.md) |
+| `plot_prediction` | `glm`, `gam`, `ebm` and `iblm` |
+
+- **Pass data to compare engines.** `plot_effect("DrivAge", train)` measures the GLM and XGBoost in the same
+  way. It uses accumulated local effects, which only ask about small moves from where each row already is.
+  So it never needs the price of an 18-year-old with 20 years of driving, as partial dependence does.
+- **Only the GAM has a range.** The title names an effect only if its range is clear of chance. The rest have
+  no range, and say so. The shading in `plot_corrections` is how rows differ, not how sure the model is.
+- **An effect is not a cause,** and one with a strong pair varies. The subtitle names the other feature.
+- **A curve can run off the chart** at an end with under 0.25% of the exposure. Its range is often so wide that
+  it would flatten the rest. The numbers are in `chart.table`.
+- **Importance is a share of the model, not of the truth,** and is measured differently by each kind of engine.
+  The subtitle says how. Compare the order of features between engines, not the percentages.
+
+They take the [same options as every chart](charts.md#options). Why they are drawn this way is in
+[design/effects.md](design/effects.md).
+
 ## Reading a comparison
 
 ```
@@ -155,13 +189,32 @@ xgboost is clearly the best of these.
   from refitting on other data, so treat a narrow win with caution.
 - **If there are dates,** each fold trains on the past and scores the next period.
 
-To look closer:
+`comparison.by_seen()` shows whether a model only wins on customers it already knows.
 
-| Use | To see |
-| --- | --- |
-| `comparison.plot_double_lift()` | Which of two models is right where they disagree |
-| `comparison.by_fold()` | Whether a win is consistent |
-| `comparison.by_seen()` | Whether a model only wins on customers it already knows |
+### Charts of a comparison
+
+```python
+comparison.plot()
+comparison.plot_double_lift("xgboost", "glm")  # without names, the best two models
+```
+
+| Chart | Question it answers | Its table |
+| --- | --- | --- |
+| `plot()` | Which model is best, and is it clear? | `table` |
+| `plot_folds()` | Is the win consistent, or does it come from one period? | `compare_folds()` |
+| `plot_double_lift()` | Which of two models is right where they disagree? | `double_lift()` |
+| `plot_differences()` | How many rows would get a different price, and by how much? | `differences()` |
+
+- **Titles name a winner only if it is clear.** Otherwise they say that there is no clear difference, or just
+  what is shown.
+- **In `plot()`**, a bar that reaches the dashed line means that the model may be as good as the best. `mean`
+  is left out when every model clearly beats it, and scores 0% by definition.
+- **In a double lift**, look at the two ends, where the models disagree most. The better one is closer to actual.
+  A model outside the bar at an end is unlikely to be right there.
+- **`plot_differences()` says how much changes, not which model is right.** Use `beyond=0.05` to count changes of
+  more than 5% instead of 10%. It counts rows, so a policy of one month counts as much as one of a year.
+
+They take the [same options as every chart](charts.md).
 
 ## Changing settings
 
@@ -205,8 +258,49 @@ and asks for it, because it could be classes, ratings or counts.
 
 ## Testing
 
-`EvaluateModel(model, test)` returns `metrics`, `ae_by(column)`, `lift()`, `plot_ae(column)` and
-`plot_lift()`. The intervals for A/E are approximate, and unreliable for groups with few claims.
+```python
+results = EvaluateModel(model, test)
+results.plot()  # which features fit worst
+results.plot_ae("DrivAge").save("age.png")  # then look at one
+```
+
+| Question | Chart | Numbers |
+| --- | --- | --- |
+| Which features fit worst? | `plot()`, the same as `plot_ae_by_feature()` | `.table` of the chart |
+| Does the model fit across a feature? | `plot_ae(column)` | `ae_by(column)` |
+| Do two features miss together? | `plot_ae_pair(first, second)` | `.table` |
+| Does it still hold? | `plot_over_time()` | `.table` |
+| Does it rank risks well? | `plot_lift()` | `lift()` |
+| Is it right at every level? | `plot_calibration()` | `.table` |
+| How much does it separate risks? | `plot_gini()` | `metrics["gini"]` |
+| Is the distribution right? | `plot_residuals()` | `.table` |
+
+- **A/E** is actual divided by expected, so 1.1 means 10% more than the model expected. If the target can be
+  negative, charts show actual minus expected instead.
+- **The 95% range** is where the true A/E could be, given how much results vary by chance. A faded range
+  includes 1. If customers have several rows and the data names them, the range allows for it.
+- **Titles only name a miss that chance does not explain.** With 20 bands, about one falls outside its range by
+  luck, so a dark range alone proves little.
+- **`plot()`** compares the typical gap in each feature with what chance gives. Name other columns to see what the
+  model should have used, as in `plot_ae_by_feature(["Broker", "State"])`.
+- **`plot_over_time()`** needs a time column. It uses months, or longer periods if there are over 24. Change
+  that with `every="1q"`.
+- **`plot_calibration()`** draws the best curve that never falls, so it needs no bins. If it leaves the band, the
+  model is too high or too low there.
+- **`plot_gini()`** can only be compared between models on the same data. Even a perfect model has a Gini
+  below 1.
+- **`plot_residuals()`** checks more than the average. For claim counts, points above the line at the right mean
+  that repeat claims are more common than Poisson gives. Predictions can still be right on average, but simulated
+  totals would vary too little. It does not apply to yes or no targets.
+
+To choose a feature from a list on one web page, worst first:
+
+```python
+from modelling_toolkit.charts.html import write_page
+
+worst = results.plot().table["feature"]
+write_page("fit.html", {name: results.plot_ae(name) for name in worst}, title="Fit", choose=True)
+```
 
 **To see every feature at once,** use `ae_by_feature()`. `stands_out` marks the groups that are further
 from what was expected than chance would explain. It allows for how many groups there are, so a model that
