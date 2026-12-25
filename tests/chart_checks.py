@@ -30,11 +30,11 @@ def check_image(chart, name: str, config: pytest.Config) -> None:
     drawn = Image.open(out).convert("RGB")
     if config.getoption("--update-charts"):
         IMAGES.mkdir(exist_ok=True)
-        if not approved.exists() or _difference(Image.open(approved), drawn) > 0:
+        if not approved.exists() or _difference(approved, drawn) > 0:
             drawn.save(approved, optimize=True)
         return
     assert approved.exists(), f"There is no picture of {name}. Run pytest with --update-charts."
-    difference = _difference(Image.open(approved), drawn)
+    difference = _difference(approved, drawn)
     if difference > _TOLERANCE:
         failed = IMAGES / "failed" / f"{name}.png"
         failed.parent.mkdir(exist_ok=True)
@@ -45,10 +45,11 @@ def check_image(chart, name: str, config: pytest.Config) -> None:
         )
 
 
-def _difference(one: Image.Image, two: Image.Image) -> float:
-    if one.size != two.size:
-        return np.inf
-    first, second = (np.asarray(image.convert("RGB"), dtype=float) for image in (one, two))
+def _difference(approved: Path, drawn: Image.Image) -> float:
+    with Image.open(approved) as opened:  # Windows cannot replace a file that is still open
+        if opened.size != drawn.size:
+            return np.inf
+        first, second = (np.asarray(im.convert("RGB"), dtype=float) for im in (opened, drawn))
     return float(np.sqrt(((first - second) ** 2).mean()))
 
 

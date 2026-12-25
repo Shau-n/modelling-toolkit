@@ -6,6 +6,7 @@ import logging
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 CACHE_ENV_VAR = "MODELLING_TOOLKIT_CACHE"
 ENGINES_ENV_VAR = "MODELLING_TOOLKIT_ENGINES"
@@ -35,13 +36,22 @@ class Settings:
     chart_labels: readable names for every chart, such as ``{"DrivAge": "Driver age"}``.
     """
 
-    cache_dir: Path = field(default_factory=_default_cache_dir)
+    cache_dir: Path | str = field(default_factory=_default_cache_dir)
     engines_dir: Path | str | None = field(default_factory=_default_engines_dir)
     seed: int = 42
     verbose: bool = True
     chart_colours: dict[str, str] | list[str] = field(default_factory=dict)
     chart_font: str | None = None
     chart_labels: dict[str, str] = field(default_factory=dict)
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        """Refuse a misspelt setting, which would do nothing, and take a folder as text."""
+        names = list(type(self).__dataclass_fields__)
+        if name not in names:
+            raise AttributeError(f"There is no setting {name!r}. Available: {', '.join(names)}.")
+        if name in ("cache_dir", "engines_dir") and value is not None:
+            value = Path(value).expanduser().absolute()
+        super().__setattr__(name, value)
 
 
 settings = Settings()

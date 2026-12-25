@@ -24,11 +24,17 @@ from chart_specimens import (
     rows_with_ranges,
 )
 from modelling_toolkit import settings
-from modelling_toolkit.charts.axes import Numbers, _ratio_ticks, band_positions, ratio_limits
+from modelling_toolkit.charts.axes import (
+    Numbers,
+    _ratio_ticks,
+    band_positions,
+    number_axis,
+    ratio_limits,
+)
 from modelling_toolkit.charts.html import write_page
-from modelling_toolkit.charts.marks import _apart
+from modelling_toolkit.charts.marks import _apart, dots
 from modelling_toolkit.charts.options import Options
-from modelling_toolkit.charts.style import Palette, colour_problems, palette
+from modelling_toolkit.charts.style import DOT, Palette, colour_problems, palette
 from modelling_toolkit.charts.words import find_misses, listed, number, percent, shorten
 
 CHARTS = {name: (lambda draw=draw, **options: draw(options=options))
@@ -107,10 +113,25 @@ def test_missing_is_never_joined_to_the_last_band():
     assert places[3] - places[2] > 1.5
     chart = ae_bands(names)
     joined = [drawn for drawn in chart.figure.axes[0].lines if drawn.get_linestyle() == "-"]
-    assert len(joined) == 2
+    assert len(joined) == 1
     for drawn in joined:
         x, y = drawn.get_data()
         assert np.isnan(y[x == places[3]]).all()
+
+
+def test_no_dot_is_cut_off_when_values_are_close_together():
+    chart = map_of_places()
+    panel = chart._figure.axes[0]
+    panel.clear()
+    dots(chart, panel, [100, 101], [100, 101], "black")
+    number_axis(panel, "x", zero=True)
+    number_axis(panel, zero=True)
+    for side, spot in zip((panel.get_xlim(), panel.get_ylim()), (101, 101), strict=True):
+        assert side[1] < 1.01 * spot  # too little room
+    chart._arranged = False
+    figure = chart.figure
+    middle = panel.transData.transform((101, 101))
+    assert (middle + DOT / 2 / 72 * figure.dpi <= np.array(panel.bbox.max)).all()
 
 
 def test_groups_beyond_the_most_are_left_out_unless_highlighted():
@@ -118,7 +139,7 @@ def test_groups_beyond_the_most_are_left_out_unless_highlighted():
     chart = ae_groups(names, highlight="G57")
     assert chart.table.height == 25
     assert chart.table["VehGas"].to_list() == [*names[:24], "G57"]
-    assert "Largest 25 of 60" in chart.subtitle
+    assert "groups, 25 of 60" in chart.subtitle
 
 
 # --- Options --------------------------------------------------------------------------------------
@@ -225,7 +246,7 @@ def test_saves_every_format(tmp_path):
     assert picture.size == (2400, 1500) and round(picture.info["dpi"][0]) == 300
     assert picture.info["Description"] == chart.alt
     svg = (tmp_path / "new" / "chart.svg").read_text(encoding="utf-8")
-    assert "<desc>Actual vs expected" in svg
+    assert f"<desc>{chart.title}" in svg
     with pytest.raises(ValueError, match=r"not 'chart.docx'"):
         chart.save(tmp_path / "chart.docx")
 

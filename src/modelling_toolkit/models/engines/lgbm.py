@@ -13,6 +13,7 @@ from modelling_toolkit.models.boosting import (
     PATIENCE,
     Boosting,
     importance_table,
+    is_enough,
     smallest_leaf,
 )
 from modelling_toolkit.models.encoding import Encoding, Inputs
@@ -34,7 +35,9 @@ DEFAULTS = {
 
 @engine("lightgbm")
 class LightGBM(Boosting):
+    suits = "Accuracy on larger data"
     libraries = ("lightgbm",)
+    extra = "boosting"
     trees = True
     tunable = {
         "learning_rate": (0.03, 0.3),
@@ -44,6 +47,14 @@ class LightGBM(Boosting):
         "colsample_bytree": (0.4, 1.0),
         "reg_lambda": (0.1, 50.0),
     }
+
+    def library_settings(self) -> set[str] | None:
+        # LightGBM ignores a name that it does not know, and lists its own only here
+        aliases = getattr(require("lightgbm").basic, "_ConfigAliases", None)
+        find = getattr(aliases, "_get_all_param_aliases", None)
+        return (
+            {name for names in find().items() for name in (names[0], *names[1])} if find else None
+        )
 
     def fit_once(self, task: Task) -> Fitted:
         lgb = require("lightgbm")
@@ -67,11 +78,12 @@ class LightGBM(Boosting):
             trees = booster.best_iteration
             ((loss, *_),) = [list(scores.values()) for scores in booster.best_score.values()]
             info["validation_loss"] = float(loss)
-        booster = lgb.train(params, _dataset(lgb, task), trees)
+        if not (info and is_enough(task)):
+            booster = lgb.train(params, _dataset(lgb, task), trees)
 
-        gains = booster.feature_importance("gain")
+        gains = booster.feature_importance("gain", iteration=trees)
         info = {"trees": trees, **info, "params": params}
-        state = booster.model_to_string().encode()
+        state = booster.model_to_string(num_iteration=trees).encode()
         return Fitted(state, importance_table(task.encoding, gains), info)
 
     def predict_once(

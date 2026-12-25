@@ -21,6 +21,7 @@ from typing import Any
 import numpy as np
 import polars as pl
 
+from modelling_toolkit.core.checks import did_you_mean
 from modelling_toolkit.models.encoding import Encoding, Inputs
 from modelling_toolkit.models.engines import Task
 from modelling_toolkit.models.ridge import Fitting, dispersion
@@ -187,7 +188,8 @@ def named_pairs(
             raise ValueError(f"An interaction needs two different features, not {pair}.")
         for name in pair:
             if name not in axes:
-                raise ValueError(f"{name!r} is not a feature. Available: {', '.join(axes)}.")
+                hint = did_you_mean(name, axes)
+                raise ValueError(f"{name!r} is not a feature.{hint} Available: {', '.join(axes)}.")
     if len({frozenset(pair) for pair in pairs}) < len(pairs):
         raise ValueError("The same interaction is listed twice.")
     return pairs

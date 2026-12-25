@@ -169,3 +169,11 @@ def test_draws_the_curve(policies, tmp_path):
     panel = chart.figure.axes[0]
     assert panel.get_xscale() == panel.get_yscale() == "log"
     assert [text.get_text() for text in panel.get_legend().get_texts()]
+
+
+def test_asks_when_the_largest_amount_repeats(ground_up):
+    capped = np.minimum(ground_up, 10_000)
+    asked = "are exactly 10,000, the largest known amount"
+    assert asked in repr(FitSeverity(load(capped)))
+    assert asked not in repr(FitSeverity(load(capped), limit=10_000))
+    assert "largest known amount" not in repr(FitSeverity(load(ground_up)))
