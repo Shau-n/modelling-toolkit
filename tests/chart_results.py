@@ -66,17 +66,18 @@ def lift(**options):
 
 
 def double_lift(**options):
-    edges = np.linspace(0.057, 1.9, 11)
+    edges = np.linspace(0.05, 1.9, 11)
     x = np.linspace(-1, 1, 10)
+    actual = 0.1 + 0.02 * x
     table = pl.DataFrame({
         "bin": [str(i) for i in range(1, 11)],
-        "ratio": [f"{a:.4g} to {b:.4g}" for a, b in zip(edges[:-1], edges[1:], strict=True)],
-        "rows": [900] * 10, "exposure": [500.0] * 10, "actual_rate": 0.1 + 0.02 * x,
+        "ratio": [f"{a:.2f} to {b:.2f}" for a, b in zip(edges[:-1], edges[1:], strict=True)],
+        "rows": [900] * 10, "exposure": [500.0] * 10, "actual_rate": actual,
+        "actual_low": actual - 0.009, "actual_high": actual + 0.01,
         "xgboost_rate": 0.1 + 0.025 * x + 0.002, "glm_rate": 0.1 - 0.01 * x,
     })  # fmt: skip
-    words = WORDS | {"subtitle": "The better model stays closer to actual at both ends"}
-    return plot_double_lift(table, "xgboost", "glm", title="ClaimNb where xgboost and glm disagree",
-                            options=options, **words)  # fmt: skip
+    return plot_double_lift(table, "xgboost", "glm", target="ClaimNb", exposure="Exposure",
+                            source=WORDS["source"], options=options)  # fmt: skip
 
 
 def forecast(**options):
