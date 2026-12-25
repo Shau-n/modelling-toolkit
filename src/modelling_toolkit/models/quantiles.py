@@ -18,7 +18,7 @@ from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.core.settings import announce, settings
 from modelling_toolkit.models.boosting import join_states, separate_states
 from modelling_toolkit.models.encoding import encode, learn_encoding
-from modelling_toolkit.models.engines import Task, find_engine
+from modelling_toolkit.models.engines import EXTRAS, Task, find_engine
 from modelling_toolkit.models.fit import usable_rows, validation_rows
 from modelling_toolkit.models.model import CODE, Model
 from modelling_toolkit.models.objectives import Objective
@@ -58,7 +58,7 @@ def FitQuantiles(
     if not levels or not all(0 < level < 1 for level in levels):
         raise ValueError("levels must be numbers between 0 and 1, such as [0.5, 0.9].")
     params = dict(params or {})
-    if unsupported := {"features", "interactions", "objective", "quantile_alpha"} & set(params):
+    if unsupported := {*EXTRAS, "objective", "quantile_alpha"} & set(params):
         raise ValueError(f"FitQuantiles does not take {', '.join(sorted(unsupported))} in params.")
     if train.roles.target is None:
         raise ValueError("The data has no target. Pass target= to LoadData.")

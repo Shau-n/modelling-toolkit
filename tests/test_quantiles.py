@@ -10,6 +10,7 @@ from modelling_toolkit import (
     LoadModel,
     SplitData,
 )
+from modelling_toolkit.models.engines import EXTRAS
 from modelling_toolkit.models.quantiles import pinball_loss
 
 LEVELS = [0.5, 0.9, 0.95]
@@ -142,8 +143,9 @@ def test_rejects_impossible_levels(levels, splits):
 
 def test_rejects_what_it_cannot_fit(splits):
     train, _, holdout = splits
-    with pytest.raises(ValueError, match="does not take interactions"):
-        FitQuantiles(train, params={"interactions": "auto"})
+    for extra in EXTRAS:
+        with pytest.raises(ValueError, match=f"does not take {extra}"):
+            FitQuantiles(train, params={extra: "auto"})
     with pytest.raises(ValueError, match="holdout"):
         FitQuantiles(holdout)
     frame = simulate(500)[0].with_columns(Big=pl.col("Cost") > 2000)

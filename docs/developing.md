@@ -64,6 +64,7 @@ change anywhere flows through to everything after it.
 | `models/private.py` | Engines kept outside the toolkit, and noticing when they are edited |
 | `models/interactions.py` | What `+ interactions` does: the search for pairs, and their effects |
 | `models/corrections.py` | Adds interactions to every engine that does not handle them itself |
+| `models/spatial.py` | What `+ spatial` does: a surface over latitude and longitude, for any engine |
 | `models/ridge.py` | The penalised regression that fits the GLM and interactions |
 | `models/boosting.py` | What the boosting engines share, and averaging of fits |
 | `models/fit.py`, `models/model.py` | `FitModel`, and the `Model` it returns |
@@ -198,6 +199,17 @@ warning at the top of this one, then lead with the shortest working example. Kee
   fitting, so defaults such as XGBoost's `min_child_weight` do not depend on currency or units.
 - **The GLM prior.** `alpha = dispersion / (prior_sd² × total weight)` makes the ridge penalty a
   normal prior on each effect. Its strength relative to the data falls as the data grows.
+- **The GAM sets its penalties by REML,** with the update of Fellner and Schall (Wood and Fasiolo, 2017),
+  on glum's fits. This needs no new package: pyGAM requires an older SciPy, and searches a grid instead.
+  On equal groups it matches Bühlmann's credibility. In 60 simulated portfolios, its 95%
+  intervals held the true curve 94% of the time.
+- **The GAM's curves** have 13 knots, two of them near the ends for the youngest and oldest drivers. On
+  French motor claims this explained more than 10 evenly spaced ones, and elsewhere it made no difference.
+  Long-tailed features are curved on a log scale, or their few large values would decide how smooth the
+  rest is. That helped 18 of 50 public datasets and hurt 5.
+- **The GAM against the GLM:** on those 50 datasets, of 300 to 15,000 training rows, it explained more of the
+  test set on 36 and less on 9, counting gaps of more than 0.2 points. Seven of the 9 were yes or no targets,
+  mostly with under 1,000 rows.
 - **Interactions are found inside each fit,** so every fold of a comparison searches again. The GLM fits
   its pairs together with its main effects. For other engines, a pair is a correction to the
   predictions, because that needs nothing from the library and works for engines added later.
@@ -208,6 +220,15 @@ warning at the top of this one, then lead with the shortest working example. Kee
 - **Other engines are held to a stricter limit,** which rises with the number of pairs searched. With
   the GLM's limit, small datasets with many columns gave XGBoost and LightGBM false pairs that made
   them worse.
+- **The surface replaces the coordinates.** With `+ spatial`, the engine does not see latitude and
+  longitude. On 163,000 Belgian policies, a GLM that kept its curves of them explained 3.35% on unseen
+  postcodes, against 3.50% without, because the curves left too little for a surface to pass in two of five folds.
+- **A surface has to help in places left out,** by two standard errors, or it is not added. In 140
+  simulated datasets with no pattern, none was. The engine's part comes from fits without each row, so a
+  surface cannot learn from what a boosted model has memorised.
+- **Both surfaces use at most 200 knots,** which makes them one small ridge regression that works with
+  every distribution. With a knot at every place, they match the usual kriging formula and scipy's spline.
+- **Inverse distance weighting was left out,** because it did not beat the GLM alone on random folds.
 - **The decisions file is only written when asked,** and `LoadData` never changes it. It holds roles
   and coarse types, not thresholds or fitted values.
 - **Models are compared on identical rows.** One call makes the folds and fits every model on them,

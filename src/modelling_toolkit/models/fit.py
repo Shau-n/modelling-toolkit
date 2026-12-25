@@ -26,6 +26,12 @@ from modelling_toolkit.models.objectives import (
     infer_objective,
     positive_class,
 )
+from modelling_toolkit.models.spatial import (
+    add_surface,
+    leave_out,
+    match_total,
+    predict_with_surface,
+)
 
 VALIDATION_FOLDS = 5
 LATEST_SHARE = 0.15
@@ -51,19 +57,21 @@ def FitModel(
 
     Args:
         train: the training set from ``SplitData``.
-        engine: "xgboost", "lightgbm", "catboost", "glm", "ebm", "kumo", "tabm",
+        engine: "xgboost", "lightgbm", "catboost", "glm", "gam", "ebm", "kumo", "tabm",
             "neural_network", "bayesian_network", "mean" for a model with no factors, or one of
             your own (docs/engines.md).
             Add " + features", as in "glm + features", to find features that improve it, and
-            " + interactions" to find pairs of features that matter together.
+            " + interactions" to find pairs of features that matter together, and " + spatial" to
+            map what is left by latitude and longitude.
         objective: "poisson", "gamma", "tweedie", "gaussian" or "binary". The default is
             inferred from the target.
         tweedie_power: the variance power of a tweedie objective.
-        params: settings passed to the library, over the defaults. "glm" also takes ``prior_sd``
-            and ``knot_quantiles``. Most others average ``fits`` models, 5 by default. For
-            boosting, ``n_estimators`` turns off early stopping and averaging. All take
+        params: settings passed to the library, over the defaults. "glm" also takes ``prior_sd``,
+            and "glm" and "gam" take ``knot_quantiles``. Most others average ``fits`` models, 5 by
+            default. For boosting, ``n_estimators`` turns off early stopping and averaging. All take
             ``features``: "auto", or a list of features to add, such as ``["income / debt"]``, and
-            ``interactions``: "auto", or a list of pairs of features. See docs/models.md.
+            ``interactions``: "auto", or a list of pairs of features. ``spatial`` is "auto",
+            "thin plate", "kriging", or a dictionary (docs/spatial.md). See docs/models.md.
         seed: the default is ``settings.seed``.
         force: ignore the cache.
     """
@@ -158,6 +166,7 @@ def fit_dataset(
 
     params = dict(params)
     wanted = params.pop("features", [])
+    over_map = params.pop("spatial", None)
     encoding, extra = learn_encoding(frame, train.features)
     scale = _scale(objective, rate, weight)
     task = Task(
@@ -182,15 +191,36 @@ def fit_dataset(
         task = replace(task, encoding=encoding, inputs=encode(wider, encoding)[0])
         extra.append(f"Features added: {', '.join(names) or 'none, because none would help'}.")
     wrapper = find_engine(engine)
-    fitted = wrapper.fit(task)
+    surface, heights = None, pl.DataFrame()
+    seen = task
+    if over_map:
+        folds = partial(_feature_folds, train, frame, seed)
+        surface, heights, note = add_surface(over_map, wrapper, task, folds)
+        extra.append(note)
+    if surface:
+        inputs, others = leave_out(surface["columns"], task.inputs, encoding)
+        seen = replace(task, inputs=inputs, encoding=others)
+    fitted = wrapper.fit(seen)
     # Slow engines are checked on a sample of the training rows.
-    inputs, most = task.inputs, wrapper.checked_rows
+    most = wrapper.checked_rows
     if most is not None and frame.height > most:
         rows = np.zeros(frame.height, dtype=bool)
         rows[np.random.default_rng(seed).choice(frame.height, most, replace=False)] = True
-        inputs, rate, weight = inputs.take(rows), rate[rows], weight[rows]
+        task, rate, weight = task.take(rows), rate[rows], weight[rows]
         extra = [*extra, f"Training figures come from a sample of {most:,} rows."]
-    expected = wrapper.predict(fitted.state, inputs, encoding, objective) * scale
+    predict = partial(
+        predict_with_surface,
+        engine=wrapper,
+        state=fitted.state,
+        inputs=task.inputs,
+        encoding=encoding,
+        objective=objective,
+    )
+    expected = predict(surface)
+    if surface and objective.link != "log":
+        surface = match_total(surface, task, expected)
+        expected = predict(surface)
+    expected = expected * scale
     # Make total expected equal total actual on the training data.
     balance = 1.0
     if objective.link == "log" and not wrapper.matches_total:
@@ -207,6 +237,7 @@ def fit_dataset(
         "numeric": encoding.numeric,
         "categorical": encoding.categorical,
         "added": [feature.to_dict() for feature in added],
+        "spatial": surface,
         "scale": scale,
         "balance": balance,
         "mean": mean,
@@ -216,7 +247,7 @@ def fit_dataset(
         "open_decisions": train.open_decisions,
         "training_metrics": summarise(objective, rate, expected * balance, weight, mean),
     }
-    return fitted.terms, meta, fitted.state
+    return pl.concat([fitted.terms, heights], how="diagonal"), meta, fitted.state
 
 
 def _add_features(
