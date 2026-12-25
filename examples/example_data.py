@@ -35,9 +35,8 @@ def bank_marketing() -> pl.DataFrame:
     return frame.with_columns(pl.col("subscribed").replace({"1": "no", "2": "yes"}))
 
 
-def save_chart(figure, name: str) -> None:
-    OUTPUT.mkdir(exist_ok=True)
-    figure.savefig(OUTPUT / f"{name}.png", dpi=150)
+def save_chart(chart, name: str) -> None:
+    chart.save(OUTPUT / f"{name}.png")
 
 
 def _read(number: int) -> pl.DataFrame:

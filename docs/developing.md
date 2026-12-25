@@ -44,16 +44,21 @@ change anywhere flows through to everything after it.
 
 ## Folders and files
 
-Imports go one way. The last column says which folders each one uses.
+Imports go one way. The last column says which folders each one uses, besides `charts`, which they all do.
 
 | Folder or file | Responsibility | Uses |
 | --- | --- | --- |
-| **`core/`** | **The cache, `Dataset` and settings** | Nothing else, except `data` inside three `Dataset` methods |
+| **`core/`** | **The cache, `Dataset` and settings** | Nothing else, except `data` inside some `Dataset` methods |
 | `core/cache.py` | Fingerprints, `run_stage`, storage and housekeeping | |
 | `core/dataset.py` | `Dataset`, `Roles` and `Exclusion` | |
 | `core/checks.py` | Messages for wrong inputs and misspelt names, with what was probably meant | |
 | `core/settings.py` | Cache folder, default seed and messages | |
 | `core/show.py` | `show`, which prints a whole table | |
+| **`charts/`** | **What every chart shares. See [its design](design/charts.md)** | `core` |
+| `charts/chart.py`, `options.py` | `Chart`, saving and showing it, and the options that all charts take | |
+| `charts/style.py`, `words.py` | Colours and fonts, number formats, and what a title may claim | |
+| `charts/marks.py`, `axes.py`, `cells.py`, `maps.py`, `areas.py` | The parts that charts are drawn from | |
+| `charts/html.py` | Web pages | |
 | **`data/`** | **Loading, cleaning, splitting, and the rules for each column** | `core` |
 | `data/readers.py` | File formats | |
 | `data/parse.py` | Types for data that arrived as text | |
@@ -63,6 +68,7 @@ Imports go one way. The last column says which folders each one uses.
 | `data/decisions.py` | The decisions file, and how new data differs from it | |
 | `data/derive.py` | `Dataset.with_frame` | |
 | `data/profile.py` | Facts about each column, for the first look at a file | |
+| `data/summaries.py`, `plots.py` | Charts of a dataset, and the tables behind them | |
 | **`models/`** | **Fitting, every engine, and what `+` adds to them** | `data` |
 | `models/objectives.py` | Target distributions, their deviance, and how one is inferred | |
 | `models/encoding.py` | What is learned about features, and matching new data to it | |
@@ -80,14 +86,19 @@ Imports go one way. The last column says which folders each one uses.
 | `models/quantiles.py` | `FitQuantiles`, and the `QuantileModel` it returns | |
 | `models/metrics.py` | Gini, deviance and other summary statistics | |
 | `models/crossfit.py` | Folds, and predictions for rows a model was not fitted on | |
+| `models/effects.py`, `places.py` | What each feature, or place, does to predictions | |
+| `models/plots.py`, `place_plots.py`, `tuning_plots.py` | Charts of a model | |
 | **`evaluation/`** | **Comparing and testing models, and their charts** | `models` |
 | `evaluation/compare.py` | `CompareModels`, its intervals and double lift | |
 | `evaluation/evaluate.py` | `EvaluateModel`, its tables and the holdout log | |
 | `evaluation/coverage.py` | What `EvaluateModel` returns for quantiles | |
 | `evaluation/record.py` | The model record that `save_record` writes | |
-| `evaluation/bins.py`, `plots.py` | Bins of equal exposure, and charts | |
+| `evaluation/bins.py`, `places.py` | Bins of equal exposure, and parts of a map | |
+| `evaluation/ranges.py`, `differences.py` | What chance alone can do, and how two models differ | |
+| `evaluation/plots.py`, and names ending `_plots.py` | Charts of a test, a comparison, quantiles and places | |
 | **`workflow.py`** | **`BuildModel`** | `evaluation` |
 | `explain.py` | What `BuildModel` found in words, and its tables as a workbook | |
+| `report.py` | What `BuildModel` found as one web page | |
 | **`causal/`** | **Possible causes, and the effect of a change** | `models`, `data` |
 | `causal/encode.py` | Columns as numbers, and how they vary together in each half of the data | |
 | `causal/graph.py` | The search for a graph, and which of its arrows are settled | |
@@ -95,10 +106,11 @@ Imports go one way. The last column says which folders each one uses.
 | `causal/effect.py` | What to expect without a change, by three methods, and their intervals | |
 | `causal/change.py` | `MeasureChange`, and the `ChangeEffect` it returns | |
 | `causal/plot.py` | Charts of causes and of a change | |
-| **`forecasting/`** | **Forecasts of a series** | `core`, one helper from `models`, and the chart styles in `evaluation` |
+| **`forecasting/`** | **Forecasts of a series** | `core`, and one helper from `models` |
 | `forecasting/series.py` | One value for each period, from dated rows | |
 | `forecasting/methods.py` | The forecasting methods, and how they are combined | |
-| `forecasting/forecast.py`, `plot.py` | `ForecastSeries`, the `Forecast` it returns, and the chart | |
+| `forecasting/summaries.py` | Past forecasts and seasons, for the charts | |
+| `forecasting/forecast.py`, `plot.py` | `ForecastSeries`, the `Forecast` it returns, and the charts | |
 | **`reserving/`** | **Reserves from claims triangles** | `data`, `core` |
 | `reserving/triangles.py` | `MakeTriangles`: each layout of claims data, and the `Triangles` it returns | |
 | `reserving/methods.py`, `bootstrap.py` | The reserving methods, Mack's standard error and the simulation | |
@@ -106,11 +118,13 @@ Imports go one way. The last column says which folders each one uses.
 | `reserving/estimate.py` | `EstimateReserves`, and the `Reserves` it returns | |
 | `reserving/provision.py` | Discounting, expenses, a margin and sensitivities | |
 | `reserving/reconcile.py` | Why a reserve moved since the last valuation | |
+| `reserving/checks.py` | Unusual years and past estimates, for the charts | |
 | `reserving/explain.py`, `plot.py` | Reserves in words, and the charts | |
 | **`severity/`** | **Claim size curves** | `core` |
 | `severity/curves.py` | The severity curves and their tail: shares above, quantiles and limited means | |
 | `severity/estimate.py` | Fitting them with limits and deductibles, and the draws behind each range | |
-| `severity/fit.py`, `plot.py` | `FitSeverity`, the `Severity` it returns, and the chart | |
+| `severity/checks.py` | How well the curve fits, and where large claims start, for the charts | |
+| `severity/fit.py`, `plot.py` | `FitSeverity`, the `Severity` it returns, and the charts | |
 
 ## Rules to keep
 

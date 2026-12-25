@@ -21,7 +21,7 @@ reserves = EstimateReserves(triangles)
 reserves.summary  # one row for each method
 reserves.by_origin  # reserve, frequency and average cost for each accident year
 reserves.percentile(75)  # enough in 75% of simulations
-reserves.plot().savefig("reserves.png")
+reserves.plot().save("reserves.png")
 ```
 
 For US motor insurers from 1998 to 2007 (Friedland, 2010, in thousands of dollars):

@@ -12,7 +12,7 @@ from modelling_toolkit import SuggestCauses
 causes = SuggestCauses(train)  # train is from SplitData, or build.train from BuildModel
 causes.drivers  # each feature and how it relates to the target
 causes.links  # each pair of linked columns, and how stable the direction is
-causes.plot().savefig("causes.png")
+causes.plot().save("causes.png")
 ```
 
 For 406,808 French motor policies, it takes 2 seconds:

@@ -16,7 +16,7 @@ from modelling_toolkit import ForecastSeries, LoadData
 forecast = ForecastSeries(LoadData("crashes.csv", target="Crashes"))
 forecast.table  # the forecast and its range for each period
 forecast.scores  # how each method did on past periods
-forecast.plot().savefig("forecast.png")
+forecast.plot().save("forecast.png")
 ```
 
 For crashes in Queensland with a death or a hospital stay, it prints:
