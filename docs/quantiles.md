@@ -1,5 +1,8 @@
 # Quantiles
 
+> **Experimental, and mostly written by AI with limited human review.** Check anything you rely on. See the
+> [warning in the README](../README.md).
+
 Predict how large an amount could be, and not only its average. For each claim, the 90th percentile is
 the amount that 90% of claims like it should fall below. Use it for triage, reserving ranges and
 choosing limits.
