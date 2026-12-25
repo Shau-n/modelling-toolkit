@@ -28,10 +28,11 @@ and their order changes with the data, so start with `glm` and `xgboost`.
 
 ## More engines
 
-These need an extra install. Without it, the toolkit is as small and quick as before.
+Most of these need an extra install. Without it, the toolkit is as small and quick as before.
 
 | Engine | Use it for | Install |
 | --- | --- | --- |
+| `iblm` | Seeing what your GLM misses, and where. A GLM that XGBoost corrects | nothing |
 | `ebm` | Accuracy close to boosting, from curves you can read and file | `uv sync --extra boosting` |
 | `kumo` | The best accuracy on small data, or a quick test of how much signal there is | `uv sync --extra neural` |
 | `tabm`, `neural_network` | A second opinion that is not made of trees | `uv sync --extra neural` |
@@ -49,6 +50,7 @@ patterns, so trust that column more.
 | --- | --- | --- | --- |
 | `lightgbm` | 6.7% | 8.5% | 2 min |
 | `xgboost` | 6.5% | 8.3% | 1.5 min |
+| `iblm` | 6.5% | 8.3% | 3 min |
 | `ebm` | 6.1% | 7.5% | 6 min |
 | `kumo` | 6.1% | 7.2% | 8 to 11 min |
 | `neural_network` | 5.8% | 7.4% with one fit | 7 min |
@@ -62,6 +64,7 @@ with 310 to 6,532 training rows, `kumo` beat `xgboost` on 17, `tabm` on 13, and 
 
 All of them take exposure, and all five distributions. None needs a graphics card.
 
+- **IBLM** fits the GLM, then lets XGBoost correct it. See [below](#what-the-glm-misses).
 - **EBM** adds up one curve for each feature, and a surface for the strongest pairs. `model.terms` lists
   the curves as relativities to the average. `params={"interactions": 0}` leaves the pairs out.
 - **Kumo Tabular** is NVIDIA's pretrained network. It is not fitted. It keeps up to 10,000 training
@@ -104,6 +107,33 @@ model.terms.filter(pl.col("feature") == "DrivAge")
 - **Outside the training range,** curves stay level.
 - **It is still additive.** Use `gam + interactions` to let one feature's effect depend on another.
 - `params={"knot_quantiles": [...]}` changes where curves can bend. There is rarely a need.
+
+## What the GLM misses
+
+`iblm` is an interpretable boosted linear model. Its `terms` show each GLM relativity before and after
+XGBoost's correction, which is divided among the features with SHAP values:
+
+```python
+model = FitModel(train, "iblm")
+model.terms.filter(pl.col("feature") == "VehAge")
+```
+
+| Column of `terms` | Meaning |
+| --- | --- |
+| `glm_relativity` | The GLM's own, the same as `FitModel(train, "glm")` gives |
+| `relativity` | After the average correction for that level |
+| `varies_from`, `varies_to` | The middle 80% of rows at that level, after each one's own correction |
+| `importance` | Share of the whole correction. Add it up by feature to see where the GLM misses most |
+
+- **A wide range is the thing to look for.** It means that the level's effect depends on other features, or
+  on where a value falls between knots. On French motor claims, new cars have a relativity of 2.8, but
+  it runs from 2.0 to 4.6. So a new car needs an interaction, not a different factor.
+- **Do not file the `relativity` column as a rating table.** It leaves out what differs between rows, which is
+  where the gain is. On French test data the whole model explained 8.6%, those relativities alone 5.1%, and
+  the GLM 5.3%. To put the gain into a table, try [`glm + interactions`](interactions.md).
+- **The range is not a confidence interval.** It shows how rows differ, not how sure the model is.
+- `params` takes the settings of both models, such as `{"prior_sd": 0.5, "max_depth": 3}`.
+- **Large yes or no data is slow,** because XGBoost has no quick way to start from a GLM there.
 
 ## Reading a comparison
 
