@@ -202,7 +202,8 @@ class Reserves:
 
     ``explain()`` puts the results into words, and ``plot()`` and ``plot_development()`` draw them.
     ``provision()`` adds discounting, expenses and a margin, and ``sensitivity()`` changes one
-    assumption at a time. ``reconcile()`` says why the reserve moved since the last valuation.
+    assumption at a time. ``reconcile()`` says why the reserve moved since the last valuation,
+    and ``plot_reconciliation()`` draws it.
     """
 
     triangles: Triangles
@@ -316,6 +317,30 @@ class Reserves:
         from modelling_toolkit.reserving.reconcile import reconcile_reserves
 
         return reconcile_reserves(self, previous, yields, previous_yields)
+
+    def plot_reconciliation(
+        self,
+        previous: Reserves,
+        method: str | None = None,
+        *,
+        yields: float | Sequence[float] | None = None,
+        previous_yields: float | Sequence[float] | None = None,
+        **options: Unpack[ChartOptions],
+    ) -> Chart:
+        """Why one method's reserve moved since the last valuation, step by step.
+
+        The arguments are those of ``reconcile``. The default method is the first in both.
+        """
+        from modelling_toolkit.reserving.plot import plot_reconciliation
+
+        table = self.reconcile(previous, yields=yields, previous_yields=previous_yields)
+        method = method or table["method"][0]
+        if method not in table["method"]:
+            raise ValueError(
+                f"{method} is not in both valuations. Choose from {', '.join(table['method'])}."
+            )
+        row = table.row(by_predicate=pl.col("method") == method, named=True)
+        return plot_reconciliation(self, previous, row, options=options)
 
     def explain(self) -> str:
         """What each method did, why they differ and what the range means, in words."""
