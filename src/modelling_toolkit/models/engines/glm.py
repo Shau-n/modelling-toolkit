@@ -97,17 +97,22 @@ class Glm(Engine):
     def predict(
         self, state: bytes, inputs: Inputs, encoding: Encoding, objective: Objective
     ) -> np.ndarray:
-        saved = json.loads(state)
-        eta = np.full(inputs.n_rows, saved["intercept"])
-        for name, curve in saved["numeric"].items():
-            values = inputs.numeric[name]
-            effect = np.interp(values, curve["knots"], curve["effects"])
-            eta += np.where(np.isnan(values), curve["unknown"], effect)
-        for name, effects in saved["categorical"].items():
-            eta += np.array(effects)[inputs.codes[name]]  # -1 picks the last, "unknown"
-        for pair in saved.get("interactions", []):
-            eta += interaction_effect(pair, inputs)
-        return objective.inverse_link(eta)
+        return objective.inverse_link(linear_predictor(state, inputs))
+
+
+def linear_predictor(state: bytes, inputs: Inputs) -> np.ndarray:
+    """The GLM's prediction before the inverse link: the intercept plus every effect."""
+    saved = json.loads(state)
+    eta = np.full(inputs.n_rows, saved["intercept"])
+    for name, curve in saved["numeric"].items():
+        values = inputs.numeric[name]
+        effect = np.interp(values, curve["knots"], curve["effects"])
+        eta += np.where(np.isnan(values), curve["unknown"], effect)
+    for name, effects in saved["categorical"].items():
+        eta += np.array(effects)[inputs.codes[name]]  # -1 picks the last, "unknown"
+    for pair in saved.get("interactions", []):
+        eta += interaction_effect(pair, inputs)
+    return eta
 
 
 def _main_effects(

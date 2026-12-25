@@ -82,12 +82,20 @@ change anywhere flows through to everything after it.
 | `causal/effect.py` | What to expect without a change, by three methods, and their intervals |
 | `causal/change.py` | `MeasureChange`, and the `ChangeEffect` it returns |
 | `causal/plot.py` | Charts of causes and of a change |
+| `forecasting/series.py` | One value for each period, from dated rows |
+| `forecasting/methods.py` | The forecasting methods, and how they are combined |
+| `forecasting/forecast.py`, `plot.py` | `ForecastSeries`, the `Forecast` it returns, and the chart |
 | `reserving/triangles.py` | `MakeTriangles`: each layout of claims data, and the `Triangles` it returns |
 | `reserving/methods.py`, `bootstrap.py` | The reserving methods, Mack's standard error and the simulation |
-| `reserving/estimate.py`, `plot.py` | `EstimateReserves`, the `Reserves` it returns, and the chart |
+| `reserving/bayes.py` | The Bayesian reserving model and its sampler |
+| `reserving/estimate.py` | `EstimateReserves`, and the `Reserves` it returns |
+| `reserving/explain.py`, `plot.py` | Reserves in words, and the charts |
+| `severity/curves.py` | The severity curves and their tail: shares above, quantiles and limited means |
+| `severity/estimate.py` | Fitting them with limits and deductibles, and the draws behind each range |
+| `severity/fit.py`, `plot.py` | `FitSeverity`, the `Severity` it returns, and the chart |
 | `workflow.py` | `BuildModel` |
 
-Imports go one way: `workflow` uses `evaluation`, which uses `models`, which uses `data`, which uses `core`. `causal` uses `models` and `data`. `reserving` uses only `data` and `core`. `core` does not import from `data`, except inside three `Dataset` methods.
+Imports go one way: `workflow` uses `evaluation`, which uses `models`, which uses `data`, which uses `core`. `causal` uses `models` and `data`. `forecasting` uses `core`, one helper from `models` and the chart styles in `evaluation`. `reserving` uses only `data` and `core`, and `severity` only `core`. `core` does not import from `data`, except inside three `Dataset` methods.
 
 ## Rules to keep
 
@@ -133,6 +141,9 @@ can also stay [outside the toolkit](engines.md).
 
 **A kind of feature:** give it a name format and its arithmetic in `models/features.py`, then add it to
 `candidates` in `models/feature_search.py`. Whatever it learns must be JSON.
+
+**A forecasting method:** add a function to `forecasting/methods.py` and decorate it with `@method("name")`.
+If it needs another library, list that in `LIBRARIES`.
 
 **A stage:** write a `compute` function that returns a frame and a metadata dictionary, then call
 `run_stage`. `data/clean.py` is the shortest example.
@@ -200,6 +211,14 @@ warning at the top of this one, then lead with the shortest working example. Kee
   fitting, so defaults such as XGBoost's `min_child_weight` do not depend on currency or units.
 - **The GLM prior.** `alpha = dispersion / (prior_sd² × total weight)` makes the ridge penalty a
   normal prior on each effect. Its strength relative to the data falls as the data grows.
+- **IBLM trains on actual / expected,** with weights that give the same gradients as starting from the GLM.
+  Giving XGBoost the GLM as its starting point (`base_margin`) makes it score every earlier tree again in
+  each round (version 3.5). One fit on 406,808 policies then took over 2 minutes, not 11 seconds.
+- **IBLM's GLM sees the rows that stop the trees.** Fitting another GLM without them gave more trees, which helped
+  where there was much to correct and hurt where there was little. This way is simpler and more cautious.
+- **IBLM against the others** on 12 insurance datasets, with 5 folds and up to 40,000 rows: clearly better than the
+  GLM on 4 and never clearly worse. It was clearly worse than XGBoost on 4 and never clearly better. Its
+  adjusted relativities alone, without the trees, predicted French claims slightly worse than the GLM.
 - **The GAM sets its penalties by REML,** with the update of Fellner and Schall (Wood and Fasiolo, 2017),
   on glum's fits. This needs no new package: pyGAM requires an older SciPy, and searches a grid instead.
   On equal groups it matches Bühlmann's credibility. In 60 simulated portfolios, its 95%
@@ -286,12 +305,48 @@ warning at the top of this one, then lead with the shortest working example. Kee
   the time for difference in differences and 93 to 98% for synthetic control.
 - **One change date at a time.** Comparing groups that changed at different dates in one regression can
   give the wrong sign.
+- **The severity tail holds the largest 5% of claims,** with a normal prior on its shape (mean 0.3, standard
+  deviation 0.25). On ten public sets of claims, a sample of 1,000 put the 99.9% claim within a root mean
+  square error of 35% on the log scale, against 43% with no prior and 58% with the largest 10% and no
+  prior. The prior matters little above a few hundred large claims.
+- **Severity is fitted in two parts.** The curve for ordinary claims is fitted only to those below the
+  tail, so large claims cannot bend it. The two parts need not meet smoothly. Limits and deductibles
+  enter the likelihood of both, as in the R package actuarialfitdist.
+- **Tried and left out for severity:** a tail of at most 250 claims. It was better at 99.98% with 20,000
+  claims, but put the average claim 10% too low on Washington workers' compensation.
 - **Fold hashes differ from split hashes.** With the same seed, every training customer would fall
   in the same few folds.
-- **Reserving is not an engine and is not cached.** It works on triangles, not rows, and takes under a
-  second. Its results match the published ones for the RAA and Taylor-Ashe triangles, and those of the
+- **Forecasts are a median of three methods.** Chosen on 1,020 series from the M4 competition. No single
+  method was reliably better than the median, and adding a fourth (CES) did not help. ARIMA's approximate
+  search takes a third of the time and scored the same.
+- **Forecast ranges are the widest of the three.** The median of the ranges, meant to hold 90% of values, held
+  73% for yearly series and 86% for monthly ones. The widest held 84% and 92%, with a better interval score.
+- **Short histories have their season taken out first.** With 2 or 3 years of months, ETS and Theta often
+  miss a clear season. A regression on a line and the season finds it, if its p-value is below 0.05.
+  On 200 monthly M4 series cut to 2 years, this lowered the error by 14%. From 4 years, it did not help.
+- **Weekly series** mix a yearly season in ETS and Theta with an ARIMA that has none. This was chosen on
+  80 M4 series and checked on 117 others, where the miss was 63% lower than repeating the last year.
+- **Forecasting needs pandas 2,** because `statsforecast` does not allow pandas 3. It is therefore optional,
+  and the development environment uses pandas 2 as well. Nothing else in the toolkit needs pandas 2.
+- **Reserving is not an engine and is not cached.** It works on triangles, not rows, and takes under
+  five seconds. Its results match the published ones for the RAA and Taylor-Ashe triangles, and those of the
   `chainladder` package, which is not a dependency because it brings pandas and scikit-learn.
 - **Dated periods count back from the valuation date,** so years end in June for data to June. Calendar
   years would leave the last one part-complete, which the chain ladder reads as low cost.
 - **No reserving method is called the best.** On 173 US triangles, Bornhuetter-Ferguson with the data's
   own average was closer than the chain ladder half the time, on paid and on incurred cost.
+- **The Bayesian reserving model joins two by Meyers** (CAS monographs 1 and 8): a change in settlement
+  speed, and a link between neighbouring years. On older paid data, the link alone left 13% of
+  outcomes below its 5% level, and the two together left 3%. It is sampled
+  here in NumPy, with the linear terms integrated out, so it needs no PyMC or Stan. He developed his on data from 1988 to
+  1997, and the results for 1998 to 2007 are from data he did not use.
+- **It needs nine periods.** With seven or fewer, a few extreme simulations pulled its average to 1.3 times
+  the outcome or more. With 20 it takes 20 seconds and had not settled.
+- **Reserving ideas tried and left out,** in December 2026:
+  - *Claim-by-claim reserving* (Richman and Wüthrich, 2026, arXiv 2603.11660). On 168,000 French fire and damage claims valued
+    in 6 to 8 different years, linear models of each claim were hardly closer than the incurred chain ladder (1.4% average error against 1.5%), and
+    XGBoost was worse (5.4%).
+  - *Averaged factors on a log scale* and *blends of the chain ladder with Cape Cod* moved the typical error by at most 0.3
+    points on 348 US triangles, in either direction.
+  - *Neural networks* need many insurers' triangles to train on, and tuning mattered more than their design
+    (Risks 14(7), 162).

@@ -29,7 +29,7 @@ and "worse" mean that the deviance on unseen rows moved by more than 1%:
 | `bayesian_network` | 26 | 11 | 13 | 2 |
 
 "About the same" includes the many splits where the defaults were kept. The gain has not been measured for
-CatBoost, EBM or the networks.
+IBLM, CatBoost, EBM or the networks.
 
 - **On five sets of motor and injury claims,** the share of deviance that XGBoost explains rose by 0.4 points on
   average and never fell. Shallower trees usually won, with a `max_depth` of 2 to 4.
@@ -63,6 +63,7 @@ spread evenly on a log scale.
 | Engine | Searched by default |
 | --- | --- |
 | `xgboost` | `learning_rate`, `max_depth`, `min_child_weight`, `subsample`, `colsample_bytree`, `reg_lambda` |
+| `iblm` | The same, for its trees |
 | `lightgbm` | `learning_rate`, `num_leaves`, `min_child_samples`, `subsample`, `colsample_bytree`, `reg_lambda` |
 | `catboost` | `learning_rate`, `max_depth`, `reg_lambda`, `subsample` |
 | `ebm` | `learning_rate`, `max_leaves`, `min_samples_leaf`, `smoothing_rounds` |
