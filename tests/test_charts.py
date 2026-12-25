@@ -131,6 +131,18 @@ def test_words_can_be_replaced_or_removed():
     assert chart.alt.startswith("Older drivers cost less. Dots")
 
 
+def test_a_long_title_makes_the_chart_taller_and_not_the_panels_smaller():
+    def heights(**options):
+        figure = ae_bands(**options).figure
+        inches = figure.get_figheight()
+        return inches, figure.axes[0].get_position().height * inches
+
+    usual, long = heights(), heights(title=f"{LONG} " * 5, subtitle=f"{LONG} " * 12)
+    assert long[0] > usual[0] + 0.5
+    assert long[1] >= usual[1] - 0.2  # the usual subtitle has fewer than two lines
+    assert heights(title=f"{LONG} " * 5, size=(8, 5))[0] == 5
+
+
 def test_labels_apply_to_one_chart_or_to_all(monkeypatch):
     assert ae_bands(labels={"DrivAge": "Driver age"}).figure.axes[1].get_xlabel() == "Driver age"
     monkeypatch.setattr(settings, "chart_labels", {"DrivAge": "Age", "VehGas": "Fuel"})

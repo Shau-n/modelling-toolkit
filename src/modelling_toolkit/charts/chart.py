@@ -24,6 +24,7 @@ from modelling_toolkit.charts.style import BODY, INK, MUTED, REST, SMALL, TITLE,
 if TYPE_CHECKING:
     import polars as pl
     from matplotlib.axes import Axes
+    from matplotlib.text import Text
 
 _FORMATS = (".png", ".svg", ".pdf", ".html")
 _DPI, _NOTEBOOK_DPI = 300, 192  # print needs 300. A notebook shows 96, at twice the detail
@@ -118,7 +119,8 @@ class Chart:
                 "Dots with ranges for 10 bands of driver age, above bars of exposure".
             table: the numbers drawn. Call the number of rows behind each one ``rows``, and web
                 pages warn when it is small enough to reveal a person.
-            height: in inches, unless ``size=`` fixes it.
+            height: in inches, unless ``size=`` fixes it. Allow for one line of title and two of
+                subtitle. The chart grows by itself if they need more.
             width: the least that the chart can be read at. Only for graphs, which cannot reflow.
             rows, columns, heights, widths: the grid of panels. ``panels`` goes across, then down.
             share_x, share_y: as in matplotlib's ``subplots``.
@@ -299,18 +301,29 @@ class Chart:
     def _write_words(self) -> None:
         width, height = self._figure.get_size_inches()
         room = width - 2 * _EDGE
-        top = _EDGE
-        for text, size, weight, colour in (
-            (self.title, TITLE, "semibold", INK),
-            (self.subtitle, BODY, "normal", MUTED),
+        above, extra = [], 0.0
+        for text, size, weight, colour, usual in (
+            (self.title, TITLE, "semibold", INK, 1),
+            (self.subtitle, BODY, "normal", MUTED, 2),
         ):
             if text:
                 wrapped = self.wrap(text, room, size, weight)
                 written = self._figure.text(
-                    _EDGE / width, 1 - top / height, wrapped, fontsize=size, fontweight=weight,
-                    color=colour, va="top", linespacing=_LEADING,
+                    _EDGE / width, 1, wrapped, fontsize=size, fontweight=weight, color=colour,
+                    va="top", linespacing=_LEADING,
                 )  # fmt: skip
-                top += written.get_window_extent().height / self._figure.dpi + _BELOW_TITLE
+                tall = self._text_height(written)
+                written.set_text("\n".join(wrapped.split("\n")[:usual]))
+                extra += tall - self._text_height(written)
+                written.set_text(wrapped)
+                above.append((written, tall))
+        if self.options.fixed_height is None:
+            height += extra
+            self._figure.set_size_inches(width, height)
+        top = _EDGE
+        for written, tall in above:
+            written.set_y(1 - top / height)
+            top += tall + _BELOW_TITLE
         foot = _EDGE
         if self.source:
             wrapped = self.wrap(self.source, room, SMALL)
@@ -318,7 +331,7 @@ class Chart:
                 _EDGE / width, foot / height, wrapped, fontsize=SMALL, color=MUTED, va="bottom",
                 linespacing=_LEADING,
             )  # fmt: skip
-            foot += written.get_window_extent().height / self._figure.dpi + _BELOW_TITLE
+            foot += self._text_height(written) + _BELOW_TITLE
         top += _ABOVE_PANELS
         if height - top - foot < _LEAST_ROOM:
             raise ValueError(
@@ -327,6 +340,9 @@ class Chart:
             )
         inner = (_EDGE / 2 / width, foot / height, 1 - _EDGE / width, 1 - (top + foot) / height)
         self._figure.get_layout_engine().set(rect=inner, h_pad=0.07)
+
+    def _text_height(self, written: Text) -> float:
+        return written.get_window_extent().height / self._figure.dpi
 
     def _arrange(self) -> None:
         if self._arranged:
