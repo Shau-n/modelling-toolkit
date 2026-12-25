@@ -7,6 +7,8 @@ from dataclasses import dataclass
 import numpy as np
 import polars as pl
 
+from modelling_toolkit.core.checks import did_you_mean
+
 NAMES = ("poisson", "gamma", "tweedie", "gaussian", "binary")
 _POWERS = {"gaussian": 0.0, "poisson": 1.0, "gamma": 2.0}
 _LARGEST_TYPICAL_COUNT = 50
@@ -27,7 +29,8 @@ class Objective:
     @classmethod
     def named(cls, name: str, tweedie_power: float = 1.5) -> Objective:
         if name not in NAMES:
-            raise ValueError(f"objective must be 'auto' or one of {NAMES}, not {name!r}.")
+            hint = did_you_mean(name, NAMES)
+            raise ValueError(f"objective must be 'auto' or one of {NAMES}, not {name!r}.{hint}")
         if not 1 < tweedie_power < 2:
             raise ValueError("tweedie_power must be between 1 and 2.")
         return cls(name, tweedie_power if name == "tweedie" else _POWERS.get(name))
@@ -104,6 +107,8 @@ def infer_objective(target: pl.Series, has_exposure: bool) -> tuple[str, str]:
     if distinct == 2 and not (has_exposure and lowest == 0):
         return "binary", "the target has two values"
     whole = bool((values % 1 == 0).all())
+    if distinct == 1 and not has_exposure:
+        raise ValueError(f"{target.name} is the same on every row, so there is nothing to model.")
     if whole and not has_exposure and _could_be_codes(values, distinct):
         raise ValueError(
             f"{target.name} has {distinct} whole-number values from {lowest:g} to "

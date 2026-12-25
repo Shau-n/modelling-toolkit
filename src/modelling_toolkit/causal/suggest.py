@@ -22,11 +22,12 @@ from modelling_toolkit.causal.graph import (
     settled_arrows,
 )
 from modelling_toolkit.core.cache import read_frame, run_stage
+from modelling_toolkit.core.checks import did_you_mean, expect_dataset
 from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.core.settings import announce, settings
 from modelling_toolkit.data.association import TargetViews, strength
 from modelling_toolkit.data.clean import MISSING_SUFFIX
-from modelling_toolkit.data.roles import normalise
+from modelling_toolkit.data.roles import is_personal_age, normalise
 from modelling_toolkit.models.fit import resolve_objective, usable_rows
 from modelling_toolkit.models.model import CODE as MODEL_CODE
 from modelling_toolkit.models.objectives import as_numbers
@@ -50,9 +51,6 @@ _PAIR_SAMPLE = 20_000
 
 # Nothing else in the data can change these. A vehicle's age is not one: people choose their car.
 _FIXED = re.compile(r"(^|_)(sex|gender|birth|birthday|dob|yob|ethnicity|race)(_|$)")
-_AGE = re.compile(r"(^|_)age(_|$)")
-_PERSON = re.compile(r"^age$|(^|_)(driv|driver|insured|customer|person|holder|policyholder|client"
-                     r"|patient|member|owner|applicant|claimant)(_|$)")  # fmt: skip
 
 Order = Sequence[str | Sequence[str]]
 
@@ -79,6 +77,7 @@ def SuggestCauses(
         seed: the default is ``settings.seed``.
         force: ignore the cache.
     """
+    expect_dataset(train, "SuggestCauses")
     if train.roles.target is None:
         raise ValueError("The data has no target. Pass target= to LoadData.")
     if train.stage in ("test", "holdout"):
@@ -350,15 +349,15 @@ def _values(column: pl.Series) -> np.ndarray:
 
 def is_fixed(name: str) -> bool:
     """Whether a name is that of something that no other column could change, such as a sex."""
-    plain = normalise(name)
-    return bool(_FIXED.search(plain) or _AGE.search(plain) and _PERSON.search(plain))
+    return bool(_FIXED.search(normalise(name))) or is_personal_age(name)
 
 
 def _check_order(steps: list[list[str]], known: list[str | None]) -> None:
     listed = [name for step in steps for name in step]
     unknown = [name for name in listed if name not in known]
     if unknown:
-        raise ValueError(f"order names columns that are not features: {', '.join(unknown)}.")
+        hint = did_you_mean(unknown, [name for name in known if name is not None])
+        raise ValueError(f"order names columns that are not features: {', '.join(unknown)}.{hint}")
     if len(set(listed)) < len(listed):
         raise ValueError("order names a column more than once.")
 

@@ -21,21 +21,27 @@ and their order changes with the data, so start with `glm` and `xgboost`.
   It has no standard errors or p-values, because that pull makes the usual ones invalid. Judge
   factors by actual vs expected on the test set. Add [`+ interactions`](interactions.md) to let the effect
   of one feature depend on another, or [`+ features`](features.md) to look for ratios and group comparisons.
+  If categories have many detailed levels, such as occupation or injury, try [`+ tuning`](tuning.md). On workers'
+  compensation claims, a stronger pull towards the average raised the GLM from 44.6% to 53.2%.
   With latitude and longitude, add [`+ spatial`](spatial.md).
 - **The GAM** is a GLM that sets its own smoothness and credibility. See [below](#the-gam).
 - **The boosting engines** average five fits, so that the result depends less on the random seed.
-  Each fit finds its own number of trees.
+  Each fit finds its own number of trees on part of the data, then is repeated on all of it if there are
+  under 50,000 rows or the data has dates.
+
+`list_engines()` shows all of them, with what each is for and whether it is installed.
 
 ## More engines
 
-Most of these need an extra install. Without it, the toolkit is as small and quick as before.
+Most of these need an extra install. Without it, the toolkit is as small and quick as before. `--inexact`
+keeps the extras that you already have, which `uv` would otherwise remove.
 
 | Engine | Use it for | Install |
 | --- | --- | --- |
 | `iblm` | Seeing what your GLM misses, and where. A GLM that XGBoost corrects | nothing |
-| `ebm` | Accuracy close to boosting, from curves you can read and file | `uv sync --extra boosting` |
-| `kumo` | The best accuracy on small data, or a quick test of how much signal there is | `uv sync --extra neural` |
-| `tabm`, `neural_network` | A second opinion that is not made of trees | `uv sync --extra neural` |
+| `ebm` | Accuracy close to boosting, from curves you can read and file | `uv sync --inexact --extra boosting` |
+| `kumo` | The best accuracy on small data, or a quick test of how much signal there is | `uv sync --inexact --extra neural` |
+| `tabm`, `neural_network` | A second opinion that is not made of trees | `uv sync --inexact --extra neural` |
 | `bayesian_network` | Seeing how features depend on one another, not accuracy | nothing |
 
 ```python
@@ -151,13 +157,32 @@ xgboost is clearly the best of these.
   from refitting on other data, so treat a narrow win with caution.
 - **If there are dates,** each fold trains on the past and scores the next period.
 
-To look closer:
+`comparison.by_seen()` shows whether a model only wins on customers it already knows.
 
-| Use | To see |
-| --- | --- |
-| `comparison.plot_double_lift()` | Which of two models is right where they disagree |
-| `comparison.by_fold()` | Whether a win is consistent |
-| `comparison.by_seen()` | Whether a model only wins on customers it already knows |
+### Charts of a comparison
+
+```python
+comparison.plot()
+comparison.plot_double_lift("xgboost", "glm")  # without names, the best two models
+```
+
+| Chart | Question it answers | Its table |
+| --- | --- | --- |
+| `plot()` | Which model is best, and is it clear? | `table` |
+| `plot_folds()` | Is the win consistent, or does it come from one period? | `compare_folds()` |
+| `plot_double_lift()` | Which of two models is right where they disagree? | `double_lift()` |
+| `plot_differences()` | How many rows would get a different price, and by how much? | `differences()` |
+
+- **Titles name a winner only if it is clear.** Otherwise they say that there is no clear difference, or just
+  what is shown.
+- **In `plot()`**, a bar that reaches the dashed line means that the model may be as good as the best. `mean`
+  is left out when every model clearly beats it, and scores 0% by definition.
+- **In a double lift**, look at the two ends, where the models disagree most. The better one is closer to actual.
+  A model outside the bar at an end is unlikely to be right there.
+- **`plot_differences()` says how much changes, not which model is right.** Use `beyond=0.05` to count changes of
+  more than 5% instead of 10%. It counts rows, so a policy of one month counts as much as one of a year.
+
+They take the [same options as every chart](charts.md).
 
 ## Changing settings
 
@@ -172,15 +197,28 @@ comparison = CompareModels(
         "quick": ("xgboost", {"fits": 1}),  # 2 to 5 times faster, but depends more on the seed
     },
 )
-engine, params = comparison.specifications[comparison.best]
-model = FitModel(train, engine, params=params)
+model = comparison.fit()  # the best, or name another: comparison.fit("quick")
 ```
+
+`comparison.fit` uses the settings, distribution and seed of the comparison, so the model is the one that
+was compared.
 
 `BuildModel(..., models={...})` takes the same dictionary and fits the winner for you.
 
-`params` takes any of the library's own settings. The GLM takes `prior_sd`, where a smaller value pulls
+`params` takes any of the library's own settings, and stops if a name is misspelt. The GLM takes `prior_sd`, where a smaller value pulls
 levels closer to the average, and `knot_quantiles`, which places the bends in its curves. To search for good
 values, add [`+ tuning`](tuning.md).
+
+**Effects in `terms`** are relativities for counts and skewed amounts, and odds ratios for yes or no targets. For a `gaussian` target
+they add up instead, so `coefficient` is an amount in units of the target.
+
+**To choose columns** for one model, use `only` or `without`. This shows what a column adds:
+
+```python
+CompareModels(train, {"all": "glm", "no region": ("glm", {"without": "Region"})})
+```
+
+To leave a column out of everything, use `exclude` in `LoadData`.
 
 **The distribution** is inferred from the target. Set it with `objective`, which can be `poisson`,
 `gamma`, `tweedie`, `gaussian` or `binary`. A target with a few whole numbers, such as 1 to 5, stops
@@ -188,17 +226,66 @@ and asks for it, because it could be classes, ratings or counts.
 
 ## Testing
 
-`EvaluateModel(model, test)` returns `metrics`, `ae_by(column)`, `lift()`, `plot_ae(column)` and
-`plot_lift()`. The intervals for A/E are approximate, and unreliable for groups with few claims.
+```python
+results = EvaluateModel(model, test)
+results.plot()  # which features fit worst
+results.plot_ae("DrivAge").save("age.png")  # then look at one
+```
+
+| Question | Chart | Numbers |
+| --- | --- | --- |
+| Which features fit worst? | `plot()`, the same as `plot_ae_by_feature()` | `.table` of the chart |
+| Does the model fit across a feature? | `plot_ae(column)` | `ae_by(column)` |
+| Do two features miss together? | `plot_ae_pair(first, second)` | `.table` |
+| Does it still hold? | `plot_over_time()` | `.table` |
+| Does it rank risks well? | `plot_lift()` | `lift()` |
+| Is it right at every level? | `plot_calibration()` | `.table` |
+| How much does it separate risks? | `plot_gini()` | `metrics["gini"]` |
+| Is the distribution right? | `plot_residuals()` | `.table` |
+
+- **A/E** is actual divided by expected, so 1.1 means 10% more than the model expected. If the target can be
+  negative, charts show actual minus expected instead.
+- **The 95% range** is where the true A/E could be, given how much results vary by chance. A faded range
+  includes 1. If customers have several rows and the data names them, the range allows for it.
+- **Titles only name a miss that chance does not explain.** With 20 bands, about one falls outside its range by
+  luck, so a dark range alone proves little.
+- **`plot()`** compares the typical gap in each feature with what chance gives. Name other columns to see what the
+  model should have used, as in `plot_ae_by_feature(["Broker", "State"])`.
+- **`plot_over_time()`** needs a time column. It uses months, or longer periods if there are over 24. Change
+  that with `every="1q"`.
+- **`plot_calibration()`** draws the best curve that never falls, so it needs no bins. If it leaves the band, the
+  model is too high or too low there.
+- **`plot_gini()`** can only be compared between models on the same data. Even a perfect model has a Gini
+  below 1.
+- **`plot_residuals()`** checks more than the average. For claim counts, points above the line at the right mean
+  that repeat claims are more common than Poisson gives. Predictions can still be right on average, but simulated
+  totals would vary too little. It does not apply to yes or no targets.
+
+To choose a feature from a list on one web page, worst first:
+
+```python
+from modelling_toolkit.charts.html import write_page
+
+worst = results.plot().table["feature"]
+write_page("fit.html", {name: results.plot_ae(name) for name in worst}, title="Fit", choose=True)
+```
+
+**To see every feature at once,** use `ae_by_feature()`. `stands_out` marks the groups that are further
+from what was expected than chance would explain. It allows for how many groups there are, so a model that
+is right has about a 5% chance of any.
 
 Use the test set to check the model you chose. The holdout is for one last check, so it needs
 `final=True`, and each use is logged in the cache folder.
+
+`results.save_record("motor_record.md")` writes the data, settings, versions and results to one file, with
+headings for the purpose, limits and sign-off. See [Australian guidance](professional_guidance.md).
 
 ## Scoring new data
 
 `model.predict(frame)` returns the expected total for each row, or the rate with `per_unit=True`. It
 accepts raw data, and warns about absent columns, new categories and values outside the training range,
-which are treated like the nearest one in training.
+which are treated like the nearest one in training. Numbers closer to zero than 1e-100, which are
+almost always corrupt, are read as zero in training and scoring.
 
 `model.save("motor.model")` writes one file, and `LoadModel("motor.model")` reads it on Windows or
 Linux with the same predictions. It contains no pickled code, so loading one does not run anything.

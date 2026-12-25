@@ -15,7 +15,7 @@ and Stata files, install with `pip install -e ".[legacy]"`.
 | --- | --- |
 | Choose the exposure, date or customer column, or have none | `exposure="Years"`, `time=None`, `group="customer_id"` |
 | Leave a column out, or insist on it | `exclude="Cost"`, `keep="broker_id"` |
-| Choose an Excel sheet | `sheet="2024"` |
+| Choose an Excel sheet, when it is not the first | `sheet="2024"` |
 | Treat other text as missing | `null_values=["n/a", "-1"]` |
 | Read 01/02/2024 as 2 January | `day_first=False` |
 
@@ -38,8 +38,42 @@ You are asked, with "Decision needed", about two kinds of column:
 - **An identifier with few values,** such as `broker_id`. It is **left out** until you answer. If you
   keep it, it is used as a category and never as a number.
 
+**A second date,** such as when a claim was reported, is used but pointed out. New rows have later dates
+than any in training, so replace it with the days since the first date. In
+[`claim_triage.py`](../examples/claim_triage.py) that took predictions from 17% too low to within 1%.
+
 Weaker leaks are not asked about. `train.strongest` ranks every feature by how well it predicts
 alone, so read the top of it.
+
+## Looking at the data
+
+Each of these draws one chart, on the data as loaded or after `CleanData`:
+
+| To see | Use |
+| --- | --- |
+| Every column at a glance: shape, range, share missing, distinct values | `data.plot()` |
+| How one column is spread | `data.plot_column("DrivAge")` |
+| How the target moves with one factor, before any model | `data.plot_target("DrivAge")` |
+| Where values are missing, and which columns share their gaps | `data.plot_missing()` |
+| Which features carry the same information | `data.plot_related()` |
+| What has changed between earlier and later rows, or between two sets | `data.plot_mix()`, `train.plot_mix(test)` |
+
+```python
+data.plot_target("Region").save("region.png")
+data.plot_target("DrivAge", bins=20)  # at most 20 bands
+data.plot_column("Cost", log=False)  # a long tail gets a log scale unless you say not to
+data_2024.plot_mix(data_2025, columns=["Region", "DrivAge"])  # two extracts
+```
+
+- **`plot_target` does not allow for other factors.** Young drivers may claim more only because of the cars
+  they drive. Use `plot_ae` and the model's own charts for that. It refuses test and holdout sets, because
+  choices made by looking at them would make the test too kind.
+- **`plot_related` gives no direction,** and no range. It is 0 for unrelated columns and 1 where one gives the
+  other. Two features above about 0.9 share the credit for whatever they predict.
+- **`plot_mix` without another set** splits the rows at the middle of the date column.
+- **Values far beyond the rest** are left off a histogram so that the others can be seen. It says how many.
+
+Every chart takes the options in [charts](charts.md), such as `title=`, `size=` and `labels=`.
 
 ## Refreshing the data
 

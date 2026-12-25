@@ -13,7 +13,6 @@ from modelling_toolkit import (
     CleanData,
     CompareModels,
     EvaluateModel,
-    FitModel,
     LoadData,
     SplitData,
 )
@@ -37,7 +36,7 @@ train, test, holdout = SplitData(data)
 
 comparison = CompareModels(train, ["glm", "xgboost"])
 save_chart(comparison.plot_double_lift(), "motor_double_lift")
-frequency = FitModel(train, comparison.best)
+frequency = comparison.fit()
 
 results = EvaluateModel(frequency, test)
 print(results.ae_by("DrivAge"))
@@ -55,7 +54,7 @@ large_loading = trained_on["ClaimAmount"].sum() / with_claims["Cost"].sum()
 
 # Look at the verdict. If nothing clearly beats "mean", an average cost is a reasonable choice.
 severity_comparison = CompareModels(severity_data, ["glm", "xgboost"])
-severity = FitModel(severity_data, severity_comparison.best)
+severity = severity_comparison.fit()
 
 # %% Price: the two together, checked on policies that neither model has seen
 priced = test.frame.with_columns(

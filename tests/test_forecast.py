@@ -217,7 +217,7 @@ def test_chronos_joins_the_others(monthly, monkeypatch):
         ({"methods": "prophet"}, "No method called 'prophet'"),
         ({"methods": []}, "at least one method"),
         ({"every": "2w"}, "every must be one of"),
-        ({"by": "State"}, "not in the data: State"),
+        ({"by": "State"}, r"Not in the data: .'State'"),
         ({"by": "Claims"}, "by cannot use Claims"),
         ({"horizon": 0}, "at least 1"),
         ({"level": 95}, "between 0.5 and 0.99"),

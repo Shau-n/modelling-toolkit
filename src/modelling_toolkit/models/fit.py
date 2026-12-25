@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import datetime as dt
+import json
+import platform
 from collections.abc import Callable
 from dataclasses import replace
 from functools import partial
@@ -10,12 +13,19 @@ from typing import Any
 import numpy as np
 import polars as pl
 
-from modelling_toolkit.core.cache import run_stage, this_system
+from modelling_toolkit.core.cache import LIBRARIES, library_version, run_stage, this_system
+from modelling_toolkit.core.checks import expect_columns, expect_dataset
 from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.core.settings import announce, settings
 from modelling_toolkit.data.split import at_random, by_group, latest
 from modelling_toolkit.models.encoding import encode, learn_encoding
-from modelling_toolkit.models.engines import Task, find_engine, libraries_for, read_specification
+from modelling_toolkit.models.engines import (
+    COLUMN_CHOICES,
+    Task,
+    find_engine,
+    libraries_for,
+    read_specification,
+)
 from modelling_toolkit.models.feature_search import find_features
 from modelling_toolkit.models.features import Feature, as_column, parse
 from modelling_toolkit.models.metrics import summarise
@@ -37,6 +47,8 @@ VALIDATION_FOLDS = 5
 LATEST_SHARE = 0.15
 FEATURE_FOLDS = 5
 _FEATURE_SEED_OFFSET = 3  # the splits, early stopping and CompareModels use 0 to 2
+# Columns of ``terms`` that are in units of the target when effects add up instead of multiplying
+_AMOUNTS = ("coefficient", "std_error", "glm_coefficient", "varies_from", "varies_to")
 
 
 def FitModel(
@@ -66,7 +78,8 @@ def FitModel(
         objective: "poisson", "gamma", "tweedie", "gaussian" or "binary". The default is
             inferred from the target.
         tweedie_power: the variance power of a tweedie objective.
-        params: settings passed to the library, over the defaults. "glm" and "iblm" also
+        params: which columns to use, with ``{"without": "Region"}`` or ``{"only": ["DrivAge"]}``,
+            and settings passed to the library, over the defaults. "glm" and "iblm" also
             take ``prior_sd``, and those and "gam" take ``knot_quantiles``. Most others average
             ``fits`` models, 5 by default. For boosting, ``n_estimators`` turns off early stopping
             and averaging. All take
@@ -77,6 +90,7 @@ def FitModel(
         seed: the default is ``settings.seed``.
         force: ignore the cache.
     """
+    expect_dataset(train, "FitModel")
     engine, params = read_specification(engine, params)
     wrapper = find_engine(engine)
     if train.roles.target is None:
@@ -85,12 +99,17 @@ def FitModel(
         raise ValueError("This is the holdout set. Fit on the training set.")
     if train.stage == "test":
         announce("Fitting on the test set, so it can no longer be used to compare this model.")
+    choose_columns(train, params)  # stop now if one is misspelt
     seed = settings.seed if seed is None else seed
 
+    libraries = libraries_for(engine, params)
+
     def compute() -> tuple[pl.DataFrame, dict[str, Any], bytes]:
-        return fit_dataset(
+        terms, meta, state = fit_dataset(
             train, engine, objective, tweedie_power=tweedie_power, params=params, seed=seed
         )
+        meta["record"] = _describe_fit(train, params, seed, libraries)
+        return terms, meta, state
 
     inputs = [train.fingerprint, engine, objective, tweedie_power, params, seed, wrapper.source]
     artefact = run_stage(
@@ -98,13 +117,36 @@ def FitModel(
         inputs,
         compute,
         code=CODE,
-        libraries=libraries_for(engine, params),
+        libraries=libraries,
         per_system=True,
         force=force,
     )
     model = Model.from_artefact(artefact)
+    # Identical data shares one saved fit, whatever the file was called.
+    model.meta["record"]["data"] = f"{train.name} ({train.stage})"
     announce(f"{'Reloaded from cache' if artefact.hit else 'Fitted'}: {model!r}")
     return model
+
+
+def _describe_fit(
+    train: Dataset, params: dict[str, Any], seed: int, libraries: tuple[str, ...]
+) -> dict[str, Any]:
+    """What a reader needs to repeat the fit, for ``Evaluation.save_record``."""
+    used = choose_columns(train, params)
+    dropped = {name: "not used in this model" for name in train.features if name not in used}
+    names = ("modelling-toolkit", *dict.fromkeys((*LIBRARIES, *libraries)))
+    return {
+        "data_fingerprint": train.fingerprint,
+        "data_notes": train.notes,
+        "excluded": {name: item.reason for name, item in train.roles.excluded.items()} | dropped,
+        "params": json.loads(json.dumps(params, default=str)),
+        "seed": seed,
+        "fitted_at": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
+        "versions": {
+            "python": platform.python_version(),
+            **{name: library_version(name) for name in names},
+        },
+    }
 
 
 def usable_rows(data: Dataset) -> pl.DataFrame:
@@ -167,6 +209,7 @@ def fit_dataset(
     mean = float(np.average(rate, weights=weight))
 
     params = dict(params)
+    columns = choose_columns(train, params)
     tuned = None
     if (search := params.pop("tuning", None)) not in (None, False):
         from modelling_toolkit.models.tuning import tune  # it fits models with this function
@@ -174,9 +217,11 @@ def fit_dataset(
         tuned = tune(search, train, frame, engine, objective, params, rate, weight, seed)
         params = {**tuned.params, **params}
         notes.append(tuned.note)
+    for name in COLUMN_CHOICES:
+        params.pop(name, None)
     wanted = params.pop("features", [])
     over_map = params.pop("spatial", None)
-    encoding, extra = learn_encoding(frame, train.features)
+    encoding, extra = learn_encoding(frame, columns)
     scale = _scale(objective, rate, weight)
     task = Task(
         inputs=encode(frame, encoding)[0],
@@ -194,9 +239,9 @@ def fit_dataset(
     added: list[Feature] = []
     if wanted:
         folds = partial(_feature_folds, train, frame, seed)
-        added, wider = _add_features(wanted, engine, task, frame, train.features, rate, folds)
+        added, wider = _add_features(wanted, engine, task, frame, columns, rate, folds)
         names = [feature.name for feature in added]
-        encoding, extra = learn_encoding(wider, [*train.features, *names])
+        encoding, extra = learn_encoding(wider, [*columns, *names])
         task = replace(task, encoding=encoding, inputs=encode(wider, encoding)[0])
         extra.append(f"Features added: {', '.join(names) or 'none, because none would help'}.")
     wrapper = find_engine(engine)
@@ -257,7 +302,30 @@ def fit_dataset(
         "open_decisions": train.open_decisions,
         "training_metrics": summarise(objective, rate, expected * balance, weight, mean),
     }
-    return pl.concat([fitted.terms, heights], how="diagonal"), meta, fitted.state
+    terms = pl.concat([fitted.terms, heights], how="diagonal")
+    if objective.link == "identity":  # a relativity needs no scale, but an amount does
+        terms = terms.with_columns(pl.col(set(_AMOUNTS) & set(terms.columns)) * scale)
+    return terms, meta, fitted.state
+
+
+def choose_columns(data: Dataset, params: dict[str, Any]) -> list[str]:
+    """The features to use, after ``only`` and ``without`` in ``params``."""
+    chosen = {name: params.get(name) for name in COLUMN_CHOICES}
+    only, without = (
+        None if names is None else [names] if isinstance(names, str) else list(names)
+        for names in chosen.values()
+    )
+    expect_columns([*(only or []), *(without or [])], data.columns)
+    if only is not None and without is not None:
+        raise ValueError("Pass only= or without=, not both.")
+    if barred := [name for name in only or [] if name not in data.features]:
+        raise ValueError(
+            f"The model may not use {', '.join(barred)}, so only= cannot name it. Look at "
+            "data.profile for the reason, and pass keep= to LoadData to allow it."
+        )
+    if only is not None:
+        return [name for name in data.features if name in only]
+    return [name for name in data.features if name not in (without or [])]
 
 
 def _add_features(

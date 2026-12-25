@@ -9,10 +9,11 @@ import numpy as np
 import polars as pl
 
 from modelling_toolkit.core.cache import LIBRARIES, read_frame, run_stage
+from modelling_toolkit.core.checks import expect_columns, expect_dataset, expect_one_of
 from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.core.settings import announce
 from modelling_toolkit.forecasting import methods as library
-from modelling_toolkit.forecasting.series import PERIODS, Period, prepare
+from modelling_toolkit.forecasting.series import NAMES, PERIODS, Period, prepare
 from modelling_toolkit.forecasting.summaries import score
 
 if TYPE_CHECKING:
@@ -51,7 +52,8 @@ def ForecastSeries(
         data: from ``LoadData``, with a target and a time column.
         horizon: how many periods to forecast. The default is about a year, or 4 weeks of days.
         by: columns that separate one series from another, such as "State".
-        every: the length of a period: "1d", "1w", "1mo", "1q" or "1y". Inferred by default.
+        every: the length of a period: "day", "week", "month", "quarter" or "year", or "1d", "1w",
+            "1mo", "1q" or "1y". Inferred by default.
         methods: any of "ets", "arima", "theta" and "chronos". With several, the forecast is
             their median.
         level: how often the actual value should fall in the range.
@@ -62,8 +64,10 @@ def ForecastSeries(
         drop_partial: leave out a first or last period that the data only partly covers.
         force: ignore the cache.
     """
+    expect_dataset(data, "ForecastSeries")
     by = [by] if isinstance(by, str) else list(by)
     methods = [methods] if isinstance(methods, str) else list(methods)
+    every = NAMES.get(every, every)
     _check(data, horizon, by, every, methods, level, combine, gaps)
     libraries = [*LIBRARIES]
     if set(methods) - {"chronos"}:
@@ -214,8 +218,7 @@ def _check(data, horizon, by, every, methods, level, combine, gaps) -> None:
         raise ValueError("The data has no target. Pass target= to LoadData.")
     if roles.time is None:
         raise ValueError("The data has no time column. Pass time= to LoadData.")
-    if unknown := [name for name in by if name not in data.columns]:
-        raise ValueError(f"by names columns that are not in the data: {', '.join(unknown)}.")
+    expect_columns(by, data.columns)
     if taken := {*by} & {roles.target, roles.time, roles.exposure, *_RESERVED}:
         raise ValueError(f"by cannot use {', '.join(sorted(taken))}.")
     if not methods or (unknown := [name for name in methods if name not in library.METHODS]):
@@ -227,7 +230,8 @@ def _check(data, horizon, by, every, methods, level, combine, gaps) -> None:
         ("gaps", gaps, (None, "zero", "interpolate")),
     ):
         if value not in allowed:
-            raise ValueError(f"{name} must be one of {', '.join(str(a) for a in allowed if a)}.")
+            options = NAMES if name == "every" else [option for option in allowed if option]
+            expect_one_of(name, value, options)
     if horizon is not None and horizon < 1:
         raise ValueError("horizon must be at least 1.")
     if not 0.5 <= level <= 0.99:

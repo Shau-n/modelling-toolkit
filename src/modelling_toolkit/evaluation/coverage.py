@@ -5,6 +5,7 @@ from __future__ import annotations
 import numpy as np
 import polars as pl
 
+from modelling_toolkit.core.checks import expect_columns
 from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.evaluation.bins import equal_bins, range_label
 from modelling_toolkit.models.quantiles import QuantileModel, pinball_loss
@@ -46,8 +47,7 @@ class QuantileEvaluation:
         Numeric columns with many values are cut into bins with similar numbers of rows. A share
         well below its level means that the quantile is too low for those rows.
         """
-        if column not in self._features:
-            raise ValueError(f"{column!r} is not in the data. Columns: {self._features}")
+        expect_columns([column], self._features)
         values = self.frame[column]
         frame = self.frame.select(
             value=values, **{name: pl.col("actual") <= pl.col(name) for name in self.model.levels}

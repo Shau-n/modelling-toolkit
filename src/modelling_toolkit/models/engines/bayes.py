@@ -33,13 +33,15 @@ CONFIDENCE = np.linspace(0, 1.2, 25)
 
 @engine("bayesian_network")
 class BayesianNetwork(Engine):
+    suits = "How features are connected"
     tunable = {"bins": (4, 20), "prior_rows": (2.0, 200.0)}
+
+    def settings(self) -> set[str]:
+        return {"bins", "prior_rows", "edges"}
 
     def fit(self, task: Task) -> Fitted:
         params = {"bins": BINS, "prior_rows": PRIOR_ROWS, **task.params}
         edges = params.pop("edges", None)
-        if unknown := set(params) - {"bins", "prior_rows"}:
-            raise ValueError(f"Unknown settings for a Bayesian network: {sorted(unknown)}.")
         grid = _grid(task, params["bins"])
         levels = _levels(task.inputs, grid)
         sizes = _sizes(grid)
