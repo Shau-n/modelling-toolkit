@@ -10,6 +10,7 @@ import numpy as np
 import polars as pl
 
 from modelling_toolkit.core.settings import announce, settings
+from modelling_toolkit.reserving.bayes import MOST_PERIODS, Posterior, fit_bayesian
 from modelling_toolkit.reserving.bootstrap import simulate_reserves
 from modelling_toolkit.reserving.methods import (
     Development,
@@ -31,9 +32,12 @@ from modelling_toolkit.reserving.triangles import (
     latest_values,
 )
 
-METHODS = ("chain_ladder", "average_cost", "bornhuetter_ferguson")
+METHODS = ("chain_ladder", "average_cost", "bornhuetter_ferguson", "bayesian")
 _LOOK_BACK = 3
 _FEWEST = 3  # origin periods
+_FEWEST_BAYESIAN = 9  # with fewer, a few extreme simulations pull its average up
+_SETTLED = 1.1  # the usual limit for R-hat
+_SURE = 0.9  # of a change in speed, to mention it
 
 
 def EstimateReserves(
@@ -60,13 +64,17 @@ def EstimateReserves(
               per claim incurred. It needs claim numbers.
             * "bornhuetter_ferguson": later development follows the expected cost, not what has
               been paid so far. It needs exposure.
+            * "bayesian": like the chain ladder, but claims may settle faster or slower over time,
+              and neighbouring periods may be high or low together. **Use it for the range.** It
+              needs 9 to 15 periods, and takes a few seconds.
         expected: for Bornhuetter-Ferguson, the expected cost per unit of exposure, such as a loss
             ratio of 0.65, as one number or by origin period. The default is the data's own average
             (the Cape Cod method).
         inflation: for the average cost, the yearly rate of past and future claims inflation.
         recent: average only this many of the latest periods. The default is all of them.
         tail: growth in cost after the oldest age in the triangle, as 1.02 for 2%.
-        simulations: how many outcomes to simulate around the chain ladder. Use 0 for none.
+        simulations: how many outcomes to simulate, for the chain ladder and the Bayesian model. Use
+            0 for none, which leaves out the Bayesian model.
         seed: the default is ``settings.seed``.
     """
     basis = basis or next((b for b in ("paid", "incurred") if b in triangles.values), None)
@@ -79,7 +87,7 @@ def EstimateReserves(
         raise ValueError("recent must be at least 1.")
     if tail <= 0 or inflation <= -1:
         raise ValueError("tail must be positive, and inflation more than -1.")
-    methods = _choose_methods(methods, triangles)
+    methods = _choose_methods(methods, triangles, basis, simulations)
     notes = [note for note in triangles.notes if note.startswith("Decision needed")]
     if expected is not None:
         if "bornhuetter_ferguson" not in methods:
@@ -87,7 +95,8 @@ def EstimateReserves(
         given = [expected] * len(values) if isinstance(expected, (int, float)) else expected
         expected = align(given, triangles.origins, "expected")
 
-    options = _Options(basis, methods, expected, inflation, recent, tail)
+    seed = settings.seed if seed is None else seed
+    options = _Options(basis, methods, expected, inflation, recent, tail, simulations, seed)
     fitted = _fit(triangles, options)
     development, to_date = fitted.development, latest_values(values)
     # What is owed is always counted from what has been paid, if that is known.
@@ -99,7 +108,7 @@ def EstimateReserves(
             "These are on top of case estimates (IBNR), because there is no paid triangle."
         )
 
-    errors, total_error, simulated = None, None, None
+    errors, total_error, simulated = None, None, {}
     if "chain_ladder" in methods:
         errors, total_error = mack_errors(values, development, fitted.projections["chain_ladder"])
         if nothing := [o for o, v in zip(triangles.origins, to_date, strict=True) if v <= 0]:
@@ -108,14 +117,23 @@ def EstimateReserves(
                 "no reserve there. Use another method for these."
             )
         if simulations:
-            rng = np.random.default_rng(settings.seed if seed is None else seed)
-            simulated = simulate_reserves(values, development, recent, simulations, rng)
-            simulated += to_date - settled
+            rng = np.random.default_rng(seed)
+            found = simulate_reserves(values, development, recent, simulations, rng)
+            simulated["chain_ladder"] = found + to_date - settled
             if (development.factors < 1).any():
                 notes.append(
                     "Cost falls at some ages. The simulation is rougher there, because it assumes "
                     "that variation is in proportion to the amount."
                 )
+    if fitted.posterior is not None:
+        simulated["bayesian"] = fitted.posterior.ultimate * tail - settled
+        if fitted.posterior.mixing > _SETTLED:
+            notes.append(
+                "The Bayesian simulation had not fully settled (R-hat "
+                f"{fitted.posterior.mixing:.2f}), so its range is rough. Try another seed= to see."
+            )
+        if finding := _describe_speed(fitted.posterior):
+            notes.append(finding)
     if "bornhuetter_ferguson" in methods and expected is None:
         notes.append(
             f"Expected cost is {fitted.prior[0]:,.4g} per unit of exposure, the average in this "
@@ -128,17 +146,19 @@ def EstimateReserves(
             "nothing is assumed after it. Pass tail=, such as 1.01, if it goes on."
         )
     elif tail != 1:
-        notes.append(f"The standard error and simulation take the tail of {tail:g} as certain.")
+        notes.append(f"The standard error and simulations take the tail of {tail:g} as certain.")
 
     check = _check(triangles, options)
     reserves = Reserves(
         triangles=triangles,
         basis=basis,
-        summary=_summarise(check, owed, total_error),
+        summary=_summarise(check, owed, total_error, simulated),
         by_origin=_by_origin(triangles, fitted, to_date, settled, owed, errors, simulated),
         check=check,
         simulated=simulated,
         development=development,
+        projected={method: p.values for method, p in fitted.projections.items()},
+        posterior=fitted.posterior,
         average_costs=fitted.averages,
         notes=notes,
     )
@@ -151,9 +171,13 @@ class Reserves:
     """Reserves by method. They are not discounted, and hold no margin or claims expenses.
 
     * ``summary``: one row for each method
-    * ``by_origin``: one row for each origin period, with frequency and average cost if known
+    * ``by_origin``: one row for each origin period, with frequency and average cost if known.
+      ``standard_error`` is Mack's, for the chain ladder. ``enough_75`` is from the Bayesian model,
+      or the chain ladder without it
     * ``check``: what each method would have expected in the latest periods, against what happened
-    * ``simulated``: simulated chain ladder reserves, by simulation and origin period
+    * ``simulated``: for "chain_ladder" and "bayesian", reserves by simulation and origin period
+
+    ``explain()`` puts the results into words, and ``plot()`` and ``plot_development()`` draw them.
     """
 
     triangles: Triangles
@@ -161,9 +185,11 @@ class Reserves:
     summary: pl.DataFrame
     by_origin: pl.DataFrame
     check: pl.DataFrame
-    simulated: np.ndarray | None
+    simulated: dict[str, np.ndarray]
     development: Development
+    projected: dict[str, np.ndarray]  # each completed triangle, before the tail
     average_costs: np.ndarray | None = None
+    posterior: Posterior | None = None
     notes: list[str] = field(default_factory=list)
 
     @property
@@ -179,17 +205,41 @@ class Reserves:
             table = table.with_columns(average_cost=pl.Series(self.average_costs))
         return table
 
-    def percentile(self, level: float) -> float:
-        """The total that is enough in this share of simulations, such as 75 for 75%."""
-        if self.simulated is None:
-            raise ValueError("Nothing was simulated. It needs the chain ladder and simulations.")
-        return float(np.percentile(self.simulated.sum(axis=1), level))
+    def percentile(self, level: float, method: str | None = None) -> float:
+        """The total that is enough in this share of simulations, such as 75 for 75%.
+
+        ``method`` is "bayesian" or "chain_ladder". The default is the Bayesian model
+        if it was fitted.
+        """
+        if not self.simulated:
+            raise ValueError(
+                "Nothing was simulated. It needs the chain ladder or the Bayesian model."
+            )
+        method = method or _best_range(self.simulated)
+        if method not in self.simulated:
+            raise ValueError(f"There are no simulations for {method}, only {list(self.simulated)}.")
+        return float(np.percentile(self.simulated[method].sum(axis=1), level))
+
+    def explain(self) -> str:
+        """What each method did, why they differ and what the range means, in words."""
+        from modelling_toolkit.reserving.explain import explain_reserves
+
+        return explain_reserves(self)
 
     def plot(self):
-        """Reserves by origin period and the simulated total. Returns the matplotlib figure."""
+        """Reserves by origin period, and the total with its range, as a matplotlib figure."""
         from modelling_toolkit.reserving.plot import plot_reserves
 
         return plot_reserves(self)
+
+    def plot_development(self, method: str | None = None):
+        """Each origin period's cost by age, and how a method completes it."""
+        from modelling_toolkit.reserving.plot import plot_development
+
+        method = method or self.summary["method"][0]
+        if method not in self.projected:
+            raise ValueError(f"{method} was not fitted. Choose from {', '.join(self.projected)}.")
+        return plot_development(self, method)
 
     def __repr__(self) -> str:
         rows, origins = self.summary.to_dicts(), self.triangles.origins
@@ -197,20 +247,21 @@ class Reserves:
             f"Reserves for {self.triangles.name!r}, {origins[0]} to {origins[-1]}, from "
             f"{self.basis} cost"
         ]
-        back = self.check["period"].n_unique()
+        looks = dict(self.check.group_by("method").len().iter_rows())
         for row in rows:
             text = f"  {row['method']}: {row['reserve']:,.0f}"
             if row["standard_error"] is not None and row["reserve"]:
                 share = row["standard_error"] / abs(row["reserve"])
                 text += f", standard error {row['standard_error']:,.0f} ({share:.0%})"
             if row["ae"] is not None:
-                text += (
-                    f", A/E {row['ae']:.2f} over the last {back} {PLURAL[self.triangles.period]}"
-                )
+                back, period = looks[row["method"]], self.triangles.period
+                span = period if back == 1 else f"{back} {PLURAL[period]}"
+                text += f", A/E {row['ae']:.2f} over the last {span}"
             lines.append(text)
-        if self.simulated is not None:
+        if self.simulated:
+            source = _best_range(self.simulated)
             lines.append(
-                f"  Simulated chain ladder: {self.percentile(75):,.0f} is enough 75% of the time, "
+                f"  Range ({source}): {self.percentile(75):,.0f} is enough 75% of the time, "
                 f"and {self.percentile(95):,.0f} is enough 95%"
             )
         lines += [f"  note: {note}" for note in self.notes]
@@ -225,6 +276,8 @@ class _Options:
     inflation: float
     recent: int | None
     tail: float
+    simulations: int
+    seed: int
 
 
 @dataclass(frozen=True)
@@ -234,14 +287,19 @@ class _Fitted:
     prior: np.ndarray | None
     claims: np.ndarray | None
     averages: np.ndarray | None
+    posterior: Posterior | None
 
 
-def _choose_methods(methods: Sequence[str] | None, triangles: Triangles) -> tuple[str, ...]:
+def _choose_methods(
+    methods: Sequence[str] | None, triangles: Triangles, basis: str, simulations: int
+) -> tuple[str, ...]:
     lacking = {}
     if "count" not in triangles.values:
         lacking["average_cost"] = "claim numbers: pass count= or claim= to MakeTriangles"
     if triangles.exposure is None:
         lacking["bornhuetter_ferguson"] = "exposure: pass exposure= to MakeTriangles"
+    if (why := _why_not_bayesian(triangles.values[basis])) or not simulations:
+        lacking["bayesian"] = why or "simulations, not 0"
     if methods is None:
         return tuple(method for method in METHODS if method not in lacking)
     methods = (methods,) if isinstance(methods, str) else tuple(dict.fromkeys(methods))
@@ -255,10 +313,18 @@ def _choose_methods(methods: Sequence[str] | None, triangles: Triangles) -> tupl
     return methods
 
 
+def _why_not_bayesian(values: np.ndarray) -> str | None:
+    if min(values.shape) < _FEWEST_BAYESIAN or max(values.shape) > MOST_PERIODS:
+        return f"{_FEWEST_BAYESIAN} to {MOST_PERIODS} periods, of both origin and development"
+    if not (values[~np.isnan(values)] > 0).all():
+        return "running totals that are all above 0"
+    return None
+
+
 def _fit(triangles: Triangles, options: _Options) -> _Fitted:
     values = triangles.values[options.basis]
     development = develop(values, options.recent, options.tail)
-    projections, prior, claims, averages = {}, None, None, None
+    projections, prior, claims, averages, posterior = {}, None, None, None, None
     for method in options.methods:
         if method == "chain_ladder":
             projections[method] = chain_ladder(values, development)
@@ -267,6 +333,13 @@ def _fit(triangles: Triangles, options: _Options) -> _Fitted:
             projections[method], claims, averages = average_cost(
                 values, triangles.values["count"], options.recent, options.tail, growth
             )
+        elif method == "bayesian":
+            if _why_not_bayesian(values):  # when looking back, too little may be left
+                continue
+            rng = np.random.default_rng(options.seed)
+            posterior = fit_bayesian(values, options.simulations, rng)
+            ultimate = posterior.average[:, -1] * options.tail
+            projections[method] = Projection(posterior.average, ultimate)
         else:
             exposure = triangles.exposure
             given = None if options.expected is None else options.expected[: len(values)]
@@ -275,7 +348,19 @@ def _fit(triangles: Triangles, options: _Options) -> _Fitted:
     if claims is None and "count" in triangles.values:
         count = triangles.values["count"]
         claims = chain_ladder(count, develop(count, options.recent)).ultimate
-    return _Fitted(development, projections, prior, claims, averages)
+    return _Fitted(development, projections, prior, claims, averages, posterior)
+
+
+def _describe_speed(posterior: Posterior) -> str | None:
+    faster = float((posterior.speed > 0).mean())
+    if max(faster, 1 - faster) < _SURE:
+        return None
+    way, off = ("faster", "high") if faster > 0.5 else ("slower", "low")
+    return (
+        f"Cost seems to be developing {way} for recent periods "
+        f"({max(faster, 1 - faster):.0%} likely). "
+        f"The other methods ignore that, so they may be too {off}."
+    )
 
 
 def _by_origin(
@@ -285,7 +370,7 @@ def _by_origin(
     settled: np.ndarray,
     owed: dict[str, np.ndarray],
     errors: np.ndarray | None,
-    simulated: np.ndarray | None,
+    simulated: dict[str, np.ndarray],
 ) -> pl.DataFrame:
     values = next(iter(fitted.projections.values())).values
     ages = (~np.isnan(triangles.values[next(iter(triangles.values))])).sum(axis=1)
@@ -296,8 +381,8 @@ def _by_origin(
     columns |= owed
     if errors is not None:
         columns["standard_error"] = errors
-    if simulated is not None:
-        columns["enough_75"] = np.percentile(simulated, 75, axis=0)
+    if simulated:
+        columns["enough_75"] = np.percentile(simulated[_best_range(simulated)], 75, axis=0)
     if fitted.claims is not None:
         columns["claims"] = fitted.claims
         if triangles.exposure is not None:
@@ -344,17 +429,34 @@ def _safe_ratio() -> pl.Expr:
     return pl.when(pl.col("expected") != 0).then(pl.col("actual") / pl.col("expected"))
 
 
+def _best_range(simulated: dict[str, np.ndarray]) -> str:
+    return "bayesian" if "bayesian" in simulated else "chain_ladder"
+
+
 def _summarise(
-    check: pl.DataFrame, owed: dict[str, np.ndarray], total_error: float | None
+    check: pl.DataFrame,
+    owed: dict[str, np.ndarray],
+    total_error: float | None,
+    simulated: dict[str, np.ndarray],
 ) -> pl.DataFrame:
-    totals = pl.DataFrame({
+    totals = {method: draws.sum(axis=1) for method, draws in simulated.items()}
+    errors = {method: float(total.std()) for method, total in totals.items()}
+    if total_error is not None:
+        errors["chain_ladder"] = total_error
+
+    def enough(level: float) -> pl.Series:
+        return pl.Series(
+            [float(np.percentile(totals[m], level)) if m in totals else None for m in owed],
+            dtype=pl.Float64,
+        )
+
+    table = pl.DataFrame({
         "method": list(owed), "reserve": [float(value.sum()) for value in owed.values()],
-        "standard_error": pl.Series(
-            [total_error if method == "chain_ladder" else None for method in owed], dtype=pl.Float64
-        ),
+        "standard_error": pl.Series([errors.get(m) for m in owed], dtype=pl.Float64),
+        "enough_75": enough(75), "enough_95": enough(95),
     })  # fmt: skip
     checked = (
         check.group_by("method").agg(pl.col("actual", "expected").sum())
         .select("method", ae=_safe_ratio())
     )  # fmt: skip
-    return totals.join(checked, on="method", how="left", maintain_order="left")
+    return table.join(checked, on="method", how="left", maintain_order="left")

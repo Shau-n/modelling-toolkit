@@ -24,15 +24,20 @@ reserves.percentile(75)  # enough in 75% of simulations
 reserves.plot().savefig("reserves.png")
 ```
 
-On the motor injury triangles in Berquist and Sherman (1977), with `inflation=0.1`:
+For US motor insurers from 1998 to 2007 (Friedland, 2010, in thousands of dollars):
 
 ```
-  chain_ladder: 31,754, standard error 1,547 (5%), A/E 1.07 over the last 3 years
-  average_cost: 32,387, A/E 1.04 over the last 3 years
-  Simulated chain ladder: 32,697 is enough 75% of the time, and 34,196 is enough 95%
+  chain_ladder: 74,869,788, standard error 1,351,682 (2%), A/E 0.96 over the last 3 years
+  bornhuetter_ferguson: 77,996,181, A/E 0.89 over the last 3 years
+  bayesian: 69,276,539, standard error 2,046,785 (3%), A/E 1.03 over the last year
+  Range (bayesian): 70,567,332 is enough 75% of the time, and 72,722,206 is enough 95%
+  note: Cost seems to be developing faster for recent periods (100% likely). The other methods ignore that, so they may be too high.
 ```
 
-![Reserve by origin year, and the simulated total](images/reserves.png)
+![Reserve by origin year, and the total with its range](images/reserves.png)
+
+Case estimates back up that note. With `basis="incurred"`, which a change in payment speed does not
+affect, all three methods give 71 to 73 million.
 
 Reserves are not discounted, and leave out claims expenses, reinsurance and any risk margin.
 
@@ -43,11 +48,11 @@ Reserves are not discounted, and leave out claims expenses, reinsurance and any 
 | `chain_ladder` | Claims grow from here as they did in the past | Only a triangle | Recent years have little data, or payments have sped up or slowed down |
 | `average_cost` | Each claim costs the average at each age, times the number of claims | Claim numbers | The mix of claims or inflation has changed |
 | `bornhuetter_ferguson` | Later cost follows exposure, not what has been paid so far | Exposure | The expected cost is wrong |
+| `bayesian` | As the chain ladder, but claims may speed up or slow down, and neighbouring years may be high or low together | 9 to 15 periods | There is little data to learn a change from |
 
 **None is best everywhere, so compare them.** Large differences usually sit in the latest years.
 Look at A/E first: each method is fitted to the data as it stood 1, 2 and 3 periods ago, and compared
-with what then happened. `reserves.check` has each period. In the example, `average_cost` had an A/E of
-1.30 until `inflation=0.1` was allowed for.
+with what then happened. `reserves.check` has each period.
 
 - **`expected=`** sets the cost per unit of exposure for Bornhuetter-Ferguson, such as a planned loss
   ratio. Without it, the data's own average is used (the Cape Cod method).
@@ -55,19 +60,53 @@ with what then happened. `reserves.check` has each period. In the example, `aver
 - **`recent=5`** averages only the latest 5 periods.
 - **`tail=1.02`** adds 2% for development after the oldest age. You are asked when it seems to matter.
 
+## Explaining the answer
+
+```python
+print(reserves.explain())  # what each method did, why they differ, and what the range means
+reserves.plot()  # the chart above
+reserves.plot_development()  # cost by age for each year, to see what has changed
+```
+
+![Paid cost by age for each accident year](images/reserve_development.png)
+
+`explain()` for the same data includes:
+
+> Why they differ: bornhuetter_ferguson is 13% above bayesian. The largest part, 3,452,785, is from 2007,
+> where only 41% of the cost is known. The chain ladder multiplies that by 2.4, so a small change in it
+> matters a lot.
+
 ## How far to trust the range
 
-Two things give a range for the chain ladder: Mack's standard error, and a bootstrap that simulates
-other triangles that could have happened. **Both are too narrow for paid cost.** We compared them with
-what 173 US insurer triangles from 1998 to 2007 had cost ten years on:
+**Use the Bayesian range.** We gave each method what was known at the time for 348 US insurer triangles, and
+compared its 90% range with what the claims had cost ten years on. A good range holds 90% of outcomes:
 
-| Basis | Enough 75% of the time, in fact | Enough 95% of the time, in fact |
-| --- | --- | --- |
-| Paid | 69% | 86% |
-| Incurred | 80% | 95% |
+| 90% range | Paid, 1998 to 2007 | Paid, 1988 to 1997 | Incurred, 1998 to 2007 | Incurred, 1988 to 1997 |
+| --- | --- | --- | --- | --- |
+| `chain_ladder` (bootstrap) | 72% | 65% | 82% | 85% |
+| `bayesian` | 95% | 94% | 95% | 90% |
 
-For other liability, the paid figures were 55% and 75%. The range knows nothing about a change in inflation, claims
-handling or the mix of business, so treat it as a minimum.
+The Bayesian average is no more accurate than the chain ladder, only more honest about its error. No range
+allows for something that the data has not seen, such as a new law or a sudden change in inflation.
+
+`percentile()` uses the Bayesian model if it was fitted. Pass `method="chain_ladder"` for the other.
+
+## Using it with a model
+
+Recent claims are still growing, which makes recent years look cheap to a pricing model. Scale them up
+first:
+
+```python
+growth = reserves.by_origin.select(
+    AccidentYear=pl.col("origin").cast(pl.Int64),
+    growth=1 + pl.col("chain_ladder") / pl.col("to_date"),  # for basis="paid"
+)
+claims = claims.join(growth, on="AccidentYear").with_columns(pl.col("Cost") * pl.col("growth"))
+build = BuildModel(claims, target="Cost", exclude="growth")
+```
+
+This gives every claim in a year the same growth. It fixes the level of each year, but not the difference
+between small claims, which settle early, and large ones.
 
 ## Getting data into shape
 
