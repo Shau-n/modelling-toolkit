@@ -1,5 +1,6 @@
 import sys
 from pathlib import Path
+from pkgutil import resolve_name
 
 import numpy as np
 import polars as pl
@@ -18,7 +19,7 @@ from modelling_toolkit import (
     settings,
 )
 from modelling_toolkit.core import cache
-from modelling_toolkit.models import engines
+from modelling_toolkit.models import boosting, engines
 from modelling_toolkit.models.encoding import encode, learn_encoding
 from modelling_toolkit.models.engines import ebm, glm, iblm
 from modelling_toolkit.models.objectives import infer_objective
@@ -192,6 +193,36 @@ def test_fits_with_different_seeds_are_averaged(engine, tmp_path):
     assert both.terms["importance"].sum() == pytest.approx(1)
     travelled = LoadModel(both.save(tmp_path / "m"))
     assert travelled.predict(frame).to_list() == both.predict(frame).to_list()
+
+
+@pytest.mark.parametrize(
+    ("engine", "library"),
+    [
+        ("xgboost", "xgboost.train"),
+        ("iblm", "xgboost.train"),
+        ("lightgbm", "lightgbm.train"),
+        ("catboost", "catboost.CatBoost.fit"),
+    ],
+)
+def test_trees_are_only_fitted_again_when_every_fit_leaves_out_the_same_rows(
+    engine, library, monkeypatch
+):
+    """That is one fit alone, or any number with dates, when the latest rows are left out."""
+    monkeypatch.setattr(boosting, "MANY_ROWS", 600)
+    frame, _ = simulate("gaussian", 600)
+    days = pl.date_range(pl.date(2024, 1, 1), pl.date(2025, 8, 22), eager=True)
+    dated = frame.with_columns(date=days)
+    calls = []
+    train = resolve_name(library)
+    monkeypatch.setattr(library, lambda *a, **k: calls.append(1) or train(*a, **k))
+    for data, fits, expected in ((frame, 2, 2), (frame, 1, 2), (dated, 2, 4)):
+        calls.clear()
+        model = FitModel(LoadData(data, "y"), engine, params={"fits": fits})
+        assert (model.meta["info"].get("fits", 1), len(calls)) == (fits, expected)
+    monkeypatch.setattr(boosting, "MANY_ROWS", 601)
+    calls.clear()
+    FitModel(LoadData(frame, "y"), engine, params={"fits": 2}, force=True)
+    assert len(calls) == 4, "on little data, every row is worth a second fit"
 
 
 def test_boosting_averages_five_fits_unless_trees_are_fixed():
