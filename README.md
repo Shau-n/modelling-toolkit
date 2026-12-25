@@ -105,6 +105,7 @@ Every decision can be overridden. `help(LoadData)` lists the options for a step.
 | [Location](docs/spatial.md) | Smooth over latitude and longitude, and get a relativity for each postcode |
 | [Possible causes](docs/causes.md) | See which columns add information about the target, and which only move with them |
 | [Measure a change](docs/change.md) | See how much a new price or rule moved the target |
+| [Forecasting](docs/forecasting.md) | Forecast claims, premium or a rate by month, quarter or year |
 | [Reserving](docs/reserving.md) | Estimate what is still to be paid on claims that have already happened |
 | [Developing](docs/developing.md) | Change or extend the toolkit |
 | [`motor_pricing.py`](examples/motor_pricing.py) | See frequency and severity models combined into a price |
