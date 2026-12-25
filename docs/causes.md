@@ -85,4 +85,4 @@ Other limits:
 - **It uses the 40 features that predict best alone.** With 40, it takes about 35 seconds.
 
 To confirm a cause that matters, use an experiment, such as a randomised price test, or a change
-that affected only some customers.
+that affected only some customers. [`MeasureChange`](change.md) measures either.
