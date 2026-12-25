@@ -61,7 +61,8 @@ def test_ae_tables_add_up(evaluation, column):
     for name in ("actual", "expected"):
         assert table[name].sum() == pytest.approx(frame[name].sum())
     assert table["ae"].to_list() == pytest.approx((table["actual"] / table["expected"]).to_list())
-    assert (table["ae_low"] < table["ae"]).all()
+    assert (table["ae_low"] >= 0).all() and (table["ae_low"] <= table["ae"]).all()
+    assert (table["ae"] < table["ae_high"]).all()
     if column == "Density":
         assert table[column][-1] == "(missing)"
     if column == "DrivAge":
