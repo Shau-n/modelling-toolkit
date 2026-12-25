@@ -177,13 +177,12 @@ class Evaluation:
         if columns is None:
             columns = [name for name in self.model.features if name in self._features]
         about = self._about(options)
-        rows = []
-        for column in columns:
-            table = self._ae_by(column, bins)
-            if about.ratio:
-                table = table.filter(pl.col("expected") > 0)
-            if (row := _stray(table, column, about.ratio)) is not None:
-                rows.append(row)
+        tables = {column: self._ae_by(column, bins) for column in columns}
+        if about.ratio:
+            tables = {name: t.filter(pl.col("expected") > 0) for name, t in tables.items()}
+        furthest = _furthest_misses(tables, about.ratio)
+        strays = (_stray(t, name, about.ratio, furthest.get(name)) for name, t in tables.items())
+        rows = [row for row in strays if row is not None]
         if not rows:
             raise ValueError("None of these columns has two or more bands to compare.")
         overall = self.metrics["actual_vs_expected"] if about.ratio else None
@@ -424,10 +423,30 @@ class Evaluation:
         return "\n  ".join([summary + format_metrics(self.metrics), *open_decisions])
 
 
-def _stray(table: pl.DataFrame, column: str, ratio: bool) -> dict[str, Any] | None:
-    """How far the bands of one column stray from expected, and which one strays furthest."""
+def _furthest_misses(tables: dict[str, pl.DataFrame], ratio: bool) -> dict[str, int]:
+    """The row of the furthest clear miss of each column that has one.
+
+    All of the bands are judged together. With ten columns judged one at a time, a model that is
+    right would often have a clear miss in one of them.
+    """
     from modelling_toolkit.charts.words import find_misses
 
+    value = "ae" if ratio else "difference"
+    ranges = [value, f"{value}_low", f"{value}_high"]
+    places = [(name, row) for name, table in tables.items() for row in range(table.height)]
+    if not places:
+        return {}
+    together = pl.concat([table.select(ranges) for table in tables.values()])
+    furthest: dict[str, int] = {}
+    for i in find_misses(*together.get_columns(), none=1 if ratio else 0).clear:
+        furthest.setdefault(*places[i])
+    return furthest
+
+
+def _stray(
+    table: pl.DataFrame, column: str, ratio: bool, furthest: int | None
+) -> dict[str, Any] | None:
+    """How far the bands of one column stray from expected. ``furthest`` is its worst row."""
     if table.height < 2:
         return None
     variance, weight = table["total_variance"].to_numpy(), table["exposure"].to_numpy()
@@ -441,14 +460,11 @@ def _stray(table: pl.DataFrame, column: str, ratio: bool) -> dict[str, Any] | No
     if found is None:
         return None
     value = "ae" if ratio else "difference"
-    outside = find_misses(
-        table[value], table[f"{value}_low"], table[f"{value}_high"], none=1 if ratio else 0
-    ).clear
-    furthest = table.row(outside[0], named=True) if outside else {}
+    worst = {} if furthest is None else table.row(furthest, named=True)
     return {
         "feature": column, "bands": table.height, "typical_gap": found.size,
         "chance_low": found.low, "chance_high": found.high, "beyond": found.beyond,
-        "chance": found.chance, "furthest": furthest.get(column), value: furthest.get(value),
+        "chance": found.chance, "furthest": worst.get(column), value: worst.get(value),
     }  # fmt: skip
 
 

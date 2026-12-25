@@ -30,6 +30,9 @@
   weighted by what is expected and after matching the totals. By chance alone, its square is close to a scaled
   chi-square. In 20,000 simulations, it was beyond the 95% point 5.1% of the time. The order takes off what
   chance gives, so that a feature with many thin groups does not lead for that reason alone.
+- **Its "Furthest clear miss" column judges the bands of all features together.** In 200 simulations each of five
+  kinds of target, at 1,000 and 10,000 rows, with six features and a model that was right, 0% to 5% had a clear
+  miss. Judging each feature on its own gave up to 25%.
 - **The calibration curve is CORP** (Dimitriadis, Gneiting and Jordan, 2021): the best fit that never falls,
   against a band from 1,000 simulated results. A chart with ten bins can hide a miss inside a bin. The title rests on
   one test of the whole curve, not on the band, because the curve touches the band somewhere more than 5% of the
