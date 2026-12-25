@@ -247,10 +247,10 @@ def test_early_stopping_respects_time_and_groups(column):
     data = LoadData(
         pl.DataFrame({column: values[column], "x": x, "y": x + rng.normal(size=3000)}), "y"
     )
-    from modelling_toolkit.models.fit import _validation_rows
+    from modelling_toolkit.models.fit import validation_rows
 
     train, _, _ = SplitData(data)
-    folds = [_validation_rows(train, train.frame, 42, fold) for fold in range(5)]
+    folds = [validation_rows(train, train.frame, 42, fold) for fold in range(5)]
     rows = folds[0]
     if column == "accident_year":
         assert all((fold == rows).all() for fold in folds), "always the latest rows"
