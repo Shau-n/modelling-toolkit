@@ -13,7 +13,7 @@ model.tuned  # {'learning_rate': 0.0608, 'max_depth': 2, ...}, or {} if the defa
 FitModel(train, "xgboost", params=model.tuned)  # the same model, without searching again
 ```
 
-It needs one more package: `uv sync --extra boosting --extra tuning`.
+It needs one more package: `uv sync --inexact --extra tuning`.
 
 ## When it helps
 

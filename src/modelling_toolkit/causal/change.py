@@ -4,13 +4,20 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from datetime import date, datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any, Unpack
 
 import numpy as np
 import polars as pl
 
 from modelling_toolkit.causal.effect import METHODS, Estimate, NotEnoughData, Panel
 from modelling_toolkit.core.cache import read_frame, run_stage
+from modelling_toolkit.core.checks import (
+    did_you_mean,
+    expect_columns,
+    expect_dataset,
+    expect_one_of,
+    read_date,
+)
 from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.core.settings import announce, settings
 from modelling_toolkit.data.split import by_group
@@ -18,11 +25,16 @@ from modelling_toolkit.models.fit import resolve_objective, usable_rows
 from modelling_toolkit.models.model import CODE as MODEL_CODE
 from modelling_toolkit.models.objectives import Objective, as_numbers
 
+if TYPE_CHECKING:
+    from modelling_toolkit.charts.chart import Chart
+    from modelling_toolkit.charts.options import ChartOptions
+
 CODE = (*MODEL_CODE, "causal")
 PERIODS = {"day": "1d", "week": "1w", "month": "1mo", "quarter": "1q", "year": "1y"}
 
 _LEAST_GROUPS = 3
 _POOLS = 50
+_LEAST_POOLS = 10
 _DAYS_IN_YEAR = 365.25
 
 Value = str | float | bool
@@ -63,19 +75,16 @@ def MeasureChange(
         seed: the default is ``settings.seed``.
         force: ignore the cache.
     """
+    expect_dataset(data, "MeasureChange")
     roles = data.roles
     if roles.target is None:
         raise ValueError("The data has no target. Pass target= to LoadData.")
     if roles.time is None:
         raise ValueError("The data has no time column. Pass time= to LoadData.")
-    if period not in PERIODS:
-        raise ValueError(f"period must be one of {tuple(PERIODS)}, not {period!r}.")
-    if method not in ("auto", *METHODS):
-        raise ValueError(f"method must be 'auto' or one of {tuple(METHODS)}, not {method!r}.")
+    expect_one_of("period", period, PERIODS)
+    expect_one_of("method", method, ("auto", *METHODS))
     column, values = _who(affected)
-    for name in (column, unit):
-        if name is not None and name not in data.columns:
-            raise ValueError(f"Not in the data: {name!r}. Columns: {data.columns}")
+    expect_columns([name for name in (column, unit) if name is not None], data.columns)
     if column is None and method not in ("auto", "interrupted_time_series"):
         raise ValueError(f"{method} needs a comparison group. Say who changed with affected=.")
     if method == "auto":
@@ -128,11 +137,11 @@ class ChangeEffect:
         table = pl.DataFrame({"group": list(shares), "share": list(shares.values())})
         return table.sort("share", descending=True)
 
-    def plot(self):
-        """Draw actual against expected over time. Returns the matplotlib figure."""
+    def plot(self, **options: Unpack[ChartOptions]) -> Chart:
+        """Draw actual against expected over time. ``options`` are those of every chart."""
         from modelling_toolkit.causal.plot import plot_change
 
-        return plot_change(self)
+        return plot_change(self, options=options)
 
     def describe(self, numbers: dict[str, float] | None = None) -> str:
         """An effect and its interval in words. The default is the effect of the change."""
@@ -221,7 +230,7 @@ def _measure(
 
     times, start = _periods(frame[roles.time], since, period)
     changed = _match(frame, column, values)
-    names, alone = _units(frame, changed, column, unit, roles.group, seed, notes, method)
+    names, alone = _units(frame, changed, times, column, unit, roles.group, seed, notes, method)
     cells = pl.DataFrame({
         "time": times, "affected": changed, "unit": names, "total": target, "weight": weight,
     })  # fmt: skip
@@ -299,7 +308,8 @@ def _match(frame: pl.DataFrame, column: str | None, values: list[Value]) -> pl.S
         return pl.Series(np.ones(frame.height, dtype=bool))
     levels = frame[column].unique().to_list()
     if unknown := [value for value in values if value not in levels]:
-        raise ValueError(f"{column} has no value {', '.join(map(repr, unknown))}.")
+        hint = did_you_mean(map(str, unknown), [str(level) for level in levels])
+        raise ValueError(f"{column} has no value {', '.join(map(repr, unknown))}.{hint}")
     matching = pl.Series([level for level in levels if level in values], dtype=frame[column].dtype)
     changed = frame[column].is_in(matching.implode())
     if changed.all():
@@ -318,7 +328,7 @@ def _periods(
     if times.dtype not in (pl.Date, pl.Datetime):
         raise ValueError(f"{times.name} must hold dates or numbers, not {times.dtype}.")
     if isinstance(since, str):
-        since = datetime.fromisoformat(since)
+        since = read_date("since", since)
     if not isinstance(since, date):
         raise ValueError(f"{times.name} holds dates, so since= must be one, such as '2024-07-01'.")
     since = since.date() if isinstance(since, datetime) else since
@@ -332,6 +342,7 @@ def _periods(
 def _units(
     frame: pl.DataFrame,
     changed: pl.Series,
+    times: pl.Series,
     column: str | None,
     unit: str | None,
     group: str | None,
@@ -341,7 +352,8 @@ def _units(
 ) -> tuple[pl.Series, str | None]:
     """What each row belongs to, and the name of the column that says so (None for single rows).
 
-    Many small units are pooled at random, so that each pool has enough data for a rate.
+    Many small units are pooled at random, so that each pool has enough data for a rate. With few
+    rows in each period, they are not single results but totals, so each side is one unit.
     """
     if method == "interrupted_time_series":
         return pl.Series(["all"] * frame.height), None
@@ -354,6 +366,14 @@ def _units(
                 f"Synthetic control needs several comparison groups, and {column} has too few. "
                 "Name a column with more in unit=."
             )
+        rows = pl.DataFrame({"time": times, "changed": changed}).group_by("time", "changed").len()
+        rows = int(rows["len"].median())
+        if alone is None and rows < _LEAST_POOLS:
+            notes.append(
+                "There are few rows for each period, so the interval comes from how far the two "
+                "sides drifted apart from period to period before the change."
+            )
+            return pl.Series(["all"] * frame.height), None
         if not enough:
             notes.append(
                 f"There are too few comparison groups in {column} to see how far apart they drift "
@@ -363,7 +383,8 @@ def _units(
             )
     if alone is None:
         rng = np.random.default_rng(seed)
-        return pl.Series(rng.integers(0, _POOLS, frame.height)).cast(pl.String), None
+        pools = min(_POOLS, rows)
+        return pl.Series(rng.integers(0, pools, frame.height)).cast(pl.String), None
     names = frame[alone].cast(pl.String)
     sizes = pl.DataFrame({"name": names, "changed": changed}).group_by("changed")
     if method == "synthetic_control" or sizes.agg(pl.col("name").n_unique())["name"].max() <= 100:

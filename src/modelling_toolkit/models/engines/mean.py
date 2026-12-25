@@ -14,9 +14,12 @@ from modelling_toolkit.models.objectives import Objective
 
 @engine("mean")
 class Mean(Engine):
+    suits = "No factors, the score to beat"
+
+    def settings(self) -> tuple[str, ...]:
+        return ()
+
     def fit(self, task: Task) -> Fitted:
-        if task.params:
-            raise ValueError(f"The mean model has no settings, but was given {list(task.params)}.")
         mean = float(np.average(task.target, weights=task.weight))
         return Fitted(json.dumps(mean).encode(), pl.DataFrame({"mean": [mean]}))
 

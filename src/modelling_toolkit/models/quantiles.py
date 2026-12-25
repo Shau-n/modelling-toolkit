@@ -14,12 +14,19 @@ import numpy as np
 import polars as pl
 
 from modelling_toolkit.core.cache import run_stage, this_system
+from modelling_toolkit.core.checks import as_frame, expect_dataset
 from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.core.settings import announce, settings
 from modelling_toolkit.models.boosting import join_states, separate_states
 from modelling_toolkit.models.encoding import encode, learn_encoding
-from modelling_toolkit.models.engines import EXTRAS, Task, find_engine
-from modelling_toolkit.models.fit import usable_rows, validation_rows
+from modelling_toolkit.models.engines import (
+    COLUMN_CHOICES,
+    EXTRAS,
+    Task,
+    check_settings,
+    find_engine,
+)
+from modelling_toolkit.models.fit import choose_columns, usable_rows, validation_rows
 from modelling_toolkit.models.model import CODE, Model
 from modelling_toolkit.models.objectives import Objective
 
@@ -34,7 +41,7 @@ _FEW_BEYOND = 50
 
 def FitQuantiles(
     train: Dataset,
-    levels: Sequence[float] = (0.5, 0.75, 0.9, 0.95),
+    levels: float | Sequence[float] = (0.5, 0.75, 0.9, 0.95),
     *,
     params: dict[str, Any] | None = None,
     seed: int | None = None,
@@ -50,16 +57,23 @@ def FitQuantiles(
     Args:
         train: the training set from ``SplitData``, usually with one row for each claim.
         levels: the quantiles, between 0 and 1. 0.9 is the amount that 90% of claims fall below.
-        params: XGBoost settings, over the defaults. ``{"fits": 1}`` is about 5 times faster.
+        params: XGBoost settings, over the defaults. ``{"fits": 1}`` is about 5 times faster. It
+            can also choose columns, with ``only`` or ``without`` as in ``FitModel``.
         seed: the default is ``settings.seed``.
         force: ignore the cache.
     """
+    expect_dataset(train, "FitQuantiles")
+    levels = [levels] if isinstance(levels, (int, float)) else levels
     levels = sorted({float(level) for level in levels})
     if not levels or not all(0 < level < 1 for level in levels):
-        raise ValueError("levels must be numbers between 0 and 1, such as [0.5, 0.9].")
+        raise ValueError(
+            "levels must be numbers between 0 and 1, such as [0.5, 0.9]. "
+            "The 90th percentile is 0.9."
+        )
     params = dict(params or {})
     if unsupported := {*EXTRAS, "objective", "quantile_alpha"} & set(params):
         raise ValueError(f"FitQuantiles does not take {', '.join(sorted(unsupported))} in params.")
+    check_settings(ENGINE, params)
     if train.roles.target is None:
         raise ValueError("The data has no target. Pass target= to LoadData.")
     if train.stage == "holdout":
@@ -97,8 +111,7 @@ class QuantileModel(Model):
         """
         if isinstance(data, Dataset):
             data = data.frame
-        frame = data if isinstance(data, pl.DataFrame) else pl.from_pandas(data)
-        found, notes = self.score(frame)
+        found, notes = self.score(as_frame(data))
         for note in notes:
             announce(f"Scoring: {note}")
         return found
@@ -143,7 +156,7 @@ def _fit(
     if not frame[target_name].dtype.is_numeric() or frame[target_name].n_unique() < 3:
         raise ValueError(f"{target_name} is not an amount, so it has no useful quantiles.")
     target = frame[target_name].cast(pl.Float64).to_numpy()
-    notes, features = [], list(train.features)
+    notes, features = [], choose_columns(train, params)
     if exposure is not None:
         features.append(exposure)
         notes.append(f"{exposure} is used as a feature, because quantiles do not scale with it.")
@@ -156,6 +169,7 @@ def _fit(
                 "rough estimate."
             )
 
+    params = {name: value for name, value in params.items() if name not in COLUMN_CHOICES}
     encoding, extra = learn_encoding(frame, features)
     inputs = encode(frame, encoding)[0]
     # Logs need positive amounts. For others, a curve that is close to a log for large amounts.

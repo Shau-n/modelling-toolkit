@@ -71,6 +71,20 @@ def test_editing_the_code_misses(csv, monkeypatch):
     assert LoadData(csv).fingerprint != first.fingerprint
 
 
+def test_editing_a_chart_does_not_miss(tmp_path, monkeypatch):
+    monkeypatch.setattr(cache, "_PACKAGE_ROOT", tmp_path)
+    (tmp_path / "models").mkdir()
+
+    def key_after_editing(name):
+        (tmp_path / "models" / name).write_text("x = 1")
+        return cache.code_fingerprint.__wrapped__(("models",))
+
+    before = key_after_editing("fit.py")
+    for name in ("plot.py", "plots.py", "effect_plots.py"):
+        assert key_after_editing(name) == before
+    assert key_after_editing("plot_data.py") != before
+
+
 def test_whole_pipeline_is_restored_without_reading_data(csv, monkeypatch):
     def run():
         return SplitData(CleanData(LoadData(csv, "ClaimNb")))

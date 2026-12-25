@@ -12,6 +12,7 @@ from typing import Any
 import polars as pl
 
 from modelling_toolkit.core.cache import run_stage
+from modelling_toolkit.core.checks import expect_dataset
 from modelling_toolkit.core.dataset import Dataset, Exclusion, stage_meta
 from modelling_toolkit.core.settings import announce
 from modelling_toolkit.data.profile import profile_frame
@@ -35,6 +36,7 @@ def CleanData(data: Dataset, *, flag_missing: bool = True, force: bool = False) 
         flag_missing: add the missing-value indicators.
         force: ignore the cache.
     """
+    expect_dataset(data, "CleanData")
 
     def compute() -> tuple[pl.DataFrame, dict[str, Any]]:
         return _clean(data, flag_missing)
