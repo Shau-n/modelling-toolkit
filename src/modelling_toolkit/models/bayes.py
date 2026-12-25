@@ -224,18 +224,21 @@ def _from_edges(
     """The features tied to the target, each with the features it depends on.
 
     An arrow into the target is used like one out of it, because a table for every combination of
-    its causes would be mostly empty. Arrows to columns the model does not have, such as a date,
-    are left out.
+    its causes would be mostly empty. What lies behind such a cause says nothing more about the
+    target, so the cause depends only on other features tied to the target. Arrows to columns the
+    model does not have, such as a date, are left out.
     """
     pairs = [(str(a), str(b)) for a, b in edges]
     if not any(target in pair for pair in pairs):
         announce(f"No edge touches {target}, so every row gets the average.")
-    near = [a if b == target else b for a, b in pairs if target in (a, b)]
-    return {
-        name: [a for a, b in pairs if b == name and a in features][:MAX_PARENTS]
-        for name in dict.fromkeys(near)
-        if name in features
-    }
+    causes = {a for a, b in pairs if b == target}
+    near = dict.fromkeys(a if b == target else b for a, b in pairs if target in (a, b))
+
+    def depends_on(name: str) -> list[str]:
+        given = [a for a, b in pairs if b == name and a in features]
+        return [a for a in given if name not in causes or a in near][:MAX_PARENTS]
+
+    return {name: depends_on(name) for name in near if name in features}
 
 
 # --- Tables -------------------------------------------------------------------------------------

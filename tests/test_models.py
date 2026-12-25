@@ -14,6 +14,7 @@ from modelling_toolkit import (
     LoadData,
     LoadModel,
     SplitData,
+    SuggestCauses,
     settings,
 )
 from modelling_toolkit.core import cache
@@ -424,13 +425,31 @@ def test_bayesian_network_matches_the_true_chances(chain):
 
 def test_bayesian_network_uses_the_edges_it_is_given(chain, monkeypatch, capsys):
     data = LoadData(chain, "y")
-    edges = [("cause", "link"), ("link", "y"), ("when", "y")]  # there is no column called when
+    edges = [("cause", "link"), ("y", "link"), ("when", "y")]  # there is no column called when
     model = FitModel(data, "bayesian_network", params={"edges": edges})
     assert model.terms.select("feature", "depends_on").rows() == [("link", "cause")]
+    behind = FitModel(
+        data, "bayesian_network", params={"edges": [("cause", "link"), ("link", "y")]}
+    )
+    assert behind.terms.select("feature", "depends_on").rows() == [("link", "")]
     monkeypatch.setattr(settings, "verbose", True)
     alone = FitModel(data, "bayesian_network", params={"edges": [("cause", "link")]})
     assert "No edge touches y" in capsys.readouterr().out
     assert alone.predict(chain).to_numpy() == pytest.approx(chain["y"].mean(), rel=1e-6)
+
+
+def test_bayesian_network_works_with_suggested_causes():
+    """``a`` acts through ``b``, so knowing how ``b`` came about should not hide its effect."""
+    rng = np.random.default_rng(0)
+    a = rng.normal(size=8000)
+    b = a + rng.normal(size=8000)
+    data = LoadData(pl.DataFrame({"a": a, "b": b, "y": rng.poisson(np.exp(0.5 * b - 1))}), "y")
+    causes = SuggestCauses(data)
+    assert ("b", "y") in causes.edges
+    for edges in (causes.edges, [("a", "b"), ("b", "y")]):
+        model = FitModel(data, "bayesian_network", params={"edges": edges})
+        found = FitModel(data, "bayesian_network").metrics["deviance_explained"]
+        assert model.metrics["deviance_explained"] > 0.9 * found
 
 
 def test_ebm_predicts_as_its_own_library_does(policies, monkeypatch):

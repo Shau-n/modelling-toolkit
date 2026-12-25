@@ -65,7 +65,8 @@ All of them take exposure, and all five distributions. None needs a graphics car
 - **TabM** trains 16 networks at once that share most of their weights. `neural_network` is one plain
   network. Both average five fits. `{"fits": 1}` is about 5 times faster.
 - **The Bayesian network** finds which feature each one depends on, and drops those that add nothing.
-  `params={"edges": [("DrivAge", "BonusMalus"), ("BonusMalus", "Claims")]}` uses your own network.
+  `params={"edges": [("DrivAge", "BonusMalus"), ("BonusMalus", "Claims")]}` uses your own network,
+  and `{"edges": SuggestCauses(train).edges}` the one [suggested from the data](causes.md).
 
 **Licences.** All allow commercial use: InterpretML (EBM) is MIT, TabM and the Kumo code are Apache 2.0,
 and the Kumo weights are OpenMDW 1.1.
