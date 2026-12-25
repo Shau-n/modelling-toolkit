@@ -285,15 +285,17 @@ class Reserves:
 
         return make_provision(self, yields, expenses, level, variation)
 
-    def sensitivity(self) -> pl.DataFrame:
+    def sensitivity(self, *, yields: float | Sequence[float] | None = None) -> pl.DataFrame:
         """How each reserve moves when one assumption changes: inflation, tail, average or cost.
+
+        With ``yields``, as in ``provision``, reserves are discounted and yields change too.
 
         The changes are examples, not limits on what could happen. The Bayesian model is not
         fitted again, so it has no row for a different average.
         """
         from modelling_toolkit.reserving.provision import find_sensitivity
 
-        return find_sensitivity(self)
+        return find_sensitivity(self, yields)
 
     def reconcile(
         self,

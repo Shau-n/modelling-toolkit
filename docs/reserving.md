@@ -46,7 +46,7 @@ adds all but reinsurance.
 
 ```python
 reserves.provision(yields=[0.040, 0.041, 0.042], expenses=0.05)  # one yield for each year ahead
-reserves.sensitivity()  # each reserve after one change at a time
+reserves.sensitivity(yields=0.04)  # each reserve after one change at a time
 ```
 
 `provision` discounts each year's payments, adds claims handling expenses and a margin. The margin is the
@@ -56,7 +56,8 @@ larger of what is enough 75% of the time and half a standard deviation, as APRA'
   of the reserve, that allows for the model being wrong or the world changing.
 - **It is for one class, before reinsurance and diversification.**
 - **Discounting needs a paid triangle.** A tail is taken as paid in the year after the oldest age.
-- **Sensitivities are examples, not limits.**
+- **Write percentages as 0.04,** except `level`, which is 75. Values that look typed the wrong way are refused.
+- **Sensitivities are examples, not limits.** Without `yields`, they are not discounted.
 
 ## Since the last valuation
 
