@@ -120,6 +120,7 @@ Every decision can be overridden. `help(LoadData)` lists the options for a step.
 | --- | --- |
 | [`motor_pricing.py`](examples/motor_pricing.py) | See frequency and severity models combined into a price |
 | [`bank_marketing.py`](examples/bank_marketing.py) | See how one leaked column makes a poor model look excellent |
+| [Charts](docs/charts.md) | Label, highlight, resize, recolour and save any chart |
 | [Developing](docs/developing.md) | Change or extend the toolkit |
 
 The two examples download public data. Run one with `uv run python examples/motor_pricing.py`, or

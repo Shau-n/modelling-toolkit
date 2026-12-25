@@ -16,7 +16,7 @@ from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
 from matplotlib.font_manager import FontProperties
 
-from modelling_toolkit.charts.axes import fit_ticks
+from modelling_toolkit.charts.axes import clear_corner, fit_ticks
 from modelling_toolkit.charts.options import Options
 from modelling_toolkit.charts.style import BODY, INK, MUTED, REST, SMALL, TITLE, palette, rules
 
@@ -29,6 +29,7 @@ _DPI, _NOTEBOOK_DPI = 300, 192  # print needs 300. A notebook shows 96, at twice
 _EDGE, _BELOW_TITLE = 0.12, 0.07  # inches
 _LEADING = 1.1  # space between lines of text, as a multiple of the font's own
 _ABOVE_PANELS = 0.1
+_LEAST_ROOM = 1.2  # inches for the panels, below which nothing can be read
 
 
 def draws(function: Callable[..., Chart]) -> Callable[..., Chart]:
@@ -302,7 +303,7 @@ class Chart:
             )  # fmt: skip
             foot += written.get_window_extent().height / self._figure.dpi + _BELOW_TITLE
         top += _ABOVE_PANELS
-        if height - top - foot < 0.8:
+        if height - top - foot < _LEAST_ROOM:
             raise ValueError(
                 f"A chart {height:g} inches high has no room under its words. Make it taller with "
                 'size=, or remove words with subtitle="".'
@@ -314,7 +315,8 @@ class Chart:
         if self._arranged:
             return
         self._arranged = True
-        self._first.append(lambda: [fit_ticks(self, panel) for panel in self.panels])
+        for step in (fit_ticks, clear_corner):
+            self._first += [partial(step, self, panel) for panel in self.panels]
         with rc_context(self._rules):
             for steps in (self._first, self._last):
                 if steps:

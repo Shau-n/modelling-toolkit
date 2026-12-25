@@ -92,3 +92,9 @@ def policies() -> pl.DataFrame:
             "Country": ["AU"] * n,
         }
     ).with_columns(pl.col("Density").fill_nan(None))
+
+
+def pytest_addoption(parser):
+    parser.addoption(
+        "--update-charts", action="store_true", help="approve the charts as they are now drawn"
+    )

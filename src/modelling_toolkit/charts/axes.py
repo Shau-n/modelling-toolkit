@@ -27,6 +27,7 @@ if TYPE_CHECKING:
 
 _APART = 0.6  # extra space before "(missing)", in bands
 _GAP = 0.08  # least space between two labels, in inches
+_PAD = 5  # points between an axis and its labels, as in style.py
 _MOST_LINES = 3
 _LONGEST_ROW = 2.6  # inches for the names of rows, before they wrap
 
@@ -154,6 +155,24 @@ def fit_ticks(chart: Chart, panel: Axes) -> None:
             locator.maxticks = dict.fromkeys(locator.maxticks, ticks)
 
 
+def clear_corner(chart: Chart, panel: Axes) -> None:
+    """Lower the labels along the bottom if the first would touch the lowest one at the side."""
+    boxes = []
+    for axis, limits in ((panel.xaxis, panel.get_xlim()), (panel.yaxis, panel.get_ylim())):
+        low, high = sorted(limits)
+        boxes.append([
+            tick.label1.get_window_extent() for tick in axis.get_major_ticks()
+            if low <= tick.get_loc() <= high and tick.label1.get_visible()
+            and tick.label1.get_text()
+        ])  # fmt: skip
+    into = [min(one.y1, two.y1) - max(one.y0, two.y0) for one in boxes[0] for two in boxes[1]
+            if one.x0 < two.x1 and two.x0 < one.x1]  # fmt: skip
+    if into and max(into) > 0:
+        pad = panel.xaxis.get_tick_params()
+        extra = max(into) * 72 / panel.figure.dpi + 1
+        panel.tick_params(axis="x", pad=pad.get("pad", _PAD) + extra)
+
+
 def ratio_limits(*values: Any, least: float = 1.25, most: float = 20) -> tuple[float, float]:
     """Limits for a log scale of ratios that hold these values, and 1, with some space.
 
@@ -262,6 +281,8 @@ def _fold(name: str, lines: int) -> str:
     words = name.split()
     if lines == 1 or len(words) < 2:
         return name
+    if lines == 2 and words.count("to") == 1 and words[0] != "to":
+        return name.replace(" to ", "\nto ")  # so that every range breaks at the same place
     lines = min(lines, len(words))
     best = min(
         _splits(len(words), lines),
