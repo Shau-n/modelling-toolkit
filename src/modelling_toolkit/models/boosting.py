@@ -14,7 +14,7 @@ import numpy as np
 import polars as pl
 
 from modelling_toolkit.models.encoding import Encoding, Inputs
-from modelling_toolkit.models.engines import Fitted, Task
+from modelling_toolkit.models.engines import Engine, Fitted, Task
 from modelling_toolkit.models.objectives import Objective
 
 FITS = 5
@@ -23,7 +23,7 @@ PATIENCE = 50
 _AVERAGED = b"averaged "
 
 
-class Boosting:
+class Boosting(Engine):
     """Fits a library several times and averages the predictions.
 
     Each fit has its own seed and, unless the data has dates, its own fifth of the rows for early

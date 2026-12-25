@@ -1,10 +1,12 @@
 import sys
+from pathlib import Path
 
 import numpy as np
 import polars as pl
 import pytest
 from sklearn.linear_model import PoissonRegressor
 
+from engine_examples import EXAMPLES
 from modelling_toolkit import (
     CleanData,
     EvaluateModel,
@@ -14,23 +16,12 @@ from modelling_toolkit import (
     SplitData,
     settings,
 )
+from modelling_toolkit.core import cache
 from modelling_toolkit.models import ebm, engines, glm
 from modelling_toolkit.models.encoding import encode, learn_encoding
 from modelling_toolkit.models.objectives import infer_objective
 
-FAST = {
-    "glm": {},
-    "xgboost": {"n_estimators": 60, "learning_rate": 0.1},
-    # Its default of 31 leaves overfits samples this small when the number of trees is fixed.
-    "lightgbm": {"n_estimators": 60, "learning_rate": 0.1, "num_leaves": 10},
-    "catboost": {"n_estimators": 60, "learning_rate": 0.1},
-    "ebm": {"fits": 1},
-    "bayesian_network": {},
-    "neural_network": {"epochs": 12},
-    "tabm": {"epochs": 12, "k": 4, "d_block": 64},
-    "kumo": {"rows": 4000},
-}
-ENGINES = list(FAST)
+ENGINES = [engine for engine in EXAMPLES if engine != "mean"]
 BOOSTING = ["xgboost", "lightgbm", "catboost"]
 
 
@@ -67,15 +58,12 @@ def simulate(objective: str, n: int = 6000) -> tuple[pl.DataFrame, np.ndarray]:
 @pytest.mark.parametrize("objective", ["poisson", "gamma", "tweedie", "gaussian", "binary"])
 def test_recovers_the_true_mean_for_every_objective(engine, objective):
     frame, truth = simulate(objective)
-    model = FitModel(LoadData(frame, "y"), engine, params=FAST[engine])
+    model = FitModel(LoadData(frame, "y"), engine, params=EXAMPLES[engine].quick)
     assert model.objective.name == objective
     rate = model.predict(frame, per_unit=True).to_numpy()
-    # Kumo's stand-in is rough, and sees a sample
-    needed = {"glm": 0.98, "kumo": 0.8}.get(engine, 0.9)
-    assert np.corrcoef(rate, truth)[0, 1] > needed
-    assert model.metrics["actual_vs_expected"] == pytest.approx(
-        1, abs=0.1 if engine == "kumo" else 0.01
-    )
+    assert np.corrcoef(rate, truth)[0, 1] > EXAMPLES[engine].accuracy
+    tolerance = 0.1 if engines.ENGINES[engine].matches_total else 0.01
+    assert model.metrics["actual_vs_expected"] == pytest.approx(1, abs=tolerance)
     assert model.metrics["deviance_explained"] > 0
 
 
@@ -123,7 +111,7 @@ def test_prior_pulls_thin_levels_towards_the_average():
 @pytest.mark.parametrize("engine", ENGINES)
 def test_scores_imperfect_new_data(engine, policies, monkeypatch, capsys):
     train, test, _ = SplitData(CleanData(LoadData(policies, "ClaimNb")))
-    model = FitModel(train, engine, params=FAST[engine])
+    model = FitModel(train, engine, params=EXAMPLES[engine].quick)
     raw = policies.filter(pl.col("IDpol").is_in(test.frame["IDpol"].implode()))
     expected = model.predict(test)
     assert model.predict(raw).to_numpy() == pytest.approx(expected.to_numpy()), "raw = cleaned"
@@ -153,10 +141,13 @@ def test_scores_imperfect_new_data(engine, policies, monkeypatch, capsys):
 @pytest.mark.parametrize("engine", ENGINES)
 def test_models_reload_and_travel(engine, policies, tmp_path, monkeypatch):
     data = CleanData(LoadData(policies, "ClaimNb"))
-    first = FitModel(data, engine, params=FAST[engine])
-    assert FitModel(data, engine, params=FAST[engine], seed=1).fingerprint != first.fingerprint
+    first = FitModel(data, engine, params=EXAMPLES[engine].quick)
+    assert (
+        FitModel(data, engine, params=EXAMPLES[engine].quick, seed=1).fingerprint
+        != first.fingerprint
+    )
     monkeypatch.setattr(type(engines.ENGINES[engine]), "fit", None)
-    again = FitModel(data, engine, params=FAST[engine])
+    again = FitModel(data, engine, params=EXAMPLES[engine].quick)
     travelled = LoadModel(first.save(tmp_path / "out" / "claims.model"))
     for copy in (again, travelled):
         assert repr(copy) == repr(first)
@@ -215,6 +206,23 @@ def test_missing_optional_library_says_how_to_install_it(monkeypatch):
     monkeypatch.setitem(sys.modules, "lightgbm", None)
     with pytest.raises(ImportError, match="--extra boosting"):
         engines.require("lightgbm")
+
+
+def test_every_engine_is_tested_and_documented():
+    assert engines.ENGINES.keys() == EXAMPLES.keys(), "Add an entry to tests/engine_examples.py"
+    guide = (Path(__file__).parents[1] / "docs" / "models.md").read_text(encoding="utf-8")
+    for name in engines.ENGINES:
+        assert f'"{name}"' in FitModel.__doc__, f"Add {name} to the docstring of FitModel"
+        assert f"`{name}`" in guide, f"Add {name} to docs/models.md"
+
+
+@pytest.mark.parametrize("package", ["torch", "tabm"])
+def test_upgrading_any_library_of_an_engine_refits(package, policies, monkeypatch):
+    data, params = LoadData(policies, "ClaimNb"), EXAMPLES["tabm"].tiny
+    before = FitModel(data, "tabm", params=params)
+    original = cache.version
+    monkeypatch.setattr(cache, "version", lambda n: "999" if n == package else original(n))
+    assert FitModel(data, "tabm", params=params).fingerprint != before.fingerprint
 
 
 def test_early_stopping_is_reproducible_and_stops(policies):
@@ -326,10 +334,10 @@ def test_many_evenly_common_codes_need_a_decision_but_amounts_do_not():
 @pytest.mark.parametrize("codes", [(1, 2), (-1, 1), (4.0, 7.0)])
 def test_numeric_class_codes_match_a_yes_no_target(engine, codes, tmp_path):
     frame, _ = simulate("binary")
-    reference = FitModel(LoadData(frame, "y"), engine, params=FAST[engine])
+    reference = FitModel(LoadData(frame, "y"), engine, params=EXAMPLES[engine].quick)
     low, high = codes
     coded = frame.with_columns(y=pl.when(pl.col("y") == "yes").then(high).otherwise(low))
-    model = FitModel(LoadData(coded, "y"), engine, params=FAST[engine])
+    model = FitModel(LoadData(coded, "y"), engine, params=EXAMPLES[engine].quick)
     assert model.objective.name == "binary"
     assert any(f"is '{high:g}'" in note for note in model.meta["notes"])
     assert model.predict(frame).to_list() == pytest.approx(reference.predict(frame).to_list())

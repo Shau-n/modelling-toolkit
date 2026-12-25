@@ -41,16 +41,16 @@ DEFAULTS = {
 class Network(Boosting):
     """Trains one network for each fit. ``Boosting`` averages them."""
 
-    library = "torch"
+    libraries = ("torch", "tabm")
     rounds = "epochs"
     shape: dict[str, Any]
 
     def fit_once(self, task: Task) -> Fitted:
-        torch = require("torch")
+        torch = require("torch", "neural")
         params = {**DEFAULTS, **self.shape, "batch_size": _batch_size(task), **task.params}
         epochs = params.pop("epochs", None)
         if unknown := set(params) - {*DEFAULTS, *SHAPE, "batch_size"}:
-            raise ValueError(f"Unknown settings for {self.library}: {sorted(unknown)}.")
+            raise ValueError(f"Unknown settings for the network: {sorted(unknown)}.")
         design = _design(task)
         columns = _columns(task.inputs, design)
         everything = np.arange(len(task.target))
@@ -85,7 +85,7 @@ class Network(Boosting):
     def predict_once(
         self, state: bytes, inputs: Inputs, encoding: Encoding, objective: Objective
     ) -> np.ndarray:
-        torch = require("torch")
+        torch = require("torch", "neural")
         with np.load(io.BytesIO(state), allow_pickle=False) as saved:
             header = json.loads(str(saved["header"]))
             weights = {name: torch.from_numpy(saved[name]) for name in saved if name != "header"}
@@ -163,7 +163,7 @@ def _columns(inputs: Inputs, design: dict[str, Any]) -> tuple[np.ndarray, np.nda
 
 
 def _build(torch, design: dict[str, Any], params: dict[str, Any]):
-    tabm = require("tabm")
+    tabm = require("tabm", "neural")
     import rtdl_num_embeddings as embeddings
 
     sizes = [*map(len, design["knots"].values()), *(2 for _ in design["flags"])]

@@ -69,7 +69,7 @@ class Model:
                 values, notes = self.score(data.frame, per_unit)
                 return values.to_frame(), {"notes": notes}
 
-            libraries = ("polars", "numpy", find_engine(self.engine).library)
+            libraries = find_engine(self.engine).depends_on
             inputs = [self.fingerprint, data.fingerprint, per_unit]
             artefact = run_stage("predict", inputs, compute, code=CODE, libraries=libraries)
             frame = artefact.frame if artefact.frame is not None else read_frame(artefact.path)

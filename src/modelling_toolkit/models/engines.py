@@ -1,9 +1,10 @@
 """The interface every modelling library is wrapped in.
 
-To add one, write a class with ``library``, ``fit`` and ``predict`` in its own module, decorate it
-with ``@engine("name")`` and import the module at the bottom of this file. Targets arrive per unit
-of exposure and scaled to a typical size of 1 (except counts and classes), so engine defaults do
-not depend on the units of the data.
+To add one, subclass ``Engine`` in its own module, decorate it with ``@engine("name")`` and import
+the module at the bottom of this file. docs/developing.md lists the other steps.
+
+Targets arrive per unit of exposure and scaled to a typical size of 1 (except counts and classes),
+so engine defaults do not depend on the units of the data.
 """
 
 from __future__ import annotations
@@ -12,7 +13,7 @@ import importlib
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from types import ModuleType
-from typing import Any, Protocol
+from typing import Any
 
 import numpy as np
 import polars as pl
@@ -52,23 +53,36 @@ class Fitted:
     info: dict[str, Any] = field(default_factory=dict)
 
 
-class Engine(Protocol):
-    library: str
+class Engine:
+    """What the rest of the toolkit needs to know about a modelling library."""
 
-    def fit(self, task: Task) -> Fitted: ...
+    # Packages, by the names pip knows them by, whose upgrade should refresh cached results
+    libraries: tuple[str, ...] = ()
+    # Slow engines can work out their training figures on a sample of this many rows.
+    checked_rows: int | None = None
+    # True if the engine matches the total itself, so that ``FitModel`` leaves the total alone
+    matches_total = False
+
+    @property
+    def depends_on(self) -> tuple[str, ...]:
+        """Every package that can change a result."""
+        return ("polars", "numpy", *self.libraries)
+
+    def fit(self, task: Task) -> Fitted:
+        raise NotImplementedError
 
     def predict(
         self, state: bytes, inputs: Inputs, encoding: Encoding, objective: Objective
     ) -> np.ndarray:
         """Expected target per unit of exposure, on the scale the engine was given."""
-        ...
+        raise NotImplementedError
 
 
 ENGINES: dict[str, Engine] = {}
 
 
-def engine(name: str) -> Callable[[type], type]:
-    def register(cls: type) -> type:
+def engine(name: str) -> Callable[[type[Engine]], type[Engine]]:
+    def register(cls: type[Engine]) -> type[Engine]:
         ENGINES[name] = cls()
         return cls
 
@@ -81,12 +95,11 @@ def find_engine(name: str) -> Engine:
     return ENGINES[name]
 
 
-def require(module: str) -> ModuleType:
-    """Import an optional library, or say how to install it."""
+def require(module: str, extra: str = "boosting") -> ModuleType:
+    """Import an optional library, or say which extra in pyproject.toml installs it."""
     try:
         return importlib.import_module(module)
     except ImportError as error:
-        extra = "neural" if module in ("sdm", "tabm", "torch") else "boosting"
         raise ImportError(
             f"This engine needs {module}. Install it with: "
             f'uv sync --extra {extra}, or pip install -e ".[{extra}]"'

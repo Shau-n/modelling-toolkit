@@ -71,9 +71,14 @@ def FitModel(
         )
 
     inputs = [train.fingerprint, engine, objective, tweedie_power, params, seed]
-    libraries = ("polars", "numpy", wrapper.library)
     artefact = run_stage(
-        "fit", inputs, compute, code=CODE, libraries=libraries, per_system=True, force=force
+        "fit",
+        inputs,
+        compute,
+        code=CODE,
+        libraries=wrapper.depends_on,
+        per_system=True,
+        force=force,
     )
     model = Model.from_artefact(artefact)
     announce(f"{'Reloaded from cache' if artefact.hit else 'Fitted'}: {model!r}")
@@ -158,7 +163,8 @@ def fit_dataset(
     wrapper = find_engine(engine)
     fitted = wrapper.fit(task)
     # Slow engines are checked on a sample of the training rows.
-    if frame.height > (most := getattr(wrapper, "checked_rows", frame.height)):
+    most = wrapper.checked_rows
+    if most is not None and frame.height > most:
         rows = np.zeros(frame.height, dtype=bool)
         rows[np.random.default_rng(seed).choice(frame.height, most, replace=False)] = True
         inputs, rate, weight = inputs.take(rows), rate[rows], weight[rows]
@@ -166,7 +172,7 @@ def fit_dataset(
     expected = wrapper.predict(fitted.state, inputs, encoding, objective) * scale
     # Make total expected equal total actual on the training data.
     balance = 1.0
-    if objective.link == "log" and not getattr(wrapper, "matches_total", False):
+    if objective.link == "log" and not wrapper.matches_total:
         balance = mean / float(np.average(expected, weights=weight))
 
     meta = {

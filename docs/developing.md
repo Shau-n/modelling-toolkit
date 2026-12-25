@@ -55,7 +55,7 @@ change anywhere flows through to everything after it.
 | `data/derive.py` | `Dataset.with_frame` |
 | `models/objectives.py` | Target distributions, their deviance, and how one is inferred |
 | `models/encoding.py` | What is learned about features, and matching new data to it |
-| `models/engines.py` | The interface for modelling libraries |
+| `models/engines.py` | `Engine`, the interface for modelling libraries, and the list of engines |
 | `models/glm.py`, `xgb.py`, `lgbm.py`, `cat.py`, `mean.py` | The engines. `mean` has no factors |
 | `models/ebm.py`, `kumo.py`, `networks.py`, `bayes.py` | EBM, Kumo Tabular, TabM and the plain neural network, and the Bayesian network |
 | `models/boosting.py` | What the boosting engines share, and averaging of fits |
@@ -95,12 +95,19 @@ does the parsing, so that upgrading it refreshes the cache.
 **A naming convention** (say, your own name for exposure): edit the patterns at the top of
 `data/roles.py`.
 
-**A modelling library:** write a class with `library`, `fit` and `predict`, decorate it with
-`@engine("name")`, and import it at the bottom of `models/engines.py`. Encoding, exposure, scaling,
-balancing, caching, saving and evaluation are done for you. `models/xgb.py` is an example. Then run
-`uv run python tests/reference_models.py --update` to record its first approved results. An engine that
-is slow to score can set `checked_rows`, and one that matches the total itself `matches_total`, as
-`models/kumo.py` does.
+**A modelling library:** it takes one file in `src/`, and tests point out the steps you miss.
+
+1. Subclass `Engine` in a new file in `models/`, with `libraries`, `fit` and `predict`, and decorate it
+   with `@engine("name")`. `models/xgb.py` is an example. Subclass `Boosting` instead to average several
+   fits. Encoding, exposure, scaling, balancing, caching, saving and evaluation are done for you.
+2. Import the file at the bottom of `models/engines.py`.
+3. Add its packages to an extra in `pyproject.toml`, and run `uv lock`.
+4. Add an entry to `tests/engine_examples.py`. Every shared test then covers it.
+5. Name it in the docstring of `FitModel` and in `docs/models.md`.
+6. Record its first results with `uv run python tests/reference_models.py --update`. On Linux,
+   `uv run python tests/test_systems.py name` saves a small model for the check on Windows.
+
+`Engine` also has settings for unusual cases, such as slow scoring. `models/kumo.py` uses them.
 
 **A stage:** write a `compute` function that returns a frame and a metadata dictionary, then call
 `run_stage`. `data/clean.py` is the shortest example.
@@ -146,7 +153,8 @@ the shortest working example. Keep reasons and measurements in "Design choices" 
   belonging to the first group, scaled for the size of each, are its claim rate relative to the average. On 60,002 French policies this explained
   4.8% of deviance from 3,000 rows, against 2.7% when it predicted the claim rate directly.
 - **Kumo's weights are not used in tests.** They are too large to download each time, so a small
-  stand-in with the same interface takes their place.
+  stand-in with the same interface takes their place. To test the real network, on Linux run
+  `REAL_KUMO=1 uv run pytest -k kumo`. Do this before a release and when its library is upgraded.
 - **PyTorch for the CPU.** `uv` takes it from PyTorch's own index, because the build on PyPI for Linux
   brings 5 GB of graphics card libraries. With `pip` on Linux, add
   `--extra-index-url https://download.pytorch.org/whl/cpu`.

@@ -16,7 +16,7 @@ import numpy as np
 import polars as pl
 
 from modelling_toolkit.models.encoding import Encoding, Inputs
-from modelling_toolkit.models.engines import Fitted, Task, engine
+from modelling_toolkit.models.engines import Engine, Fitted, Task, engine
 from modelling_toolkit.models.objectives import Objective
 
 KNOT_QUANTILES = (0.01, 0.1, 0.25, 0.5, 0.75, 0.9, 0.99)
@@ -25,8 +25,8 @@ MISSING = "(missing)"
 
 
 @engine("glm")
-class Glm:
-    library = "glum"
+class Glm(Engine):
+    libraries = ("glum",)
 
     def fit(self, task: Task) -> Fitted:
         import glum

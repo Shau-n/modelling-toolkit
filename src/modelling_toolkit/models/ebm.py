@@ -15,7 +15,7 @@ import numpy as np
 import polars as pl
 
 from modelling_toolkit.models.encoding import Encoding, Inputs
-from modelling_toolkit.models.engines import Fitted, Task, engine, require
+from modelling_toolkit.models.engines import Engine, Fitted, Task, engine, require
 from modelling_toolkit.models.objectives import Objective
 
 FITS = 5
@@ -24,8 +24,8 @@ DEFAULTS = {"interactions": "1x"}
 
 
 @engine("ebm")
-class Ebm:
-    library = "interpret-core"
+class Ebm(Engine):
+    libraries = ("interpret-core",)
 
     def fit(self, task: Task) -> Fitted:
         glassbox = require("interpret.glassbox")

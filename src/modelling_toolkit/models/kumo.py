@@ -25,7 +25,7 @@ import polars as pl
 from modelling_toolkit.core.settings import announce
 from modelling_toolkit.models.boosting import importance_table
 from modelling_toolkit.models.encoding import Encoding, Inputs
-from modelling_toolkit.models.engines import Fitted, Task, engine, require
+from modelling_toolkit.models.engines import Engine, Fitted, Task, engine, require
 from modelling_toolkit.models.objectives import Objective
 
 DEFAULTS = {"rows": 10_000, "size": "small"}
@@ -37,8 +37,8 @@ _LOWEST = 0.02  # the lowest rate it may predict, as a share of the average
 
 
 @engine("kumo")
-class Kumo:
-    library = "structured-data-models"
+class Kumo(Engine):
+    libraries = ("structured-data-models", "torch")
     # Reading the sample beside every row is slow, so training figures come from this many rows.
     checked_rows = 5000
     # It remembers the rows in its sample, so matching the total on training rows would mislead.
@@ -158,8 +158,8 @@ def _array(inputs: Inputs) -> np.ndarray:
 
 def _table(values: np.ndarray, numeric: int):
     """The library's own table, with columns after the first ``numeric`` as categories."""
-    sdm = require("sdm")
-    device = "cuda" if require("torch").cuda.is_available() else "cpu"
+    sdm = require("sdm", "neural")
+    device = "cuda" if require("torch", "neural").cuda.is_available() else "cpu"
     frame = pl.DataFrame(values, schema=[f"x{i}" for i in range(values.shape[1])])
     frame = frame.fill_nan(None).with_columns(pl.nth(range(numeric, frame.width)).cast(pl.Int64))
     kinds = ["numerical"] * numeric + ["categorical"] * (frame.width - numeric)
@@ -170,7 +170,7 @@ def _table(values: np.ndarray, numeric: int):
 @lru_cache(maxsize=1)
 def _prepare(x: bytes, y: bytes, numeric: int, amounts: bool, seed: int, params: str):
     """Read the sample once, and keep the result for the next rows to score."""
-    torch = require("torch")
+    torch = require("torch", "neural")
     settings = json.loads(params)
     y = np.frombuffer(y, dtype=np.float32).reshape(-1, 1)
     x = np.frombuffer(x, dtype=np.float32).reshape(len(y), -1)
@@ -183,7 +183,7 @@ def _prepare(x: bytes, y: bytes, numeric: int, amounts: bool, seed: int, params:
 
 @lru_cache(maxsize=2)
 def _network(task: str, size: str):
-    sdm = require("sdm")
-    device = "cuda" if require("torch").cuda.is_available() else "cpu"
+    sdm = require("sdm", "neural")
+    device = "cuda" if require("torch", "neural").cuda.is_available() else "cpu"
     announce(f"Using Kumo Tabular ({size}), which is downloaded from Hugging Face the first time.")
     return sdm.models.KumoTabular(task=task, size=size, device=device)

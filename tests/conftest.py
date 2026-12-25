@@ -1,3 +1,4 @@
+import os
 from types import SimpleNamespace
 
 import numpy as np
@@ -52,6 +53,9 @@ class StandInNetwork:
 
 @pytest.fixture(autouse=True)
 def no_downloads(monkeypatch):
+    """Set REAL_KUMO=1 to test the real network, as docs/developing.md says to before a release."""
+    if os.environ.get("REAL_KUMO"):
+        return
     monkeypatch.setattr(kumo, "_network", lambda task, size: StandInNetwork(task))
     kumo._prepare.cache_clear()
 

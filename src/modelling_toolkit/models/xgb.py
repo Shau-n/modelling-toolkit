@@ -32,7 +32,7 @@ DEFAULTS = {
 
 @engine("xgboost")
 class XGBoost(Boosting):
-    library = "xgboost"
+    libraries = ("xgboost",)
 
     def fit_once(self, task: Task) -> Fitted:
         import xgboost as xgb

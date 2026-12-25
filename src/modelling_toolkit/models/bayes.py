@@ -19,7 +19,7 @@ import polars as pl
 
 from modelling_toolkit.core.settings import announce
 from modelling_toolkit.models.encoding import Encoding, Inputs
-from modelling_toolkit.models.engines import Fitted, Task, engine
+from modelling_toolkit.models.engines import Engine, Fitted, Task, engine
 from modelling_toolkit.models.objectives import Objective
 
 BINS = 10
@@ -32,9 +32,7 @@ CONFIDENCE = np.linspace(0, 1.2, 25)
 
 
 @engine("bayesian_network")
-class BayesianNetwork:
-    library = "numpy"
-
+class BayesianNetwork(Engine):
     def fit(self, task: Task) -> Fitted:
         params = {"bins": BINS, "prior_rows": PRIOR_ROWS, **task.params}
         edges = params.pop("edges", None)
