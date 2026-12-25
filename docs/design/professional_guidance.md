@@ -13,7 +13,8 @@
   period. A tail goes in the period after the oldest age, which discounts a long one too little.
 - **Sensitivities are few and fixed.** They change inflation, the tail, the averaging and the expected cost. The
   Bayesian model is not fitted again, because each fit takes seconds and its own range covers more.
-- **Protected attributes are noted, not removed.** Using age can be lawful, and removing a column
+- **Protected attributes are noted, not removed.** Those without an insurance exemption get a stronger note, which
+  never says that evidence is enough. Using age can be lawful, and removing a column
   does not remove what stands in for it. It is a note and not a "Decision needed", because no argument settles it.
 - **A model record never replaces a file,** because the user writes in it.
 - **A reconciliation applies the last valuation's assumptions to today's data.** What that leaves is experience, and

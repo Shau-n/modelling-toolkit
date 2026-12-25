@@ -17,3 +17,11 @@
 - **A cause of the target has to pass a chi-squared threshold, not BIC.** With claims simulated on
   20,000 real motor policies, BIC found 76% of the causes and this found 95%, with no false ones. BIC
   asks too much of categories with many levels.
+
+## Charts
+
+- **Links fade by strength, not stability.** On motor and bank data, nearly every link appeared in all 30 halves,
+  so stability would fade almost none of them.
+- **The ranking has no range for strength,** because none is calculated. The share of halves shows how repeatable
+  each finding is.
+- **Titles say "adds information", never "causes".** They name a column only if at least 90% of the halves agree.

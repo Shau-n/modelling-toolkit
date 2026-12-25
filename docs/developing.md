@@ -11,7 +11,13 @@ uv run pytest -n auto  # or leave out -n for a few tests
 uv run ruff check . && uv run ruff format .
 ```
 
-Every pull request runs these on Linux and Windows. `-n auto` runs tests side by side, about twice as fast.
+`-n auto` runs tests side by side, about twice as fast. To run only the tests that your changes can affect,
+committed or not, add `--since main`.
+
+**A pull request runs only the tests it can affect,** on Linux and Windows. A change to reserving runs the
+reserving and chart tests, and a change to the guides runs a few quick ones. `tests/affected.py` works this
+out from what each test imports, so there is no list to keep. A change to `core/`, the libraries or the
+checks runs everything, and so does `main` after each merge. If a test fails there, fix it first.
 
 **If you change a default on purpose,** the reference tests fail until you approve the new results:
 
@@ -36,7 +42,7 @@ file ──> LoadData ──> CleanData ──> SplitData ──> train ──> 
                                         └───────> test ──> EvaluateModel <─┘
 ```
 
-`BuildModel` calls these in order and adds nothing of its own.
+`BuildModel` calls these in order and adds only a summary in words, from `explain.py`.
 
 A `Dataset` is a polars table with two additions: **roles** (target, exposure, time, group,
 excluded) and a **fingerprint**. A stage's fingerprint includes its input's fingerprint, so a
@@ -51,7 +57,9 @@ Imports go one way. The last column says which folders each one uses.
 | **`core/`** | **The cache, `Dataset` and settings** | Nothing else, except `data` inside three `Dataset` methods |
 | `core/cache.py` | Fingerprints, `run_stage`, storage and housekeeping | |
 | `core/dataset.py` | `Dataset`, `Roles` and `Exclusion` | |
+| `core/checks.py` | Messages for wrong inputs and misspelt names, with what was probably meant | |
 | `core/settings.py` | Cache folder, default seed and messages | |
+| `core/show.py` | `show`, which prints a whole table | |
 | **`data/`** | **Loading, cleaning, splitting, and the rules for each column** | `core` |
 | `data/readers.py` | File formats | |
 | `data/parse.py` | Types for data that arrived as text | |
@@ -85,6 +93,7 @@ Imports go one way. The last column says which folders each one uses.
 | `evaluation/record.py` | The model record that `save_record` writes | |
 | `evaluation/bins.py`, `plots.py` | Bins of equal exposure, and charts | |
 | **`workflow.py`** | **`BuildModel`** | `evaluation` |
+| `explain.py` | What `BuildModel` found in words, and its tables as a workbook | |
 | **`causal/`** | **Possible causes, and the effect of a change** | `models`, `data` |
 | `causal/encode.py` | Columns as numbers, and how they vary together in each half of the data | |
 | `causal/graph.py` | The search for a graph, and which of its arrows are settled | |
@@ -117,12 +126,14 @@ Imports go one way. The last column says which folders each one uses.
    the target, which is a matter of fact and not an estimate.
 2. **Every inference is announced and can be overridden.** When the data cannot settle a question,
    ask with a note that starts "Decision needed", and say which arguments answer it.
-3. **Everything that affects a result is in its key.** Pass new options to `run_stage` as inputs.
+3. **A mistake stops at once, and the message says what to do.** Use `core/checks.py` for wrong inputs and
+   names. An option that would be ignored is a mistake too.
+4. **Everything that affects a result is in its key.** Pass new options to `run_stage` as inputs.
    Source code and library versions are included through its `code` and `libraries` arguments. Pass
    `per_system=True` if a library's random numbers differ between Windows and Linux.
-4. **Results are lazy.** A cache hit reads only a small JSON file. The table is read when
+5. **Results are lazy.** A cache hit reads only a small JSON file. The table is read when
    `Dataset.frame` is first used.
-5. **Damaged entries are rebuilt.** A hit checks the metadata and the size of the data file. Damage
+6. **Damaged entries are rebuilt.** A hit checks the metadata and the size of the data file. Damage
    that keeps the size the same is only found on reading, which raises an error that says to use
    `force=True`.
 
@@ -137,14 +148,16 @@ does the parsing, so that upgrading it refreshes the cache.
 
 **A modelling library:** it takes one file in `src/`, and tests point out the steps you miss.
 
-1. Put a new file in `models/engines/`, with a subclass of `Engine` that has `libraries`, `fit` and
-   `predict` and is decorated with `@engine("name")`. It is found automatically. `xgb.py` is an example.
+1. Put a new file in `models/engines/`, with a subclass of `Engine` that has `libraries`, `settings`, `fit`
+   and `predict` and is decorated with `@engine("name")`. It is found automatically. `xgb.py` is an example.
    Subclass `Boosting` instead to average several fits. Encoding, exposure, scaling, balancing, caching,
    saving and evaluation are done for you.
-2. Add its packages to an extra in `pyproject.toml`, and run `uv lock`.
-3. Add an entry to `tests/engine_examples.py`. Every shared test then covers it.
-4. Name it in the docstring of `FitModel` and in `docs/models.md`.
-5. Record its first results with `uv run python tests/reference_models.py --update`. On Linux,
+2. Say what it is for in `suits`, in 30 characters or fewer, and set `readable` if someone can check its
+   terms by hand. `list_engines()` shows both.
+3. Add its packages to an extra in `pyproject.toml`, name it in the engine's `extra`, and run `uv lock`.
+4. Add an entry to `tests/engine_examples.py`. Every shared test then covers it.
+5. Name it in the docstring of `FitModel` and in `docs/models.md`.
+6. Record its first results with `uv run python tests/reference_models.py --update`. On Linux,
    `uv run python tests/test_systems.py name` saves a small model for the check on Windows.
 
 `+ features` and `+ interactions` work with it straight away, and the tests try both on every engine. For
@@ -160,6 +173,9 @@ If it needs another library, list that in `LIBRARIES`.
 
 **A stage:** write a `compute` function that returns a frame and a metadata dictionary, then call
 `run_stage`. `data/clean.py` is the shortest example.
+
+**An example:** add a file to `examples/` and a row to its README. Take public data from `example_data.py`,
+which checks that a download has not changed. All of them run once a week with the audit.
 
 **A guide:** each topic has one file in `docs/`, and one row in the README's tables of guides. Copy the
 warning at the top of this one, then lead with the shortest working example. Keep reasons and

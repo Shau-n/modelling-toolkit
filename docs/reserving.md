@@ -46,7 +46,7 @@ adds all but reinsurance.
 
 ```python
 reserves.provision(yields=[0.040, 0.041, 0.042], expenses=0.05)  # one yield for each year ahead
-reserves.sensitivity()  # each reserve after one change at a time
+reserves.sensitivity(yields=0.04)  # each reserve after one change at a time
 ```
 
 `provision` discounts each year's payments, adds claims handling expenses and a margin. The margin is the
@@ -56,7 +56,8 @@ larger of what is enough 75% of the time and half a standard deviation, as APRA'
   of the reserve, that allows for the model being wrong or the world changing.
 - **It is for one class, before reinsurance and diversification.**
 - **Discounting needs a paid triangle.** A tail is taken as paid in the year after the oldest age.
-- **Sensitivities are examples, not limits.**
+- **Write percentages as 0.04,** except `level`, which is 75. Values that look typed the wrong way are refused.
+- **Sensitivities are examples, not limits.** Without `yields`, they are not discounted.
 
 ## Since the last valuation
 
@@ -80,6 +81,8 @@ new periods. `shortfall` is how far the last estimate now looks too low.
 - **Both need paid triangles.** The Bayesian model gives experience and basis together.
 
 [Australian guidance](professional_guidance.md) says which standards may apply, and what is left to you.
+
+**A full analysis:** [`reserves.py`](../examples/reserves.py).
 
 ## Choosing a method
 
@@ -155,7 +158,7 @@ compared its 90% range with what the claims had cost ten years on. A good range 
 The Bayesian average is no more accurate than the chain ladder, only more honest about its error. On paid
 cost for 1998 to 2007 it also leaned low, with 64% of outcomes above its middle. No range allows for something that the data has not seen, such as a new law or a sudden change in inflation.
 
-`percentile()` uses the Bayesian model if it was fitted. Pass `method="chain_ladder"` for the other.
+`percentile()` takes a percentage, such as 75. It uses the Bayesian model if it was fitted. Pass `method="chain_ladder"` for the other.
 
 ## Using it with a model
 

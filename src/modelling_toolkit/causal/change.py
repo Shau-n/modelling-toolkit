@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from contextlib import suppress
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Any, Unpack
 
@@ -11,6 +12,13 @@ import polars as pl
 
 from modelling_toolkit.causal.effect import METHODS, Estimate, NotEnoughData, Panel
 from modelling_toolkit.core.cache import read_frame, run_stage
+from modelling_toolkit.core.checks import (
+    did_you_mean,
+    expect_columns,
+    expect_dataset,
+    expect_one_of,
+    read_date,
+)
 from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.core.settings import announce, settings
 from modelling_toolkit.data.split import by_group
@@ -27,6 +35,7 @@ PERIODS = {"day": "1d", "week": "1w", "month": "1mo", "quarter": "1q", "year": "
 
 _LEAST_GROUPS = 3
 _POOLS = 50
+_LEAST_POOLS = 10
 _DAYS_IN_YEAR = 365.25
 
 Value = str | float | bool
@@ -67,19 +76,16 @@ def MeasureChange(
         seed: the default is ``settings.seed``.
         force: ignore the cache.
     """
+    expect_dataset(data, "MeasureChange")
     roles = data.roles
     if roles.target is None:
         raise ValueError("The data has no target. Pass target= to LoadData.")
     if roles.time is None:
         raise ValueError("The data has no time column. Pass time= to LoadData.")
-    if period not in PERIODS:
-        raise ValueError(f"period must be one of {tuple(PERIODS)}, not {period!r}.")
-    if method not in ("auto", *METHODS):
-        raise ValueError(f"method must be 'auto' or one of {tuple(METHODS)}, not {method!r}.")
+    expect_one_of("period", period, PERIODS)
+    expect_one_of("method", method, ("auto", *METHODS))
     column, values = _who(affected)
-    for name in (column, unit):
-        if name is not None and name not in data.columns:
-            raise ValueError(f"Not in the data: {name!r}. Columns: {data.columns}")
+    expect_columns([name for name in (column, unit) if name is not None], data.columns)
     if column is None and method not in ("auto", "interrupted_time_series"):
         raise ValueError(f"{method} needs a comparison group. Say who changed with affected=.")
     if method == "auto":
@@ -105,7 +111,9 @@ class ChangeEffect:
     ``effect`` is a share, so -0.1 is 10% lower, if ``is_ratio`` is true. Otherwise it is a
     difference in the average of the target.
 
-    ``periods`` has the actual and expected rate of the affected group in each period.
+    ``periods`` has the actual and expected rate of the affected group in each period. Since the
+    change, ``expected_low`` and ``expected_high`` are the 95% range of what one period would have
+    been without it, and ``so_far_low`` and ``so_far_high`` that of the effect up to that period.
     """
 
     def __init__(self, periods: pl.DataFrame, meta: dict[str, Any]) -> None:
@@ -132,11 +140,65 @@ class ChangeEffect:
         table = pl.DataFrame({"group": list(shares), "share": list(shares.values())})
         return table.sort("share", descending=True)
 
+    @property
+    def build_up(self) -> pl.DataFrame:
+        """The gap between actual and expected in each period, and the gap so far since the change.
+
+        Gaps are in units of the target, such as claims, so they add up. If the target is an
+        average, ``gap`` is a difference in it, and ``so_far`` is the average difference. The
+        ranges are 95%. That of the gap so far is empty until there is something to count.
+        """
+        rate, usual = pl.col("actual_rate"), pl.col("expected_rate")
+        times = pl.col("weight") if self.meta["counted"] else pl.lit(1.0)
+        weight = pl.col("weight").cum_sum()
+        base = (usual * pl.col("weight")).cum_sum() if self.is_ratio else weight
+        base = base if self.meta["counted"] else base / weight
+        gap = (rate - usual) * times
+        so_far = ((rate - usual) * pl.col("weight")).cum_sum()
+        so_far = so_far if self.meta["counted"] else so_far / weight
+        since = self.periods.filter("after").select(
+            "period", so_far=so_far, so_far_low=pl.col("so_far_low") * base,
+            so_far_high=pl.col("so_far_high") * base,
+        )  # fmt: skip
+        return self.periods.select(
+            "period", "after", gap=gap, gap_low=(rate - pl.col("expected_high")) * times,
+            gap_high=(rate - pl.col("expected_low")) * times,
+        ).join(since, on="period", how="left", maintain_order="left")  # fmt: skip
+
+    @property
+    def is_clear(self) -> bool:
+        """Whether the 95% interval leaves out no effect."""
+        return self.low > 0 or self.high < 0
+
+    @property
+    def check_failed(self) -> bool:
+        """Whether the check found an effect before the change, where there cannot be one."""
+        check = self.meta["check"]
+        return check is not None and not check["low"] <= 0 <= check["high"]
+
     def plot(self, **options: Unpack[ChartOptions]) -> Chart:
         """Draw actual against expected over time. ``options`` are those of every chart."""
         from modelling_toolkit.causal.plot import plot_change
 
         return plot_change(self, options=options)
+
+    def plot_build_up(self, **options: Unpack[ChartOptions]) -> Chart:
+        """Draw the gap in each period, and how it added up since the change."""
+        from modelling_toolkit.causal.plot import plot_build_up
+
+        return plot_build_up(self, options=options)
+
+    def plot_check(self, **options: Unpack[ChartOptions]) -> Chart:
+        """Draw the effect beside the check, which looks for one before there was any change."""
+        from modelling_toolkit.causal.plot import plot_check
+
+        return plot_check(self, options=options)
+
+    def plot_comparison(self, **options: Unpack[ChartOptions]) -> Chart:
+        """Draw how much each group counts for in a synthetic control."""
+        from modelling_toolkit.causal.plot import plot_comparison
+
+        return plot_comparison(self, options=options)
 
     def describe(self, numbers: dict[str, float] | None = None) -> str:
         """An effect and its interval in words. The default is the effect of the change."""
@@ -146,7 +208,7 @@ class ChangeEffect:
 
     def __repr__(self) -> str:
         meta = self.meta
-        clear = "" if self.low > 0 or self.high < 0 else ", which could be chance"
+        clear = "" if self.is_clear else ", which could be chance"
         lines = [
             f"Effect of the change in {meta['name']!r} from {meta['since']} on {meta['target']}: "
             f"{self.describe()}{clear}",
@@ -155,8 +217,7 @@ class ChangeEffect:
         if meta["counted"]:
             lines.append(f"  total since then: {_signed(self.total)} against expected")
         if check := meta["check"]:
-            fine = check["low"] <= 0 <= check["high"]
-            verdict = "no clear effect" if fine else "an effect that cannot be real"
+            verdict = "an effect that cannot be real" if self.check_failed else "no clear effect"
             lines.append(
                 f"  check: pretending that it began at {check['since']} finds {verdict}: "
                 f"{self.describe(check)}"
@@ -225,7 +286,7 @@ def _measure(
 
     times, start = _periods(frame[roles.time], since, period)
     changed = _match(frame, column, values)
-    names, alone = _units(frame, changed, column, unit, roles.group, seed, notes, method)
+    names, alone = _units(frame, changed, times, column, unit, roles.group, seed, notes, method)
     cells = pl.DataFrame({
         "time": times, "affected": changed, "unit": names, "total": target, "weight": weight,
     })  # fmt: skip
@@ -243,6 +304,7 @@ def _measure(
     periods = pl.DataFrame({
         "period": labels, "after": np.arange(len(labels)) >= panel.start,
         "actual_rate": actual / size, "expected_rate": found.expected / size, "weight": size,
+        **_ranges(panel, found, actual, size),
     })  # fmt: skip
     if method == "interrupted_time_series" and not found.seasonal:
         notes.append(
@@ -281,6 +343,35 @@ def _check(panel: Panel, method: str, labels: pl.Series) -> dict[str, Any] | Non
         return None
 
 
+def _ranges(
+    panel: Panel, found: Estimate, actual: np.ndarray, size: np.ndarray
+) -> dict[str, pl.Series]:
+    """95% ranges since the change: of each expected rate, and of the effect so far.
+
+    The effect so far is in the same units as the effect, and its last value is the effect.
+    """
+    count, start = len(size), panel.start
+    each, so_far = np.full(count, np.nan), np.full(count, np.nan)
+    for i in range(start, count):
+        for table, first in ((each, i), (so_far, start)):
+            with suppress(NotEnoughData):
+                table[i] = found.reach(slice(first, i + 1))
+    expected, rate = found.expected, found.expected / size
+    after = np.arange(count) >= start
+    gone, base = np.cumsum(actual * after), np.cumsum((expected if panel.ratio else size) * after)
+    if panel.ratio:
+        # Without events there is no ratio to put a range around.
+        ratio = np.divide(gone, base, out=np.full(count, np.nan), where=(gone > 0) & (base > 0))
+        near, far = np.exp(np.minimum(each, 700)), np.exp(np.minimum(so_far, 700))
+        ends = rate / near, rate * near, ratio / far - 1, ratio * far - 1
+    else:
+        gap = np.divide(np.cumsum((actual - expected) * after), base,
+                        out=np.full(count, np.nan), where=after)  # fmt: skip
+        ends = rate - each, rate + each, gap - so_far, gap + so_far
+    names = ("expected_low", "expected_high", "so_far_low", "so_far_high")
+    return {name: pl.Series(end).fill_nan(None) for name, end in zip(names, ends, strict=True)}
+
+
 def _numbers(found: Estimate) -> dict[str, float]:
     return {name: float(getattr(found, name)) for name in ("effect", "low", "high")}
 
@@ -303,7 +394,8 @@ def _match(frame: pl.DataFrame, column: str | None, values: list[Value]) -> pl.S
         return pl.Series(np.ones(frame.height, dtype=bool))
     levels = frame[column].unique().to_list()
     if unknown := [value for value in values if value not in levels]:
-        raise ValueError(f"{column} has no value {', '.join(map(repr, unknown))}.")
+        hint = did_you_mean(map(str, unknown), [str(level) for level in levels])
+        raise ValueError(f"{column} has no value {', '.join(map(repr, unknown))}.{hint}")
     matching = pl.Series([level for level in levels if level in values], dtype=frame[column].dtype)
     changed = frame[column].is_in(matching.implode())
     if changed.all():
@@ -322,7 +414,7 @@ def _periods(
     if times.dtype not in (pl.Date, pl.Datetime):
         raise ValueError(f"{times.name} must hold dates or numbers, not {times.dtype}.")
     if isinstance(since, str):
-        since = datetime.fromisoformat(since)
+        since = read_date("since", since)
     if not isinstance(since, date):
         raise ValueError(f"{times.name} holds dates, so since= must be one, such as '2024-07-01'.")
     since = since.date() if isinstance(since, datetime) else since
@@ -336,6 +428,7 @@ def _periods(
 def _units(
     frame: pl.DataFrame,
     changed: pl.Series,
+    times: pl.Series,
     column: str | None,
     unit: str | None,
     group: str | None,
@@ -345,7 +438,8 @@ def _units(
 ) -> tuple[pl.Series, str | None]:
     """What each row belongs to, and the name of the column that says so (None for single rows).
 
-    Many small units are pooled at random, so that each pool has enough data for a rate.
+    Many small units are pooled at random, so that each pool has enough data for a rate. With few
+    rows in each period, they are not single results but totals, so each side is one unit.
     """
     if method == "interrupted_time_series":
         return pl.Series(["all"] * frame.height), None
@@ -358,6 +452,14 @@ def _units(
                 f"Synthetic control needs several comparison groups, and {column} has too few. "
                 "Name a column with more in unit=."
             )
+        rows = pl.DataFrame({"time": times, "changed": changed}).group_by("time", "changed").len()
+        rows = int(rows["len"].median())
+        if alone is None and rows < _LEAST_POOLS:
+            notes.append(
+                "There are few rows for each period, so the interval comes from how far the two "
+                "sides drifted apart from period to period before the change."
+            )
+            return pl.Series(["all"] * frame.height), None
         if not enough:
             notes.append(
                 f"There are too few comparison groups in {column} to see how far apart they drift "
@@ -367,7 +469,8 @@ def _units(
             )
     if alone is None:
         rng = np.random.default_rng(seed)
-        return pl.Series(rng.integers(0, _POOLS, frame.height)).cast(pl.String), None
+        pools = min(_POOLS, rows)
+        return pl.Series(rng.integers(0, pools, frame.height)).cast(pl.String), None
     names = frame[alone].cast(pl.String)
     sizes = pl.DataFrame({"name": names, "changed": changed}).group_by("changed")
     if method == "synthetic_control" or sizes.agg(pl.col("name").n_unique())["name"].max() <= 100:

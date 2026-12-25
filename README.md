@@ -26,7 +26,7 @@ networks, see [Models](docs/models.md#more-engines).
 Name your data and the column to predict:
 
 ```python
-from modelling_toolkit import BuildModel
+from modelling_toolkit import BuildModel, show
 
 build = BuildModel("motor.csv", target="Claims", exclude="Cost")
 ```
@@ -44,6 +44,9 @@ from 678,013 French motor policies:
 Tested xgboost on motor (test): explains 6.7%, A/E 1.004, normalised Gini 0.346
 ```
 
+It ends with a summary in plain words: how good the model is, where it is weak, and what to do next.
+`build.explain()` returns it again.
+
 "Explains" is the share of deviance removed, compared with a model that has no factors (`mean`).
 
 **Then do three things:**
@@ -57,7 +60,8 @@ Tested xgboost on motor (test): explains 6.7%, A/E 1.004, normalised Gini 0.346
 ```python
 build.results.plot_ae("DrivAge").savefig("age.png")  # actual vs expected by any column
 build.results.plot_lift().savefig("lift.png")  # by predicted level
-build.model.terms  # GLM relativities, or importance
+show(build.model.terms)  # GLM relativities, or importance. show prints every row and column
+build.save_tables("motor.xlsx")  # the summary and every table, for Excel
 
 build.model.predict(new_policies)  # raw data is fine
 build.model.save("motor.model")  # LoadModel reads it on any machine
@@ -70,12 +74,12 @@ Running it again is quick, because each step is reloaded unless its data, option
 `BuildModel` calls these in order. Call them yourself when you want to change something in between:
 
 ```python
-from modelling_toolkit import LoadData, CleanData, SplitData, CompareModels, FitModel, EvaluateModel
+from modelling_toolkit import LoadData, CleanData, SplitData, CompareModels, EvaluateModel
 
 data = LoadData("motor.csv", target="Claims", exclude="Cost")
 train, test, holdout = SplitData(CleanData(data))
 comparison = CompareModels(train, ["glm", "xgboost", "lightgbm"])
-model = FitModel(train, comparison.best)
+model = comparison.fit()  # the best, or name one. The same as FitModel(train, "xgboost")
 results = EvaluateModel(model, test)
 
 EvaluateModel(model, holdout, final=True)  # once, when you have finished choosing
@@ -118,11 +122,9 @@ Every decision can be overridden. `help(LoadData)` lists the options for a step.
 
 | Examples and development | Read it to |
 | --- | --- |
-| [`motor_pricing.py`](examples/motor_pricing.py) | See frequency and severity models combined into a price |
-| [`bank_marketing.py`](examples/bank_marketing.py) | See how one leaked column makes a poor model look excellent |
 | [Charts](docs/charts.md) | Label, highlight, resize, recolour and save any chart |
+| [Worked examples](examples/README.md) | Follow a full analysis on public data, for each area and for several together |
 | [Australian guidance](docs/professional_guidance.md) | See which professional standards and laws may apply, and what is left to you |
 | [Developing](docs/developing.md) | Change or extend the toolkit |
 
-The two examples download public data. Run one with `uv run python examples/motor_pricing.py`, or
-a cell at a time in VS Code.
+**Short of time?** Run `uv run python examples/first_model.py`, then change the file and the target.

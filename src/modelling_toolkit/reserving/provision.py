@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import replace
 from statistics import NormalDist
 from typing import TYPE_CHECKING
@@ -17,8 +17,10 @@ from modelling_toolkit.reserving.triangles import MONTHS, increments, latest_dia
 if TYPE_CHECKING:
     from modelling_toolkit.reserving.estimate import Reserves
 
+# Beyond these, a percentage was probably typed as 4 and not 0.04.
+_MOST_YIELD, _MOST_EXPENSES, _MOST_VARIATION = 0.3, 1, 3
 _LEAST_SPREAD = 0.5  # standard deviations above the mean, the floor in APRA's GPS 340
-_TAIL_CHANGE, _COST_CHANGE, _INFLATION_CHANGE = 0.01, 0.05, 0.01
+_TAIL_CHANGE, _COST_CHANGE, _RATE_CHANGE = 0.01, 0.05, 0.01
 _RECENT = 3
 
 
@@ -59,15 +61,13 @@ def make_provision(
     level: float,
     variation: float | None,
 ) -> pl.DataFrame:
-    if not 0 < level < 100:
-        raise ValueError("level must be between 0 and 100, such as 75.")
-    if expenses < 0 or (variation is not None and variation <= 0):
-        raise ValueError("expenses cannot be negative, and variation must be positive.")
-    if yields is not None and reserves.basis != "paid":
-        raise ValueError(
-            "Discounting needs to know when claims are paid, so use a paid triangle: "
-            'EstimateReserves(..., basis="paid").'
-        )
+    if not 50 <= level < 100:
+        raise ValueError("level is a percentage from 50 to under 100, such as 75.")
+    if not 0 <= expenses < _MOST_EXPENSES:
+        raise ValueError("expenses is a share of claims, such as 0.05 for 5%.")
+    if variation is not None and not 0 < variation <= _MOST_VARIATION:
+        raise ValueError("variation is a share of the reserve, such as 0.12 for 12%.")
+    _check_basis(reserves, yields)
     if variation is None and not reserves.simulated:
         raise ValueError(
             "Nothing was simulated to take a margin from. Pass variation=, your own standard "
@@ -108,11 +108,21 @@ def make_provision(
     return pl.DataFrame(rows)
 
 
+def _check_basis(reserves: Reserves, yields: float | Sequence[float] | None) -> None:
+    if yields is not None and reserves.basis != "paid":
+        raise ValueError(
+            "Discounting needs to know when claims are paid, so use a paid triangle: "
+            'EstimateReserves(..., basis="paid").'
+        )
+
+
 def discount(yields: float | Sequence[float], years: np.ndarray) -> np.ndarray:
     """The value now of 1 paid at each time, from one yield or one for each year ahead."""
     curve = np.atleast_1d(np.asarray(yields, dtype=float))
-    if curve.ndim != 1 or not curve.size or not (np.isfinite(curve) & (curve > -1)).all():
-        raise ValueError("yields must be a rate such as 0.04, or a list with one for each year.")
+    if curve.ndim != 1 or not curve.size or not (np.abs(curve) < _MOST_YIELD).all():
+        raise ValueError(
+            "yields must be a rate such as 0.04 for 4%, or a list with one for each year."
+        )
     return (1 + curve[np.minimum(years.astype(int), curve.size - 1)]) ** -years
 
 
@@ -139,16 +149,34 @@ def _margin_share(
     return float(max(np.percentile(totals, level) / mean - 1, _LEAST_SPREAD * totals.std() / mean))
 
 
-def find_sensitivity(reserves: Reserves) -> pl.DataFrame:
+def find_sensitivity(
+    reserves: Reserves, yields: float | Sequence[float] | None = None
+) -> pl.DataFrame:
     """Each method's reserve after one change at a time."""
     from modelling_toolkit.reserving.estimate import _fit
 
+    _check_basis(reserves, yields)
     options, triangles = reserves.options, reserves.triangles
     values = triangles.values[options.basis]
     settled = latest_values(triangles.values.get("paid", values))
     quick = tuple(method for method in options.methods if method != "bayesian")
-    base = {method: float(reserves.by_origin[method].sum()) for method in options.methods}
     rows = []
+
+    def worth(ahead: np.ndarray, more: float = 0, growth: float = 0) -> float:
+        """The value now, with yields higher by ``more`` and payments growing by ``growth``."""
+        years = years_ahead(reserves, ahead.shape[1])
+        curve = 0 if yields is None else np.asarray(yields, dtype=float) + more
+        return float(ahead.sum(axis=0) @ (discount(curve, years) * (1 + growth) ** years))
+
+    def total(complete: np.ndarray, owed: np.ndarray) -> float:
+        if yields is None:
+            return float(owed.sum())
+        return worth(lay_out_payments(values, complete, owed))
+
+    base = {
+        method: total(reserves.projected[method], reserves.by_origin[method].to_numpy())
+        for method in options.methods
+    }
 
     def add(change: str, method: str, reserve: float) -> None:
         moved = reserve - base[method]
@@ -163,29 +191,27 @@ def find_sensitivity(reserves: Reserves) -> pl.DataFrame:
             return
         fitted = _fit(triangles, replace(options, methods=tuple(methods), **changes))
         for method, projection in fitted.projections.items():
-            add(change, method, float((projection.ultimate - settled).sum()))
-
-    def inflate(rate: float) -> Callable[[str], float]:
-        def reserve(method: str) -> float:
-            ahead = payments_ahead(reserves, method)
-            return float((ahead @ (1 + rate) ** years_ahead(reserves, ahead.shape[1])).sum())
-
-        return reserve
+            add(change, method, total(projection.values, projection.ultimate - settled))
 
     if options.basis == "paid":
-        for rate in (_INFLATION_CHANGE, -_INFLATION_CHANGE):
-            way = "faster" if rate > 0 else "slower"
+        for rate in (_RATE_CHANGE, -_RATE_CHANGE):
             for method in options.methods:
+                ahead = payments_ahead(reserves, method)
+                way = "faster" if rate > 0 else "slower"
                 add(f"future payments grow {abs(rate):.0%} a year {way}", method,
-                    inflate(rate)(method))  # fmt: skip
+                    worth(ahead, growth=rate))  # fmt: skip
+                if yields is not None:
+                    way = "higher" if rate > 0 else "lower"
+                    add(f"yields {abs(rate):.0%} {way}", method, worth(ahead, more=rate))
     for tail in (options.tail + _TAIL_CHANGE, options.tail - _TAIL_CHANGE):
         if tail <= 0:
             continue
-        refit(f"tail of {tail:g}, not {options.tail:g}", quick, tail=tail)
+        change = f"tail of {tail:g}, not {options.tail:g}"
+        refit(change, quick, tail=tail)
         if "bayesian" in options.methods:  # the tail only scales it, so there is no need to refit
             final = reserves.by_origin["bayesian"].to_numpy() + settled
-            scaled = final * tail / options.tail - settled
-            add(f"tail of {tail:g}, not {options.tail:g}", "bayesian", float(scaled.sum()))
+            owed = final * tail / options.tail - settled
+            add(change, "bayesian", total(reserves.projected["bayesian"], owed))
     if options.recent is not None:
         refit(f"all periods, not the latest {options.recent}", quick, recent=None)
     elif len(values) > _RECENT + 1:
@@ -194,5 +220,8 @@ def find_sensitivity(reserves: Reserves) -> pl.DataFrame:
         for change in (_COST_CHANGE, -_COST_CHANGE):
             refit(f"expected cost {change:+.0%}", ["bornhuetter_ferguson"],
                   expected=reserves.expected * (1 + change))  # fmt: skip
-    announce("These changes are examples. They are not the most or least that could happen.")
+    text = "These changes are examples. They are not the most or least that could happen."
+    if yields is None:
+        text += " Pass yields= to see the effect of the discount rate."
+    announce(text)
     return pl.DataFrame(rows)

@@ -16,7 +16,7 @@ from modelling_toolkit.severity.curves import SeverityCurve
 TAIL_SHARE = 0.05
 FEWEST_IN_TAIL = 30
 FEWEST_FOR_TAIL = 100
-_SHAPE_PRIOR = (0.3, 0.25)
+SHAPE_PRIOR = (0.3, 0.25)
 
 # Stops a curve that turns into a simpler one, such as a Pareto with no tail, from running away.
 _LOOSE_PRIOR = 5.0
@@ -121,8 +121,11 @@ def fit_body(claims: Claims, curve: str, start: float) -> Peak | None:
     return _climb(log_likelihood, np.array(first), np.zeros(len(first)), _LOOSE_PRIOR)
 
 
-def fit_tail(claims: Claims, start: float) -> Peak | None:
-    """Fit a generalised Pareto to the part of each claim above ``start``."""
+def fit_tail(claims: Claims, start: float, *, lean: bool = True) -> Peak | None:
+    """Fit a generalised Pareto to the part of each claim above ``start``.
+
+    ``lean=False`` leaves out the lean of the shape towards a typical one.
+    """
     large = claims.where(claims.amount > start)
     excess = large.amount - start
     hidden = np.maximum(large.deductible - start, 0)
@@ -136,7 +139,7 @@ def fit_tail(claims: Claims, start: float) -> Peak | None:
         parts = (unseen - growth) / shape - exact * (growth + log_scale)
         return parts @ large.count
 
-    middle, width = _SHAPE_PRIOR
+    middle, width = SHAPE_PRIOR if lean else (SHAPE_PRIOR[0], _LOOSE_PRIOR)
     size = np.log(np.average(excess, weights=large.count))
     first = np.array([middle, size + np.log(1 - middle)])
     return _climb(log_likelihood, first, np.array([middle, size]), np.array([width, _LOOSE_PRIOR]))
@@ -155,7 +158,7 @@ def _climb(log_likelihood: Callable, first: np.ndarray, middle: np.ndarray, widt
     result = minimize(cost, first, method="Nelder-Mead", options=options)
     if result.fun >= _IMPOSSIBLE:
         return None
-    curvature = _curvature(cost, result.x)
+    curvature = find_curvature(cost, result.x)
     try:
         covariance = np.linalg.inv(curvature)
         np.linalg.cholesky(covariance)
@@ -164,7 +167,7 @@ def _climb(log_likelihood: Callable, first: np.ndarray, middle: np.ndarray, widt
     return Peak(result.x, float(log_likelihood(result.x)), covariance, cost)
 
 
-def _curvature(cost: Callable, at: np.ndarray, step: float = 1e-3) -> np.ndarray:
+def find_curvature(cost: Callable, at: np.ndarray, step: float = 1e-3) -> np.ndarray:
     size = len(at)
     moves = np.eye(size) * step
     found = np.empty((size, size))
