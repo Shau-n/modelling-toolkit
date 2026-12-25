@@ -1,5 +1,8 @@
 # Forecasting
 
+> **Experimental, and mostly written by AI with limited human review.** Check anything you rely on. See the
+> [warning in the README](../README.md).
+
 `ForecastSeries` forecasts a total or a rate over time, such as claims by month, and tests itself on past
 periods.
 
