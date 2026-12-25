@@ -113,9 +113,9 @@ def test_constraints_reach_xgboost(data):
 
 
 def test_a_missing_package_stops_a_comparison_before_it_starts(data, monkeypatch):
-    found = engines.installed_version
+    found = engines.library_version
     monkeypatch.setattr(
-        engines, "installed_version", lambda name: None if name == "catboost" else found(name)
+        engines, "library_version", lambda name: None if name == "catboost" else found(name)
     )
     with pytest.raises(ImportError, match="uv sync --inexact --extra boosting"):
         CompareModels(data, ["glm", "catboost"])

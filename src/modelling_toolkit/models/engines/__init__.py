@@ -21,7 +21,7 @@ from typing import Any
 import numpy as np
 import polars as pl
 
-from modelling_toolkit.core.cache import installed_version
+from modelling_toolkit.core.cache import library_version
 from modelling_toolkit.core.checks import did_you_mean
 from modelling_toolkit.core.settings import settings
 from modelling_toolkit.models import private
@@ -193,7 +193,7 @@ def check_installed(name: str, params: dict[str, Any]) -> None:
     """Stop before anything is fitted if an optional package that will be needed is absent."""
     for library in libraries_for(name, params):
         extra = "tuning" if library == "optuna" else find_engine(name).extra
-        if extra is not None and installed_version(library) is None:
+        if extra is not None and library_version(library) is None:
             raise ImportError(_how_to_install(library, extra))
 
 

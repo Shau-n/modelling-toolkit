@@ -119,7 +119,7 @@ def this_system() -> str:
     return "macOS" if name == "Darwin" else name
 
 
-def installed_version(library: str) -> str | None:
+def library_version(library: str) -> str | None:
     try:
         return version(library)
     except PackageNotFoundError:
@@ -162,7 +162,7 @@ def run_stage(
     ``per_system`` keeps a result for each operating system, for libraries whose random numbers
     differ between them.
     """
-    versions = {name: installed_version(name) for name in libraries}
+    versions = {name: library_version(name) for name in libraries}
     system = [this_system()] if per_system else []
     key = fingerprint(stage, list(inputs), code_fingerprint(code), versions, *system)
     folder = settings.cache_dir / stage / key
