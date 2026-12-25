@@ -17,6 +17,7 @@ from modelling_toolkit.evaluation.compare import CompareModels, Comparison
 from modelling_toolkit.evaluation.evaluate import EvaluateModel, Evaluation
 from modelling_toolkit.models.fit import FitModel
 from modelling_toolkit.models.model import LoadModel, Model
+from modelling_toolkit.models.quantiles import FitQuantiles, QuantileModel
 from modelling_toolkit.reserving.estimate import EstimateReserves, Reserves
 from modelling_toolkit.reserving.triangles import MakeTriangles, Triangles
 from modelling_toolkit.workflow import Build, BuildModel
@@ -34,11 +35,13 @@ __all__ = [
     "EvaluateModel",
     "Evaluation",
     "FitModel",
+    "FitQuantiles",
     "LoadData",
     "LoadModel",
     "MakeTriangles",
     "MeasureChange",
     "Model",
+    "QuantileModel",
     "Reserves",
     "Roles",
     "SplitData",

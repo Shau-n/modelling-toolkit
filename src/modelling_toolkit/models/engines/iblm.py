@@ -13,7 +13,7 @@ from dataclasses import replace
 import numpy as np
 import polars as pl
 
-from modelling_toolkit.models.boosting import Boosting, separate_fits
+from modelling_toolkit.models.boosting import Boosting, separate_states
 from modelling_toolkit.models.encoding import Encoding, Inputs
 from modelling_toolkit.models.engines import Engine, Fitted, Task, engine
 from modelling_toolkit.models.engines.glm import Glm, linear_predictor
@@ -88,7 +88,7 @@ def _corrections(
     ``by_feature`` divides it into SHAP values, one column for each feature and a constant last.
     """
     parts = []
-    for state in separate_fits(trees):
+    for state in separate_states(trees):
         booster, matrix = read(state, inputs, encoding)
         parts.append(
             booster.predict(matrix, output_margin=not by_feature, pred_contribs=by_feature)
