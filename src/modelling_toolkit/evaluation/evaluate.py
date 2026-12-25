@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 from collections.abc import Sequence
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Unpack
 
 import numpy as np
@@ -420,6 +421,16 @@ class Evaluation:
             found, distribution=self.model.objective.name, about=self._about(options),
             options=options,
         )  # fmt: skip
+
+    def save_record(self, path: str | Path) -> Path:
+        """Write a record of the data, the model and these results, for you to complete.
+
+        It is a Markdown file with headings for what only you can say, such as the purpose, the
+        limits and who checked it. An existing file is never replaced.
+        """
+        from modelling_toolkit.evaluation.record import write_record
+
+        return write_record(self, Path(path))
 
     def _about(self, options: ChartOptions) -> About:
         """What charts call things, using any readable names."""

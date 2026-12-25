@@ -39,7 +39,47 @@ For US motor insurers from 1998 to 2007 (Friedland, 2010, in thousands of dollar
 Case estimates back up that note. With `basis="incurred"`, which a change in payment speed hardly
 affects, all three methods give 71 to 73 million.
 
-Reserves are not discounted, and leave out claims expenses, reinsurance and any risk margin.
+Reserves are not discounted, and leave out claims expenses, reinsurance and any risk margin. The next section
+adds all but reinsurance.
+
+## From a reserve to a provision
+
+```python
+reserves.provision(yields=[0.040, 0.041, 0.042], expenses=0.05)  # one yield for each year ahead
+reserves.sensitivity()  # each reserve after one change at a time
+```
+
+`provision` discounts each year's payments, adds claims handling expenses and a margin. The margin is the
+larger of what is enough 75% of the time and half a standard deviation, as APRA's GPS 340 sets for the minimum.
+
+- **The margin only knows this triangle.** Pass `variation=0.15` to use your own standard deviation, as a share
+  of the reserve, that allows for the model being wrong or the world changing.
+- **It is for one class, before reinsurance and diversification.**
+- **Discounting needs a paid triangle.** A tail is taken as paid in the year after the oldest age.
+- **Sensitivities are examples, not limits.**
+
+## Since the last valuation
+
+```python
+previous = EstimateReserves(
+    triangles.before(1)
+)  # or the reserves you kept, with the options used then
+reserves.reconcile(previous, yields=0.045, previous_yields=0.040)
+```
+
+`reserves.plot_reconciliation(previous)` draws one method's change as a waterfall. It calls
+`basis` "New assumptions".
+
+For each method this splits the change into interest, expected payments, experience, basis, discount rates and
+new periods. `shortfall` is how far the last estimate now looks too low.
+
+- **`experience`** keeps the last assumptions and changes only the data. **`basis`** is the effect of new
+  assumptions, including factors that moved because the data did.
+- **Payments that differ from plan are separate:** compare `actual_payments` with `expected_payments`.
+- **`before(1)` uses today's data,** so it misses corrections to past payments. Reserves you kept do not.
+- **Both need paid triangles.** The Bayesian model gives experience and basis together.
+
+[Australian guidance](professional_guidance.md) says which standards may apply, and what is left to you.
 
 ## Choosing a method
 
@@ -57,7 +97,7 @@ with what then happened. `reserves.check` has each period. The Bayesian model on
 - **`expected=`** sets the cost per unit of exposure for Bornhuetter-Ferguson, such as a planned loss
   ratio. Without it, the data's own average is used (the Cape Cod method).
 - **`basis="incurred"`** projects incurred cost instead of paid.
-- **`recent=5`** averages only the latest 5 periods.
+- **`recent=5`** averages only the latest 5 periods. The Bayesian model, and so the range, still uses them all.
 - **`tail=1.02`** adds 2% for development after the oldest age. You are asked when it seems to matter.
 
 ## Explaining the answer
@@ -88,6 +128,7 @@ reserves.plot_development()  # cost by age for each year, to see what has change
 | Does the chain ladder miss a pattern? | `reserves.plot_residuals()` |
 | Which growth factors matter most? | `reserves.plot_factors()` |
 | Did past estimates hold? | `reserves.plot_past()` |
+| Why did the reserve move? | `reserves.plot_reconciliation(previous)` |
 
 - **In `plot_growth()`, a diagonal is a calendar year.** Faster payments, inflation or a new way of handling
   claims shows up as a stripe along it. Unusual ones are outlined. If you see one, ask what happened
@@ -147,12 +188,16 @@ between small claims, which settle early, and large ones.
 `triangles.table("paid", "factors")` shows the growth from each age to the next. For one sheet of a
 workbook, pass `pl.read_excel(path, sheet_name="Paid")` as the source.
 
-Four things to check in what it prints:
+Six things to check in what it prints:
 
 - **Where years end.** With dates, periods count back from the valuation month, so that the last one is
   complete. Data to June gives years to June. `as_at="2023-12-31"` chooses another date.
 - **Separate amounts or running totals.** Tables are judged by their shape, and transactions are taken as
   separate amounts. `cumulative=` settles it.
+- **Latest amounts missing.** A running total with no value at the latest valuation is taken as unchanged, which
+  makes the reserve too low. You are asked about it.
+- **Zeros in the future.** Spreadsheets often fill the empty half of a finished triangle with zeros. These are
+  read as blanks, with a note, if every amount after the last origin period is zero.
 - **Old years with early payments missing.** These make claims look slower than they are. You are asked
   if the first payment is much later than the first accident.
 - **Whether every claim is there.** A file of payments has no row for a claim with nothing paid, so recent

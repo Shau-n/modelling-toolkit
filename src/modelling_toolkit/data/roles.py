@@ -52,6 +52,19 @@ _NOT_TIME = re.compile(
 _TIME_PREFERENCE = ("accident", "loss", "incident", "event", "inception", "effective", "start",
                     "transaction", "period", "month", "date")  # fmt: skip
 
+_AGE = re.compile(r"(^|_)age(_|$)")
+_PERSON = re.compile(r"^age$|(^|_)(driv|driver|insured|customer|person|holder|policyholder|client"
+                     r"|patient|member|owner|applicant|claimant)(_|$)")  # fmt: skip
+# Protected by Australian discrimination law. Race and origin have no exemption for insurance.
+_ORIGIN = re.compile(
+    r"(^|_)(race|ethnic\w*|nationality|indigenous|aboriginal|immigra\w*|birth_country|birthplace)(_|$)"
+    r"|(country|place)_of_birth"
+)
+_PROTECTED = re.compile(
+    r"(^|_)(sex|sexuality|gender|pregnan\w*|breastfeeding|disab\w*|marital|marriage|married"
+    r"|dob|yob|birth_?(date|day|year)|(date|year)_of_birth)(_|$)"
+)
+
 
 def normalise(name: str) -> str:
     """Turn 'PolicyID', 'policy id' and 'IDpol' into snake case."""
@@ -156,6 +169,40 @@ def is_identifier_name(name: str) -> bool:
     plain = normalise(name)
     numbered = _NUMBER_NAME.search(plain) and _ENTITY.search(plain)
     return bool(_ID_NAME.search(plain) or numbered)
+
+
+def is_personal_age(name: str) -> bool:
+    """Whether a name is that of a person's age, and not a vehicle's or a building's."""
+    plain = normalise(name)
+    return bool(_AGE.search(plain) and _PERSON.search(plain))
+
+
+def find_protected(columns: Iterable[str]) -> tuple[list[str], list[str]]:
+    """Columns that discrimination law may protect, by name: race and origin, then the others."""
+    origin, others = [], []
+    for name in columns:
+        plain = normalise(name)
+        if _ORIGIN.search(plain):
+            origin.append(name)
+        elif _PROTECTED.search(plain) or is_personal_age(name):
+            others.append(name)
+    return origin, others
+
+
+def describe_protected(columns: Iterable[str]) -> list[str]:
+    origin, others = find_protected(columns)
+    notes = []
+    if origin:
+        notes.append(
+            f"{', '.join(origin)}: race and national origin have no insurance exemption in "
+            "Australian discrimination law. Get legal advice before using this, or exclude it."
+        )
+    if others:
+        notes.append(
+            f"{', '.join(others)}: Australian discrimination law protects this. To price or decide "
+            "with it, keep the evidence that supports it (docs/professional_guidance.md)."
+        )
+    return notes
 
 
 def _is_whole(column: pl.Series) -> bool:

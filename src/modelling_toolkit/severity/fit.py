@@ -35,6 +35,7 @@ LIBRARIES = ("polars", "numpy", "scipy")
 
 _DRAWS = 1000
 _FEWEST_AT_RISK = 30
+_MANY_AT_TOP = 5  # claims at the very largest amount, which seldom repeats without a limit
 
 
 def FitSeverity(
@@ -447,6 +448,12 @@ def _read_claims(
         )
     if censored.any():
         notes.append(f"{censored.sum():,} claims reached their limit, so could have been larger.")
+    if (at_top := int((amount == amount[~censored].max()).sum())) >= _MANY_AT_TOP:
+        largest = _money(amount[~censored].max())
+        notes.append(
+            f"Decision needed: {at_top:,} claims are exactly {largest}, the largest known amount. "
+            "If that is a limit, large claims will look too small. Pass it as limit=."
+        )
     if (lowest := deductibles.min()) > 0:
         notes.append(
             f"No loss below {_money(lowest)} can be in the data. Results that depend on smaller "

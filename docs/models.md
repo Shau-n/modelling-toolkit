@@ -246,6 +246,9 @@ CompareModels(train, {"all": "glm", "no region": ("glm", {"without": "Region"})}
 
 To leave a column out of everything, use `exclude` in `LoadData`.
 
+**Effects in `terms`** are relativities for counts and skewed amounts, and odds ratios for yes or no targets. For a `gaussian` target
+they add up instead, so `coefficient` is an amount in units of the target.
+
 **The distribution** is inferred from the target. Set it with `objective`, which can be `poisson`,
 `gamma`, `tweedie`, `gaussian` or `binary`. A target with a few whole numbers, such as 1 to 5, stops
 and asks for it, because it could be classes, ratings or counts.
@@ -302,6 +305,9 @@ is right has about a 5% chance of any.
 
 Use the test set to check the model you chose. The holdout is for one last check, so it needs
 `final=True`, and each use is logged in the cache folder.
+
+`results.save_record("motor_record.md")` writes the data, settings, versions and results to one file, with
+headings for the purpose, limits and sign-off. See [Australian guidance](professional_guidance.md).
 
 ## Scoring new data
 
