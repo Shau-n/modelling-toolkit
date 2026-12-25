@@ -25,7 +25,7 @@ from modelling_toolkit.models.engines import Engine, Task
 from modelling_toolkit.models.feature_search import predict_unseen
 from modelling_toolkit.models.interactions import is_worthwhile, working
 from modelling_toolkit.models.objectives import Objective
-from modelling_toolkit.models.ridge import dispersion
+from modelling_toolkit.models.ridge import dispersion, one_blas_thread
 
 THIN_PLATE, KRIGING = "thin plate", "kriging"
 METHODS = (THIN_PLATE, KRIGING)
@@ -293,6 +293,7 @@ class _Places:
         return np.bincount(self.row, task.weight * task.objective.unit_deviance(task.target, mean))
 
 
+@one_blas_thread()
 def _choose(data: _Places, methods: tuple[str, ...]) -> tuple[_Basis, float, float, float]:
     """The surface that best predicts places it has not seen, and how smooth it is.
 
