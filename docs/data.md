@@ -1,5 +1,8 @@
 # Data
 
+> **Experimental, and mostly written by AI with limited human review.** Check anything you rely on. See the
+> [warning in the README](../README.md).
+
 How the toolkit decides what each column is for, and how to change its mind. These options work in
 both `LoadData` and `BuildModel`.
 
