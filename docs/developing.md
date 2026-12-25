@@ -42,21 +42,68 @@ A `Dataset` is a polars table with two additions: **roles** (target, exposure, t
 excluded) and a **fingerprint**. A stage's fingerprint includes its input's fingerprint, so a
 change anywhere flows through to everything after it.
 
-## Folders
+## Folders and files
 
-The first line of each file in `src/modelling_toolkit/` says what it does. Imports go one way:
+Imports go one way. The last column says which folders each one uses.
 
-| Folder | Holds | Uses |
+| Folder or file | Responsibility | Uses |
 | --- | --- | --- |
-| `core` | The cache, `Dataset` and settings | Nothing else, except `data` inside three `Dataset` methods |
-| `data` | Loading, cleaning, splitting, and the rules for each column | `core` |
-| `models` | Fitting, every engine, and what `+` adds to them | `data` |
-| `evaluation` | Comparing and testing models, and their charts | `models` |
-| `workflow.py` | `BuildModel` | `evaluation` |
-| `causal` | Possible causes, and the effect of a change | `models`, `data` |
-| `forecasting` | Forecasts of a series | `core`, one helper from `models`, and the chart styles in `evaluation` |
-| `reserving` | Reserves from claims triangles | `data`, `core` |
-| `severity` | Claim size curves | `core` |
+| **`core/`** | **The cache, `Dataset` and settings** | Nothing else, except `data` inside three `Dataset` methods |
+| `core/cache.py` | Fingerprints, `run_stage`, storage and housekeeping | |
+| `core/dataset.py` | `Dataset`, `Roles` and `Exclusion` | |
+| `core/settings.py` | Cache folder, default seed and messages | |
+| **`data/`** | **Loading, cleaning, splitting, and the rules for each column** | `core` |
+| `data/readers.py` | File formats | |
+| `data/parse.py` | Types for data that arrived as text | |
+| `data/roles.py` | Exposure, time, identifier and leakage rules, with their thresholds | |
+| `data/association.py` | Exact copies of the target, and how strongly a column alone predicts it | |
+| `data/load.py`, `clean.py`, `split.py` | The stages | |
+| `data/decisions.py` | The decisions file, and how new data differs from it | |
+| `data/derive.py` | `Dataset.with_frame` | |
+| `data/profile.py` | Facts about each column, for the first look at a file | |
+| **`models/`** | **Fitting, every engine, and what `+` adds to them** | `data` |
+| `models/objectives.py` | Target distributions, their deviance, and how one is inferred | |
+| `models/encoding.py` | What is learned about features, and matching new data to it | |
+| `models/features.py` | Features made from other columns: their names, what they learn, and rebuilding them | |
+| `models/feature_search.py` | What `+ features` does: finding the ones an engine needs | |
+| `models/engines/` | `Engine`, the interface for modelling libraries, and every engine, one to a file | |
+| `models/private.py` | Engines kept outside the toolkit, and noticing when they are edited | |
+| `models/interactions.py` | What `+ interactions` does: the search for pairs, and their effects | |
+| `models/corrections.py` | Adds interactions to every engine that does not handle them itself | |
+| `models/spatial.py` | What `+ spatial` does: a surface over latitude and longitude, for any engine | |
+| `models/ridge.py` | The penalised regression that fits the GLM and interactions | |
+| `models/boosting.py` | What the boosting engines share, and averaging of fits | |
+| `models/fit.py`, `models/model.py` | `FitModel`, and the `Model` it returns | |
+| `models/quantiles.py` | `FitQuantiles`, and the `QuantileModel` it returns | |
+| `models/metrics.py` | Gini, deviance and other summary statistics | |
+| `models/crossfit.py` | Folds, and predictions for rows a model was not fitted on | |
+| **`evaluation/`** | **Comparing and testing models, and their charts** | `models` |
+| `evaluation/compare.py` | `CompareModels`, its intervals and double lift | |
+| `evaluation/evaluate.py` | `EvaluateModel`, its tables and the holdout log | |
+| `evaluation/coverage.py` | What `EvaluateModel` returns for quantiles | |
+| `evaluation/bins.py`, `plots.py` | Bins of equal exposure, and charts | |
+| **`workflow.py`** | **`BuildModel`** | `evaluation` |
+| **`causal/`** | **Possible causes, and the effect of a change** | `models`, `data` |
+| `causal/encode.py` | Columns as numbers, and how they vary together in each half of the data | |
+| `causal/graph.py` | The search for a graph, and which of its arrows are settled | |
+| `causal/suggest.py` | `SuggestCauses`, and the `Causes` it returns | |
+| `causal/effect.py` | What to expect without a change, by three methods, and their intervals | |
+| `causal/change.py` | `MeasureChange`, and the `ChangeEffect` it returns | |
+| `causal/plot.py` | Charts of causes and of a change | |
+| **`forecasting/`** | **Forecasts of a series** | `core`, one helper from `models`, and the chart styles in `evaluation` |
+| `forecasting/series.py` | One value for each period, from dated rows | |
+| `forecasting/methods.py` | The forecasting methods, and how they are combined | |
+| `forecasting/forecast.py`, `plot.py` | `ForecastSeries`, the `Forecast` it returns, and the chart | |
+| **`reserving/`** | **Reserves from claims triangles** | `data`, `core` |
+| `reserving/triangles.py` | `MakeTriangles`: each layout of claims data, and the `Triangles` it returns | |
+| `reserving/methods.py`, `bootstrap.py` | The reserving methods, Mack's standard error and the simulation | |
+| `reserving/bayes.py` | The Bayesian reserving model and its sampler | |
+| `reserving/estimate.py` | `EstimateReserves`, and the `Reserves` it returns | |
+| `reserving/explain.py`, `plot.py` | Reserves in words, and the charts | |
+| **`severity/`** | **Claim size curves** | `core` |
+| `severity/curves.py` | The severity curves and their tail: shares above, quantiles and limited means | |
+| `severity/estimate.py` | Fitting them with limits and deductibles, and the draws behind each range | |
+| `severity/fit.py`, `plot.py` | `FitSeverity`, the `Severity` it returns, and the chart | |
 
 ## Rules to keep
 
