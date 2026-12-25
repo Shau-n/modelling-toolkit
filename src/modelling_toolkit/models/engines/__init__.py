@@ -91,6 +91,10 @@ class Engine:
     quick: dict[str, Any] = {}
     # The settings that ``+ tuning`` searches, and the range of each
     tunable: dict[str, Range] = {}
+    # What it is good for, in at most 30 characters, for ``list_engines``
+    suits = ""
+    # True if its ``terms`` can be read as a rating table
+    readable = False
     # The extra in pyproject.toml that installs ``libraries``, if they are optional
     extra: str | None = None
     # True if the engine reads ``params["interactions"]`` itself. Otherwise ``WithInteractions``
@@ -132,6 +136,8 @@ ENGINES: dict[str, Engine] = {}
 BUILT_IN: frozenset[str] = frozenset()  # the names of those in this folder
 # What can follow an engine's name, as in "glm + features". Each is a setting with an "auto" value.
 EXTRAS = ("features", "interactions", "spatial", "tuning")
+# Params that choose which columns a model sees. They work with every engine.
+COLUMN_CHOICES = ("only", "without")
 
 
 def engine(name: str) -> Callable[[type[Engine]], type[Engine]]:
@@ -205,11 +211,35 @@ def check_settings(name: str, params: dict[str, Any]) -> None:
     ranges = (tuning.get("ranges") or {}) if isinstance(tuning, Mapping) else {}
     given = {**dict.fromkeys(ranges, 1), **params}
     # Not looking further at the usual ones leaves slow libraries unloaded when results are cached
-    usual = {*EXTRAS, *wrapper.tunable, *wrapper.quick}
+    usual = {*EXTRAS, *COLUMN_CHOICES, *wrapper.tunable, *wrapper.quick}
     given = {key: value for key, value in given.items() if key not in usual}
     if given and (unknown := wrapper.unknown_settings(given)):
         hint = did_you_mean(unknown, {*(wrapper.settings() or ()), *usual})
         raise ValueError(f"{name} has no setting called {', '.join(map(repr, unknown))}.{hint}")
+
+
+def list_engines() -> pl.DataFrame:
+    """Every engine, what it is good for, and how to install the ones that are not yet.
+
+    Any of them can be followed by " + features", " + interactions", " + spatial" or " + tuning".
+    """
+    private.refresh(ENGINES)
+    rows = []
+    for name, wrapper in ENGINES.items():
+        absent = any(library_version(library) is None for library in wrapper.libraries)
+        needed = wrapper.extra if absent else None
+        rows.append(
+            {
+                "engine": name,
+                "suits": wrapper.suits or "Your own engine",
+                "readable": wrapper.readable,
+                "installed": needed is None,
+                "to_install": needed and f"uv sync --inexact --extra {needed}",
+            }
+        )
+    schema = {"engine": pl.String, "suits": pl.String, "readable": pl.Boolean,
+              "installed": pl.Boolean, "to_install": pl.String}  # fmt: skip
+    return pl.DataFrame(rows, schema).sort("installed", "engine", descending=[True, False])
 
 
 def arguments_of(function: Callable) -> set[str]:

@@ -27,6 +27,8 @@ and their order changes with the data, so start with `glm` and `xgboost`.
   Each fit finds its own number of trees on part of the data, then is repeated on all of it if there are
   under 50,000 rows or the data has dates.
 
+`list_engines()` shows all of them, with what each is for and whether it is installed.
+
 ## More engines
 
 Most of these need an extra install. Without it, the toolkit is as small and quick as before. `--inexact`
@@ -174,9 +176,11 @@ comparison = CompareModels(
         "quick": ("xgboost", {"fits": 1}),  # 2 to 5 times faster, but depends more on the seed
     },
 )
-engine, params = comparison.specifications[comparison.best]
-model = FitModel(train, engine, params=params)
+model = comparison.fit()  # the best, or name another: comparison.fit("quick")
 ```
+
+`comparison.fit` uses the settings, distribution and seed of the comparison, so the model is the one that
+was compared.
 
 `BuildModel(..., models={...})` takes the same dictionary and fits the winner for you.
 
@@ -187,6 +191,14 @@ values, add [`+ tuning`](tuning.md).
 **Effects in `terms`** are relativities for counts and skewed amounts, and odds ratios for yes or no targets. For a `gaussian` target
 they add up instead, so `coefficient` is an amount in units of the target.
 
+**To choose columns** for one model, use `only` or `without`. This shows what a column adds:
+
+```python
+CompareModels(train, {"all": "glm", "no region": ("glm", {"without": "Region"})})
+```
+
+To leave a column out of everything, use `exclude` in `LoadData`.
+
 **The distribution** is inferred from the target. Set it with `objective`, which can be `poisson`,
 `gamma`, `tweedie`, `gaussian` or `binary`. A target with a few whole numbers, such as 1 to 5, stops
 and asks for it, because it could be classes, ratings or counts.
@@ -195,6 +207,10 @@ and asks for it, because it could be classes, ratings or counts.
 
 `EvaluateModel(model, test)` returns `metrics`, `ae_by(column)`, `lift()`, `plot_ae(column)` and
 `plot_lift()`. The intervals for A/E are approximate, and unreliable for groups with few claims.
+
+**To see every feature at once,** use `ae_by_feature()`. `stands_out` marks the groups that are further
+from what was expected than chance would explain. It allows for how many groups there are, so a model that
+is right has about a 5% chance of any.
 
 Use the test set to check the model you chose. The holdout is for one last check, so it needs
 `final=True`, and each use is logged in the cache folder.

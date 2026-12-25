@@ -29,6 +29,7 @@ RANGE = (0.1, 0.9)  # quantiles of the rows at a level, for the spread of its re
 
 @engine("iblm")
 class Iblm(Engine):
+    suits = "Seeing what a GLM misses"
     libraries = ("xgboost", "glum")
     quick = Boosting.quick
     trees = True

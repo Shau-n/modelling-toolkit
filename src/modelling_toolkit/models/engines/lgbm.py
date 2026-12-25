@@ -35,6 +35,7 @@ DEFAULTS = {
 
 @engine("lightgbm")
 class LightGBM(Boosting):
+    suits = "Accuracy on larger data"
     libraries = ("lightgbm",)
     extra = "boosting"
     trees = True

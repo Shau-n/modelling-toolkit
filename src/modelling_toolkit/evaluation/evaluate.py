@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+from statistics import NormalDist
 
 import numpy as np
 import polars as pl
@@ -95,6 +96,9 @@ class Evaluation:
         Numeric columns with many values are cut into bins of equal exposure. The interval is
         an approximate 95% range for A/E from the spread of individual results.
         """
+        return self._ae_by(column, bins).drop("squares")
+
+    def _ae_by(self, column: str, bins: int) -> pl.DataFrame:
         expect_columns([column], self._features)
         values = self.frame[column]
         if values.dtype.is_numeric() and values.n_unique() > _MAX_EXACT_LEVELS:
@@ -108,6 +112,30 @@ class Evaluation:
         labels = values.cast(pl.String).fill_null("(missing)")
         return self._tabulate(order.fill_null(np.inf).cast(pl.Float64), column, labels)
 
+    def ae_by_feature(self, bins: int = 10) -> pl.DataFrame:
+        """``ae_by`` for every feature of the model in one table, with their names in ``feature``.
+
+        ``stands_out`` marks a group that is further from what was expected than chance would
+        explain, given how many groups there are.
+        """
+        parts = [
+            self._ae_by(name, bins).rename({name: "level"}).with_columns(feature=pl.lit(name))
+            for name in self.model.features
+            if name in self._features
+        ]
+        table = pl.concat(parts)
+        limit = NormalDist().inv_cdf(1 - 0.025 / table.height)
+        # A group with few large results understates its own spread, so allow at least its share of
+        # the spread of all rows.
+        size = "rows" if self.model.objective.name == "gaussian" else "expected"
+        share = pl.col(size) / pl.col(size).sum().over("feature")
+        usual = share * pl.col("squares").sum().over("feature")
+        margin = limit * pl.max_horizontal("squares", usual).sqrt()
+        gap = (pl.col("actual") - pl.col("expected")).abs()
+        return table.with_columns(stands_out=gap > margin).select(
+            "feature", pl.exclude("feature", "squares")
+        )
+
     def lift(self, bins: int = 10) -> pl.DataFrame:
         """Actual and expected rates in bins of equal exposure, from lowest to highest prediction.
 
@@ -117,7 +145,7 @@ class Evaluation:
         rate = self.frame["expected"] / self.frame["weight"]
         table = self._tabulate(equal_bins(rate, self.frame["weight"], bins), "bin")
         overall = self.frame["actual"].sum() / self.frame["weight"].sum()
-        return table.with_columns(
+        return table.drop("squares").with_columns(
             pl.int_range(1, table.height + 1).cast(pl.String).alias("bin"),
             lift=pl.col("actual_rate") / overall if overall else None,
         )
@@ -191,7 +219,8 @@ def _add_ratios(totals: pl.DataFrame, model: Model) -> pl.DataFrame:
         ae=pl.when(usable).then(ratio),
         ae_low=pl.when(usable).then(ratio - margin),
         ae_high=pl.when(usable).then(ratio + margin),
-    ).drop("squares")
+        squares=spread,
+    )
 
 
 def _record_holdout_use(model: Model, data: Dataset) -> None:

@@ -41,6 +41,7 @@ _ALMOST_GAMMA = 1.99
 
 @engine("catboost")
 class CatBoost(Boosting):
+    suits = "Categories with many levels"
     libraries = ("catboost",)
     extra = "boosting"
     trees = True

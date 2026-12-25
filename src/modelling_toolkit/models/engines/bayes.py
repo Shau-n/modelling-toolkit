@@ -33,6 +33,7 @@ CONFIDENCE = np.linspace(0, 1.2, 25)
 
 @engine("bayesian_network")
 class BayesianNetwork(Engine):
+    suits = "How features are connected"
     tunable = {"bins": (4, 20), "prior_rows": (2.0, 200.0)}
 
     def settings(self) -> set[str]:
