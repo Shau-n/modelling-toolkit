@@ -1,5 +1,8 @@
 # Location
 
+> **Experimental, and mostly written by AI with limited human review.** Check anything you rely on. See the
+> [warning in the README](../README.md).
+
 Add `+ spatial` to any engine, and it smooths over latitude and longitude:
 
 ```python
