@@ -53,7 +53,7 @@ class StandInNetwork:
 
 @pytest.fixture(autouse=True)
 def no_downloads(monkeypatch):
-    """Set REAL_KUMO=1 to test the real network, as docs/developing.md says to before a release."""
+    """Set REAL_KUMO=1 to test the real network before a release. See docs/design/engines.md."""
     if os.environ.get("REAL_KUMO"):
         return
     monkeypatch.setattr(kumo, "_network", lambda task, size: StandInNetwork(task))
