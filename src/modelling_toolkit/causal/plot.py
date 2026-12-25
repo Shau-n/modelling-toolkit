@@ -1,4 +1,4 @@
-"""Draw suggested links between features, and mark what adds information about the target."""
+"""Draw suggested causes, and the effect of a change."""
 
 from __future__ import annotations
 
@@ -7,10 +7,12 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 if TYPE_CHECKING:
+    from modelling_toolkit.causal.change import ChangeEffect
     from modelling_toolkit.causal.suggest import Causes
 
 _ARROW, _INK, _MUTED, _LINE = "#257de0", "#191919", "#666666", "#b5b5b5"
 _BOX, _BOX_EDGE, _DIRECT = "#f4f4f4", "#c2c2c2", "#d6e7fa"
+_EXPECTED, _GRID = "#f47230", "#e7e7e7"
 _SWEEPS = 10
 
 
@@ -98,3 +100,37 @@ def _layout(names: list[str], links: list[dict[str, Any]]) -> dict[str, tuple[fl
                 height[name] = i - (len(members) - 1) / 2
     # Neighbouring columns sit at slightly different heights, so that long links miss the boxes.
     return {name: (layer[name], height[name] + 0.3 * (layer[name] % 2)) for name in names}
+
+
+def plot_change(change: ChangeEffect):
+    """Actual and expected rates of the affected group, with a line where the change began."""
+    from matplotlib.figure import Figure
+
+    meta, table = change.meta, change.periods
+    figure = Figure(figsize=(10, 5), layout="constrained")
+    figure.set_facecolor("white")
+    panel = figure.subplots()
+    x, first = table["period"].to_list(), table["after"].arg_max()
+    panel.plot(x, table["expected_rate"], color=_EXPECTED, linewidth=2, label="Expected without it")
+    panel.plot(
+        x, table["actual_rate"], color=_ARROW, linewidth=2, label="Actual",
+        marker="o", markersize=5, markeredgecolor="white",
+    )  # fmt: skip
+    panel.axvline(x[first], color=_MUTED, linewidth=1, linestyle=(0, (4, 3)))
+    if min(table["actual_rate"].min(), table["expected_rate"].min()) >= 0:
+        panel.set_ylim(bottom=0)
+    rate = f"{meta['target']} per {meta['exposure']}" if meta["exposure"] else meta["target"]
+    panel.set_ylabel(rate, color=_MUTED)
+    panel.set_title(f"Effect on {meta['target']}: {change.describe()}\n", loc="left", color=_INK,
+                    fontsize=12, fontweight="bold")  # fmt: skip
+    method = meta["method"].replace("_", " ").capitalize()
+    panel.text(0, 1.03, f"{meta['name']}, change from {meta['since']}. {method}, 95% interval",
+               transform=panel.transAxes, color=_MUTED, fontsize=9)  # fmt: skip
+    panel.legend(frameon=False, ncols=2, loc="lower right", bbox_to_anchor=(1, 1),
+                 labelcolor=_MUTED)  # fmt: skip
+    panel.grid(axis="y", color=_GRID, linewidth=0.8)
+    panel.set_axisbelow(True)
+    panel.tick_params(colors=_MUTED, length=0)
+    panel.spines[["top", "right", "left"]].set_visible(False)
+    panel.spines["bottom"].set_color(_BOX_EDGE)
+    return figure
