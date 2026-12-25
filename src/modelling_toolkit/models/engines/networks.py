@@ -42,6 +42,7 @@ class Network(Boosting):
     """Trains one network for each fit. ``Boosting`` averages them."""
 
     libraries = ("torch", "tabm")
+    extra = "neural"
     rounds = "epochs"
     tunable = {
         "n_blocks": (1, 4),
@@ -52,12 +53,13 @@ class Network(Boosting):
     }
     shape: dict[str, Any]
 
+    def library_settings(self) -> set[str]:
+        return {*DEFAULTS, *SHAPE, "batch_size"}
+
     def fit_once(self, task: Task) -> Fitted:
         torch = require("torch", "neural")
         params = {**DEFAULTS, **self.shape, "batch_size": _batch_size(task), **task.params}
         epochs = params.pop("epochs", None)
-        if unknown := set(params) - {*DEFAULTS, *SHAPE, "batch_size"}:
-            raise ValueError(f"Unknown settings for the network: {sorted(unknown)}.")
         design = _design(task)
         columns = _columns(task.inputs, design)
         everything = np.arange(len(task.target))
@@ -103,11 +105,13 @@ class Network(Boosting):
 
 @engine("neural_network")
 class NeuralNetwork(Network):
+    suits = "A second opinion, not trees"
     shape = {"arch_type": "tabm-packed", "k": 1}
 
 
 @engine("tabm")
 class TabM(Network):
+    suits = "A second opinion, not trees"
     # Half the members and a quarter of the width of the paper's default, to suit a computer without
     # a graphics card.
     shape = {"arch_type": "tabm", "k": 16, "d_block": 128}

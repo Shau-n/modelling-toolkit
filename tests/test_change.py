@@ -206,3 +206,46 @@ def _panel(rng: np.random.Generator, method: str) -> Panel:
 def test_intervals_hold_the_truth_about_as_often_as_they_say(method):
     found = [METHODS[method](_panel(np.random.default_rng(i), method)) for i in range(200)]
     assert 0.90 <= np.mean([one.low <= 0 <= one.high for one in found]) <= 0.99
+
+
+def monthly_totals(rng: np.random.Generator, effect: float = 0.0) -> pl.DataFrame:
+    """One row for each side and month, as in a summary table. The two drift apart in runs."""
+    apart = np.zeros(48)
+    for t in range(1, 48):
+        apart[t] = 0.5 * apart[t - 1] + 0.05 * rng.normal()
+    season = 1 + 0.2 * np.sin(np.arange(48) * np.pi / 6)
+    after = np.arange(48) >= 36
+    months = pl.date_range(pl.date(2020, 1, 1), pl.date(2023, 12, 1), "1mo", eager=True)
+    affected = rng.poisson(900 * season * np.exp(apart) * (1 + effect * after))
+    sides = [pl.DataFrame({"month": months, "side": side, "claims": claims}) for side, claims in (
+        ("new", affected), ("old", rng.poisson(500 * season)))]  # fmt: skip
+    return pl.concat(sides)
+
+
+@pytest.mark.parametrize("objective", ["tweedie", "gaussian"])
+def test_monthly_totals_match_the_textbook_whatever_the_seed(objective):
+    frame = monthly_totals(np.random.default_rng(0), effect=-0.3)
+    data = LoadData(frame, "claims", time="month")
+    options = {"affected": {"side": "new"}, "objective": objective}
+    first, second = (MeasureChange(data, "2023-01-01", seed=i, **options) for i in (0, 1))
+    late = pl.col("month") >= pl.date(2023, 1, 1)
+    means = [
+        frame.filter(late == after, side=side)["claims"].mean()
+        for side in ("new", "old")
+        for after in (False, True)
+    ]
+    ratio = means[1] / means[0] / (means[3] / means[2]) - 1
+    gap = (means[1] - means[0]) - (means[3] - means[2])
+    assert first.effect == second.effect
+    assert first.effect == pytest.approx(ratio if objective == "tweedie" else gap)
+    assert first.high < 0
+    assert "from period to period" in repr(first)
+
+
+def test_intervals_for_monthly_totals_hold_the_truth():
+    held = []
+    for i in range(150):
+        data = LoadData(monthly_totals(np.random.default_rng(i)), "claims", time="month")
+        found = MeasureChange(data, "2023-01-01", {"side": "new"}, objective="tweedie")
+        held.append(found.low <= 0 <= found.high)
+    assert 0.90 <= np.mean(held) <= 0.99
