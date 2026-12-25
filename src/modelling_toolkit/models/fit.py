@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import datetime as dt
+import json
+import platform
 from collections.abc import Callable
 from dataclasses import replace
 from functools import partial
@@ -10,7 +13,7 @@ from typing import Any
 import numpy as np
 import polars as pl
 
-from modelling_toolkit.core.cache import run_stage, this_system
+from modelling_toolkit.core.cache import LIBRARIES, library_version, run_stage, this_system
 from modelling_toolkit.core.checks import expect_columns, expect_dataset
 from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.core.settings import announce, settings
@@ -99,10 +102,14 @@ def FitModel(
     choose_columns(train, params)  # stop now if one is misspelt
     seed = settings.seed if seed is None else seed
 
+    libraries = libraries_for(engine, params)
+
     def compute() -> tuple[pl.DataFrame, dict[str, Any], bytes]:
-        return fit_dataset(
+        terms, meta, state = fit_dataset(
             train, engine, objective, tweedie_power=tweedie_power, params=params, seed=seed
         )
+        meta["record"] = _describe_fit(train, params, seed, libraries)
+        return terms, meta, state
 
     inputs = [train.fingerprint, engine, objective, tweedie_power, params, seed, wrapper.source]
     artefact = run_stage(
@@ -110,13 +117,36 @@ def FitModel(
         inputs,
         compute,
         code=CODE,
-        libraries=libraries_for(engine, params),
+        libraries=libraries,
         per_system=True,
         force=force,
     )
     model = Model.from_artefact(artefact)
+    # Identical data shares one saved fit, whatever the file was called.
+    model.meta["record"]["data"] = f"{train.name} ({train.stage})"
     announce(f"{'Reloaded from cache' if artefact.hit else 'Fitted'}: {model!r}")
     return model
+
+
+def _describe_fit(
+    train: Dataset, params: dict[str, Any], seed: int, libraries: tuple[str, ...]
+) -> dict[str, Any]:
+    """What a reader needs to repeat the fit, for ``Evaluation.save_record``."""
+    used = choose_columns(train, params)
+    dropped = {name: "not used in this model" for name in train.features if name not in used}
+    names = ("modelling-toolkit", *dict.fromkeys((*LIBRARIES, *libraries)))
+    return {
+        "data_fingerprint": train.fingerprint,
+        "data_notes": train.notes,
+        "excluded": {name: item.reason for name, item in train.roles.excluded.items()} | dropped,
+        "params": json.loads(json.dumps(params, default=str)),
+        "seed": seed,
+        "fitted_at": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
+        "versions": {
+            "python": platform.python_version(),
+            **{name: library_version(name) for name in names},
+        },
+    }
 
 
 def usable_rows(data: Dataset) -> pl.DataFrame:

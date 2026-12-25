@@ -124,6 +124,7 @@ Every decision can be overridden. `help(LoadData)` lists the options for a step.
 | --- | --- |
 | [Charts](docs/charts.md) | Label, highlight, resize, recolour and save any chart |
 | [Worked examples](examples/README.md) | Follow a full analysis on public data, for each area and for several together |
+| [Australian guidance](docs/professional_guidance.md) | See which professional standards and laws may apply, and what is left to you |
 | [Developing](docs/developing.md) | Change or extend the toolkit |
 
 **Short of time?** Run `uv run python examples/first_model.py`, then change the file and the target.

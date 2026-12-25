@@ -215,11 +215,15 @@ is right has about a 5% chance of any.
 Use the test set to check the model you chose. The holdout is for one last check, so it needs
 `final=True`, and each use is logged in the cache folder.
 
+`results.save_record("motor_record.md")` writes the data, settings, versions and results to one file, with
+headings for the purpose, limits and sign-off. See [Australian guidance](professional_guidance.md).
+
 ## Scoring new data
 
 `model.predict(frame)` returns the expected total for each row, or the rate with `per_unit=True`. It
 accepts raw data, and warns about absent columns, new categories and values outside the training range,
-which are treated like the nearest one in training.
+which are treated like the nearest one in training. Numbers closer to zero than 1e-100, which are
+almost always corrupt, are read as zero in training and scoring.
 
 `model.save("motor.model")` writes one file, and `LoadModel("motor.model")` reads it on Windows or
 Linux with the same predictions. It contains no pickled code, so loading one does not run anything.
