@@ -14,6 +14,19 @@
   an average of five. The settings were chosen on 68 public datasets and then checked on 54 others.
   On 45 general ones, XGBoost improved on 30 and got worse on 10. On 9 sets of motor claims, the
   scores hardly changed.
+- **From 50,000 rows, trees are not fitted again** once their number is known. The five fits leave out
+  different rows, so together they use all the data. Results on 406,808 French policies, averaged over two splits:
+
+  | Engine | Seconds, fitted twice | Once | Deviance explained, fitted twice | Once |
+  | --- | --- | --- | --- | --- |
+  | XGBoost | 18 | 12 | 6.47% | 6.49% |
+  | LightGBM | 20 | 13 | 6.63% | 6.59% |
+  | IBLM | 27 | 21 | 6.48% | 6.49% |
+  | CatBoost | 195 | 103 | 6.32% | 6.31% |
+
+  Smaller data keeps the second fit, because it is quick there and slightly better. On 12 public datasets of
+  10,000 to 60,000 rows, CatBoost explained a typical 0.1 points less without it, and up to 0.9 less. On 45 of up
+  to 10,000 rows, IBLM got worse on 23 and better on 6. With dates, every fit would miss the latest rows, so it is kept.
 - **Tried and left out.** Deeper or shallower trees, and an equal blend of the GLM with XGBoost, lost
   on more of the 68 datasets than they won. The blend helped counts slightly and hurt the rest.
 - **Why these newer models.** Chosen in December 2026:

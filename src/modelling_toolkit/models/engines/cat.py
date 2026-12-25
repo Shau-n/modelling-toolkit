@@ -12,7 +12,13 @@ from pathlib import Path
 
 import numpy as np
 
-from modelling_toolkit.models.boosting import MAX_TREES, PATIENCE, Boosting, importance_table
+from modelling_toolkit.models.boosting import (
+    MAX_TREES,
+    PATIENCE,
+    Boosting,
+    importance_table,
+    is_enough,
+)
 from modelling_toolkit.models.encoding import Encoding, Inputs
 from modelling_toolkit.models.engines import Fitted, Task, arguments_of, engine, require
 from modelling_toolkit.models.objectives import Objective
@@ -74,8 +80,9 @@ class CatBoost(Boosting):
             (loss,) = model.get_best_score()["validation"].values()
             info["validation_loss"] = float(loss)
         everything = _pool(cb, task, start)
-        model = cb.CatBoost({**params, **quiet, "iterations": max(trees, 1)})
-        model.fit(everything)
+        if not (info and trees and is_enough(task)):
+            model = cb.CatBoost({**params, **quiet, "iterations": max(trees, 1)})
+            model.fit(everything)
 
         gains = model.get_feature_importance(everything)
         info = {"trees": trees, **info, "params": params}
