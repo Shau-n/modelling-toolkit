@@ -905,6 +905,7 @@ dependencies = [
     { name = "matplotlib" },
     { name = "numpy" },
     { name = "polars" },
+    { name = "scipy" },
     { name = "xgboost" },
 ]
 
@@ -947,6 +948,7 @@ requires-dist = [
     { name = "pandas", marker = "extra == 'legacy'", specifier = ">=2.2" },
     { name = "polars", specifier = ">=2.0" },
     { name = "pyreadstat", marker = "extra == 'legacy'", specifier = ">=1.2" },
+    { name = "scipy", specifier = ">=1.14" },
     { name = "structured-data-models", marker = "extra == 'neural'", specifier = ">=0.4" },
     { name = "tabm", marker = "extra == 'neural'", specifier = ">=0.0.3" },
     { name = "torch", marker = "extra == 'neural'", specifier = ">=2.7", index = "https://download.pytorch.org/whl/cpu" },
