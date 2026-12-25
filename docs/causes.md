@@ -1,5 +1,8 @@
 # Possible causes
 
+> **Experimental, and mostly written by AI with limited human review.** Check anything you rely on. See the
+> [warning in the README](../README.md).
+
 `SuggestCauses` shows which columns add information about the target, which only move with those that
 do, and how the features may affect one another. **It gives you possible causes to check, not proof.**
 
