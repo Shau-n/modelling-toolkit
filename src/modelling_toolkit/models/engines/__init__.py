@@ -44,6 +44,7 @@ class Task:
     validation: Callable[..., np.ndarray]
     params: dict[str, Any]
     seed: int
+    averaged: bool = False  # True if this is one of several fits to average
 
     def take(self, rows: np.ndarray) -> Task:
         """The same task on the marked rows only."""

@@ -24,7 +24,8 @@ and their order changes with the data, so start with `glm` and `xgboost`.
   With latitude and longitude, add [`+ spatial`](spatial.md).
 - **The GAM** is a GLM that sets its own smoothness and credibility. See [below](#the-gam).
 - **The boosting engines** average five fits, so that the result depends less on the random seed.
-  Each fit finds its own number of trees.
+  Each fit finds its own number of trees on part of the data, then is repeated on all of it if there are
+  under 50,000 rows or the data has dates.
 
 ## More engines
 
