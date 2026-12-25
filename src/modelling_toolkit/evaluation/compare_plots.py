@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import math
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -58,19 +57,6 @@ def _label(chart: Chart, panel: Axes, text: str) -> None:
     panel.set_xlabel(chart.wrap(text, 0.72 * chart.options.width))
 
 
-def _extra_height(options: Options, title: str, subtitle: str) -> float:
-    """Inches to add when the words above a chart take more than the usual three lines."""
-    room = options.width - 0.24
-    lines = [
-        math.ceil(len(text if given is None else given) * letter / room)
-        for text, given, letter in (
-            (title, options.title, 0.105),
-            (subtitle, options.subtitle, 0.074),
-        )
-    ]
-    return 0.23 * max(0, lines[0] - 1) + 0.17 * max(0, lines[1] - 2)
-
-
 # --- Which model is best --------------------------------------------------------------------------
 
 
@@ -103,7 +89,7 @@ def plot_ranking(table: pl.DataFrame, baseline: str, *, options: Options, source
         columns=2 if options.is_narrow else 3,
         widths=[2.4, 1] if options.is_narrow else [5, 0.8, 1.1],
         share_y=True,
-        height=options.rows_height(table.height) + _extra_height(options, title, subtitle),
+        height=options.rows_height(table.height),
         groups=names,
     )
     panel = chart.panels[0]
@@ -186,9 +172,7 @@ def plot_folds(
         source=source,
         reads=f"One dot with a range for each of {len(folds)} folds, and one for all of them",
         table=table,
-        height=options.rows_height(len(names) + 2)
-        + spare
-        + _extra_height(options, title, subtitle),
+        height=options.rows_height(len(names) + 2) + spare,
         groups=folds,
     )
     panel = chart.panels[0]
@@ -279,7 +263,6 @@ def plot_double_lift(
         reads=f"Three lines over {table.height} bins: actual with ranges, "
         f"{options.name(first)} and {options.name(second)}",
         table=table,
-        height=5 + _extra_height(options, title, subtitle),
         groups=[first, second],
     )
     panel = chart.panels[0]
@@ -371,7 +354,6 @@ def plot_differences(
         reads=f"A histogram of {one} relative to {two}, with {_share(shares['lower'])} of rows "
         f"more than {limit} lower and {_share(shares['higher'])} more than {limit} higher",
         table=table,
-        height=5 + _extra_height(options, title, subtitle),
     )
     panel = chart.panels[0]
     colours = {"lower": chart.palette.actual, "within": chart.palette.exposure,
