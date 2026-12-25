@@ -11,6 +11,7 @@ import numpy as np
 import polars as pl
 
 from modelling_toolkit.charts.options import ChartOptions, Options
+from modelling_toolkit.core.checks import expect_columns, expect_dataset
 from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.core.settings import announce, settings
 from modelling_toolkit.evaluation.bins import equal_bins, range_label
@@ -54,6 +55,14 @@ def EvaluateModel(
         final: confirm that you mean to use the holdout set. Each use is recorded, because a
             holdout that helps to choose a model no longer gives an unbiased answer.
     """
+    if isinstance(model, Dataset):
+        raise TypeError("The model comes first: EvaluateModel(model, test).")
+    if not isinstance(model, Model):
+        raise TypeError(
+            f"EvaluateModel takes a model from FitModel or FitQuantiles, not a "
+            f"{type(model).__name__}."
+        )
+    expect_dataset(data, "EvaluateModel")
     if model.target not in data.columns:
         raise ValueError(f"The data has no {model.target} column to compare with.")
     if model.exposure is not None and model.exposure not in data.columns:
@@ -123,8 +132,7 @@ class Evaluation:
         self, column: str, bins: int, most_levels: int = _MAX_EXACT_LEVELS
     ) -> tuple[pl.Series, pl.Series]:
         """The place and the name of each row's band."""
-        if column not in self._features:
-            raise ValueError(f"{column!r} is not in the data. Columns: {self._features}")
+        expect_columns([column], self._features)
         values = self.frame[column]
         if values.dtype.is_numeric() and values.n_unique() > most_levels:
             return self._cut(values, bins)
@@ -145,6 +153,28 @@ class Evaluation:
         names = rows.group_by("order").agg(ends.alias("ends"))
         names = names.select("order", pl.col("ends").map_elements(range_label, pl.String))
         return rows["order"], rows.join(names, on="order", maintain_order="left")["ends"]
+
+    def ae_by_feature(self, bins: int = 10) -> pl.DataFrame:
+        """``ae_by`` for every feature of the model in one table, with their names in ``feature``.
+
+        ``stands_out`` marks a group that is further from what was expected than chance would
+        explain, given how many groups there are.
+        """
+        from modelling_toolkit.charts.words import find_misses
+
+        parts = [
+            self._ae_by(name, bins).rename({name: "level"}).with_columns(feature=pl.lit(name))
+            for name in self.model.features
+            if name in self._features
+        ]
+        table = pl.concat(parts)
+        value = "difference" if self._signed else "ae"
+        ranges = table.select(value, f"{value}_low", f"{value}_high")
+        clear = find_misses(*ranges.get_columns(), none=0 if self._signed else 1).clear
+        stands_out = pl.int_range(table.height).is_in(list(clear))
+        return table.with_columns(stands_out=stands_out).select(
+            "feature", pl.exclude("feature", *_INSIDE)
+        )
 
     def lift(self, bins: int = 10) -> pl.DataFrame:
         """Actual and expected rates in bins of equal exposure, from lowest to highest prediction.

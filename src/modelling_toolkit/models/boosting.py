@@ -33,6 +33,14 @@ class Boosting(Engine):
     rounds = "n_estimators"  # the setting that fixes the length of training
     quick = {"fits": 1}  # enough to show what the engine misses
 
+    def settings(self) -> set[str] | None:
+        library = self.library_settings()
+        return None if library is None else {*library, "fits", self.rounds}
+
+    def library_settings(self) -> set[str] | None:
+        """The names that the library itself takes. None if it cannot say."""
+        return None
+
     def fit(self, task: Task) -> Fitted:
         params = dict(task.params)
         fits = params.pop("fits", 1 if self.rounds in params else FITS)

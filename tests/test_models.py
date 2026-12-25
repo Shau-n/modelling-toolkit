@@ -552,7 +552,22 @@ def test_neural_networks_repeat_and_stop_early(policies):
     assert first.terms["importance"].sum() == pytest.approx(1)
 
 
-@pytest.mark.parametrize("engine", ["bayesian_network", "neural_network", "kumo"])
-def test_unknown_settings_are_refused(engine, policies):
-    with pytest.raises(ValueError, match="Unknown settings"):
-        FitModel(LoadData(policies, "ClaimNb"), engine, params={"max_depth": 3})
+@pytest.mark.parametrize("engine", ENGINES)
+def test_misspelt_settings_are_refused(engine, policies):
+    with pytest.raises(ValueError, match=f"{engine} has no setting called 'max_dept'"):
+        FitModel(LoadData(policies, "ClaimNb"), engine, params={"max_dept": 3})
+
+
+@pytest.mark.parametrize(
+    ("params", "message"),
+    [
+        ({"only": "DrivAge", "without": "Region"}, "only.*without"),
+        ({"without": "Regoin"}, "Did you mean 'Region'"),
+        ({"only": "Exposure"}, "Exposure"),
+    ],
+)
+def test_stops_at_a_choice_of_columns_that_cannot_be_met(policies, params, message):
+    leaked = ["ClaimCost", "ClaimStatus", "SettledDays"]
+    train = SplitData(LoadData(policies, "ClaimNb", exclude=leaked))[0]
+    with pytest.raises(ValueError, match=message):
+        FitModel(train, "glm", params=params)

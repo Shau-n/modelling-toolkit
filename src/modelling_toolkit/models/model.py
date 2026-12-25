@@ -13,6 +13,7 @@ import polars as pl
 
 from modelling_toolkit.charts.options import ChartOptions, Options
 from modelling_toolkit.core.cache import Artefact, read_frame, run_stage, this_system
+from modelling_toolkit.core.checks import as_frame
 from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.core.settings import announce
 from modelling_toolkit.models.encoding import Encoding, encode
@@ -105,8 +106,7 @@ class Model:
             per_unit: return the rate per unit of exposure, not the expected total.
         """
         if not isinstance(data, Dataset):
-            frame = data if isinstance(data, pl.DataFrame) else pl.from_pandas(data)
-            expected, notes = self.score(frame, per_unit)
+            expected, notes = self.score(as_frame(data), per_unit)
         else:
 
             def compute() -> tuple[pl.DataFrame, dict[str, Any]]:
