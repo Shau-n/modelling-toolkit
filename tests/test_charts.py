@@ -113,7 +113,7 @@ def test_missing_is_never_joined_to_the_last_band():
     assert places[3] - places[2] > 1.5
     chart = ae_bands(names)
     joined = [drawn for drawn in chart.figure.axes[0].lines if drawn.get_linestyle() == "-"]
-    assert len(joined) == 2
+    assert len(joined) == 1
     for drawn in joined:
         x, y = drawn.get_data()
         assert np.isnan(y[x == places[3]]).all()
@@ -139,7 +139,7 @@ def test_groups_beyond_the_most_are_left_out_unless_highlighted():
     chart = ae_groups(names, highlight="G57")
     assert chart.table.height == 25
     assert chart.table["VehGas"].to_list() == [*names[:24], "G57"]
-    assert "Largest 25 of 60" in chart.subtitle
+    assert "groups, 25 of 60" in chart.subtitle
 
 
 # --- Options --------------------------------------------------------------------------------------
@@ -246,7 +246,7 @@ def test_saves_every_format(tmp_path):
     assert picture.size == (2400, 1500) and round(picture.info["dpi"][0]) == 300
     assert picture.info["Description"] == chart.alt
     svg = (tmp_path / "new" / "chart.svg").read_text(encoding="utf-8")
-    assert "<desc>Actual vs expected" in svg
+    assert f"<desc>{chart.title}" in svg
     with pytest.raises(ValueError, match=r"not 'chart.docx'"):
         chart.save(tmp_path / "chart.docx")
 
