@@ -36,14 +36,19 @@ flag, [add the column yourself](data.md#adding-your-own-features).
 
 ## When it helps
 
-Mostly for the GLM on general data. On motor claims it adds next to nothing once the GLM has its
-[interactions](interactions.md). Measured on unseen rows, against the same engine without added features:
+Use it for the GLM on general data. For XGBoost it usually changes nothing, so it is rarely worth the
+extra time. On motor claims it adds next to nothing once the GLM has its [interactions](interactions.md).
 
-| Data | GLM | XGBoost |
-| --- | --- | --- |
-| 46 general datasets, up to 6,000 rows each | Better on 19, worse on 3 | Better on 8, worse on 3 |
-| Average change in deviance | 6% lower | 2% lower |
-| 9 insurance sets, 18,000 to 413,000 rows | No real change on any | No features found on any |
+Each of 46 general datasets was split five ways, with up to 6,000 training rows. This compares the
+deviance on unseen rows, averaged over the five, with the same engine without added features:
+
+| Engine | Over 1% better | About the same | Over 1% worse | Average deviance |
+| --- | --- | --- | --- | --- |
+| GLM | 14 | 29 | 3 | 6.0% lower |
+| XGBoost | 5 | 41 | 0 | 2.2% lower, but 0.1% without the best three datasets |
+
+On 9 insurance sets of 18,000 to 413,000 rows, tested on one split each, the GLM did not really change
+and XGBoost found no features.
 
 The settings were chosen on 68 other datasets, but an earlier run on these 46 exposed a flaw that is now
 fixed, so the figures are slightly flattering.
