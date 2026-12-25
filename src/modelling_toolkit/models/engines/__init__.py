@@ -107,7 +107,7 @@ class Engine:
 ENGINES: dict[str, Engine] = {}
 BUILT_IN: frozenset[str] = frozenset()  # the names of those in this folder
 # What can follow an engine's name, as in "glm + features". Each is a setting with an "auto" value.
-EXTRAS = ("features", "interactions")
+EXTRAS = ("features", "interactions", "spatial")
 
 
 def engine(name: str) -> Callable[[type[Engine]], type[Engine]]:

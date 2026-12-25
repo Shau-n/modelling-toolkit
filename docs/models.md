@@ -17,6 +17,7 @@ and their order changes with the data, so start with `glm` and `xgboost`.
   It has no standard errors or p-values, because that pull makes the usual ones invalid. Judge
   factors by actual vs expected on the test set. Add [`+ interactions`](interactions.md) to let the effect
   of one feature depend on another, or [`+ features`](features.md) to look for ratios and group comparisons.
+  With latitude and longitude, add [`+ spatial`](spatial.md).
 - **The boosting engines** average five fits, so that the result depends less on the random seed.
   Each fit finds its own number of trees.
 

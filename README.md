@@ -95,6 +95,7 @@ Every decision can be overridden. `help(LoadData)` lists the options for a step.
 | [Your own engines](docs/engines.md) | Use a private model type, kept outside the toolkit |
 | [Features](docs/features.md) | Find ratios, group comparisons and target averages that improve a model |
 | [Interactions](docs/interactions.md) | Find pairs of features that matter together, with any engine |
+| [Location](docs/spatial.md) | Smooth over latitude and longitude, and get a relativity for each postcode |
 | [Possible causes](docs/causes.md) | See which columns add information about the target, and which only move with them |
 | [Developing](docs/developing.md) | Change or extend the toolkit |
 | [`motor_pricing.py`](examples/motor_pricing.py) | See frequency and severity models combined into a price |
