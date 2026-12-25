@@ -11,6 +11,7 @@ import numpy as np
 import polars as pl
 
 from modelling_toolkit.core.cache import Artefact, fingerprint, read_frame, run_stage
+from modelling_toolkit.core.checks import expect_dataset, expect_one_of
 from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.core.settings import announce, settings
 from modelling_toolkit.data.clean import MISSING_SUFFIX
@@ -61,10 +62,10 @@ def SplitData(
         seed: the default is ``settings.seed``. Not used when splitting by time.
         force: ignore the cache.
     """
+    expect_dataset(data, "SplitData")
     if test <= 0 or holdout <= 0 or test + holdout >= 1:
         raise ValueError("test and holdout must be positive and sum to less than 1.")
-    if method not in METHODS:
-        raise ValueError(f"method must be one of {METHODS}, not {method!r}.")
+    expect_one_of("method", method, METHODS)
     seed = settings.seed if seed is None else seed
     cuts = (1 - test - holdout, 1 - holdout)
 

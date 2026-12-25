@@ -93,7 +93,7 @@ def bornhuetter_ferguson(
     prior = exposure * expected
     developed = development.developed
     later = prior[:, None] * np.diff(developed, prepend=0)
-    complete = _fill(values, later)
+    complete = fill_later(values, later)
     return Projection(complete, complete[:, -1] + prior * (1 - developed[-1]))
 
 
@@ -120,11 +120,11 @@ def average_cost(
     paid = np.where(known, increments(values) / money, 0).sum(axis=0)
     exposed = np.where(known, claims[:, None], 0).sum(axis=0)
     averages = np.divide(paid, exposed, out=np.zeros_like(paid), where=exposed > 0)
-    complete = _fill(values, claims[:, None] * averages * money)
+    complete = fill_later(values, claims[:, None] * averages * money)
     return Projection(complete, complete[:, -1] * tail), claims, averages
 
 
-def _fill(values: np.ndarray, later: np.ndarray) -> np.ndarray:
+def fill_later(values: np.ndarray, later: np.ndarray) -> np.ndarray:
     """Add expected amounts for each future period to what is known."""
     steps = np.where(np.isnan(values), later, increments(values))
     return steps.cumsum(axis=1)

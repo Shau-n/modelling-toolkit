@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
-from functools import cached_property
+import time
+from collections.abc import Callable, Mapping, Sequence
+from functools import cached_property, partial
 from typing import TYPE_CHECKING, Any, Unpack
 
 import numpy as np
@@ -11,15 +12,16 @@ import polars as pl
 
 from modelling_toolkit.charts.options import ChartOptions
 from modelling_toolkit.core.cache import read_frame, run_stage, this_system
+from modelling_toolkit.core.checks import did_you_mean, expect_dataset
 from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.core.settings import announce, settings
 from modelling_toolkit.evaluation.bins import equal_bins
 from modelling_toolkit.evaluation.differences import count_differences, rate_range, short_ranges
 from modelling_toolkit.models.crossfit import Folds, make_folds, predict_unseen
 from modelling_toolkit.models.engines import find_engine, libraries_for, read_specification
-from modelling_toolkit.models.fit import resolve_objective, usable_rows
+from modelling_toolkit.models.fit import FitModel, choose_columns, resolve_objective, usable_rows
 from modelling_toolkit.models.metrics import summarise
-from modelling_toolkit.models.model import CODE
+from modelling_toolkit.models.model import CODE, Model
 from modelling_toolkit.models.objectives import Objective, as_numbers
 
 if TYPE_CHECKING:
@@ -56,6 +58,8 @@ def CompareModels(
             Add " + features" to an engine, as in "glm + features", to find features for it, and
             " + interactions" to find pairs of features that matter together, and " + spatial" to
             map what is left by latitude and longitude. " + tuning" searches for better settings.
+            To see what a column adds, compare an engine with and without it:
+            ``{"all": "glm", "no region": ("glm", {"without": "Region"})}``.
         folds: how many times each model is fitted.
         method: "auto", "time", "group" or "random", as in ``SplitData``.
         objective: shared by all models. The default is inferred from the target.
@@ -63,11 +67,14 @@ def CompareModels(
         seed: the default is ``settings.seed``.
         force: ignore the cache.
     """
+    expect_dataset(train, "CompareModels")
     specifications = _specify(models)
     if train.roles.target is None:
         raise ValueError("The data has no target. Pass target= to LoadData.")
     if train.stage in ("test", "holdout"):
         raise ValueError(f"This is the {train.stage} set. Compare models on the training set.")
+    for _, params in specifications.values():
+        choose_columns(train, params)  # stop now if one is misspelt
     if not 2 <= folds <= _MOST_FOLDS:
         raise ValueError(f"folds must be between 2 and {_MOST_FOLDS}.")
     seed = settings.seed if seed is None else seed
@@ -87,18 +94,22 @@ def CompareModels(
             )
             return pl.DataFrame({"expected": expected}), {}
 
+        started = time.perf_counter()
         artefact = run_stage(
             "crossfit", [*shared, engine, params, wrapper.source], compute, code=CODE,
             libraries=libraries_for(engine, params),
             per_system=True, force=force,
         )  # fmt: skip
         verb = "Reloaded from cache" if artefact.hit else "Cross-validated"
-        announce(f"{verb}: {name}, {base.meta['folds']} folds")
+        took = time.perf_counter() - started
+        spent = f", {took:,.0f} s" if took >= 1 and not artefact.hit else ""
+        announce(f"{verb}: {name}, {base.meta['folds']} folds{spent}")
         predictions[name] = _frame_of(artefact)["expected"]
 
     frame = _frame_of(base).with_columns(**{_column(n): v for n, v in predictions.items()})
     meta = {**base.meta, "system": this_system()}
-    comparison = Comparison(frame.filter(pl.col("fold") > 0), specifications, meta)
+    fitter = partial(FitModel, train, objective=objective, tweedie_power=tweedie_power, seed=seed)
+    comparison = Comparison(frame.filter(pl.col("fold") > 0), specifications, meta, fitter)
     announce(repr(comparison))
     return comparison
 
@@ -116,7 +127,9 @@ class Comparison:
         frame: pl.DataFrame,
         specifications: dict[str, tuple[str, dict[str, Any]]],
         meta: dict[str, Any],
+        fitter: Callable[..., Model],
     ) -> None:
+        self._fitter = fitter
         self.frame = frame
         self.specifications = specifications  # the engine and params behind each name
         self.models = list(specifications)
@@ -137,6 +150,15 @@ class Comparison:
     def best(self) -> str:
         """The model with the lowest deviance, which may not be clearly better than the next."""
         return self.table["model"][0]
+
+    def fit(self, name: str | None = None, *, force: bool = False) -> Model:
+        """Fit one of these models on all the training data. The default is the best.
+
+        It has the same settings, objective and seed as in the comparison.
+        """
+        name = self.best if name is None else self._known(name)
+        engine, params = self.specifications[name]
+        return self._fitter(engine, params=params, force=force)
 
     def by_seen(self) -> pl.DataFrame:
         """``table`` for customers in the training data, and for customers new to the model.
@@ -301,11 +323,18 @@ class Comparison:
         first = first or next(n for n in ranked if n != second)
         second = second or next(n for n in ranked if n != first)
         for name in (first, second):
-            if name not in self.models:
-                raise ValueError(f"No model called {name!r}. Available: {', '.join(self.models)}.")
+            self._known(name)
         if first == second:
             raise ValueError("Choose two different models.")
         return first, second
+
+    def _known(self, name: str) -> str:
+        if name not in self.models:
+            hint = did_you_mean(name, self.models)
+            raise ValueError(
+                f"No model called {name!r}.{hint} Available: {', '.join(self.models)}."
+            )
+        return name
 
     def _by(self, column: str) -> pl.DataFrame:
         parts = self.frame.partition_by(column, maintain_order=True)
