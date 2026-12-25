@@ -25,10 +25,12 @@ forecasting = ["statsforecast>=2.1"]
 legacy = ["pandas>=2.2", "pyreadstat>=1.2"]
 # The "neural_network", "tabm" and "kumo" engines, and the "chronos" forecasts
 neural = ["chronos-forecasting>=3.0", "structured-data-models>=0.4", "tabm>=0.0.3", "torch>=2.7"]
+# "+ tuning"
+tuning = ["optuna>=4.5"]
 
 [dependency-groups]
 dev = [
-    "modelling-toolkit[boosting,forecasting,legacy,neural]",
+    "modelling-toolkit[boosting,forecasting,legacy,neural,tuning]",
     "hypothesis>=6.150",
     "pyarrow>=17",
     "pytest>=9.1",

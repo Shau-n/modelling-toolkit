@@ -37,6 +37,12 @@ _ALMOST_GAMMA = 1.99
 class CatBoost(Boosting):
     libraries = ("catboost",)
     trees = True
+    tunable = {
+        "learning_rate": (0.03, 0.3),
+        "max_depth": (3, 9),
+        "reg_lambda": (0.5, 50.0),
+        "subsample": (0.5, 1.0),
+    }
 
     def fit_once(self, task: Task) -> Fitted:
         cb = require("catboost")

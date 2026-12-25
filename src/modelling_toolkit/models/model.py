@@ -53,6 +53,11 @@ class Model:
         return [Feature.from_dict(item).name for item in self.meta.get("added", [])]
 
     @property
+    def tuned(self) -> dict[str, Any]:
+        """Settings chosen by ``+ tuning``, to pass back as ``params``. Empty if none were."""
+        return (self.meta.get("tuning") or {}).get("params", {})
+
+    @property
     def metrics(self) -> dict[str, float | None]:
         """Statistics on the training data. Use ``EvaluateModel`` for unseen data."""
         return self.meta["training_metrics"]

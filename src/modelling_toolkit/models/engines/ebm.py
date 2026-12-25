@@ -29,6 +29,12 @@ class Ebm(Engine):
     libraries = ("interpret-core",)
     own_interactions = True
     quick = {"fits": 1}
+    tunable = {
+        "learning_rate": (0.004, 0.06),
+        "max_leaves": (2, 4),
+        "min_samples_leaf": (2, 50),
+        "smoothing_rounds": (25, 1000),
+    }
 
     def fit(self, task: Task) -> Fitted:
         glassbox = require("interpret.glassbox")

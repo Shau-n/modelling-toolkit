@@ -179,7 +179,8 @@ model = FitModel(train, engine, params=params)
 `BuildModel(..., models={...})` takes the same dictionary and fits the winner for you.
 
 `params` takes any of the library's own settings. The GLM takes `prior_sd`, where a smaller value pulls
-levels closer to the average, and `knot_quantiles`, which places the bends in its curves.
+levels closer to the average, and `knot_quantiles`, which places the bends in its curves. To search for good
+values, add [`+ tuning`](tuning.md).
 
 **The distribution** is inferred from the target. Set it with `objective`, which can be `poisson`,
 `gamma`, `tweedie`, `gaussian` or `binary`. A target with a few whole numbers, such as 1 to 5, stops

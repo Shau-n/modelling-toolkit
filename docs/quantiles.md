@@ -50,5 +50,5 @@ q99: 98.9% of rows are at or below it (98.6% to 99.2%), explains 42.9%
   Predictions are for the row's own total.
 - **Time.** Five quantiles took 16 seconds on 13,000 claims and just over 3 minutes on 62,000 with 19
   features. `params={"fits": 1}` is about 5 times faster.
-- **Not included:** `CompareModels`, `+ features`, `+ interactions` and `+ spatial` do not work with
+- **Not included:** `CompareModels`, `+ features`, `+ interactions`, `+ spatial` and `+ tuning` do not work with
   quantiles yet.

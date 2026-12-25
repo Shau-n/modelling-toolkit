@@ -36,6 +36,14 @@ DEFAULTS = {
 class LightGBM(Boosting):
     libraries = ("lightgbm",)
     trees = True
+    tunable = {
+        "learning_rate": (0.03, 0.3),
+        "num_leaves": (4, 128),
+        "min_child_samples": (5, 200),
+        "subsample": (0.5, 1.0),
+        "colsample_bytree": (0.4, 1.0),
+        "reg_lambda": (0.1, 50.0),
+    }
 
     def fit_once(self, task: Task) -> Fitted:
         lgb = require("lightgbm")

@@ -71,6 +71,7 @@ Imports go one way. The last column says which folders each one uses.
 | `models/interactions.py` | What `+ interactions` does: the search for pairs, and their effects | |
 | `models/corrections.py` | Adds interactions to every engine that does not handle them itself | |
 | `models/spatial.py` | What `+ spatial` does: a surface over latitude and longitude, for any engine | |
+| `models/tuning.py` | What `+ tuning` does: the search for settings, for any engine | |
 | `models/ridge.py` | The penalised regression that fits the GLM and interactions | |
 | `models/boosting.py` | What the boosting engines share, and averaging of fits | |
 | `models/fit.py`, `models/model.py` | `FitModel`, and the `Model` it returns | |
@@ -143,7 +144,8 @@ does the parsing, so that upgrading it refreshes the cache.
 5. Record its first results with `uv run python tests/reference_models.py --update`. On Linux,
    `uv run python tests/test_systems.py name` saves a small model for the check on Windows.
 
-`+ features` and `+ interactions` work with it straight away, and the tests try both on every engine.
+`+ features` and `+ interactions` work with it straight away, and the tests try both on every engine. For
+`+ tuning`, list what to search in `tunable`.
 `Engine` lists the optional settings, such as cheaper extra fits for those searches (`quick`). An engine
 can also stay [outside the toolkit](engines.md).
 

@@ -43,6 +43,13 @@ class Network(Boosting):
 
     libraries = ("torch", "tabm")
     rounds = "epochs"
+    tunable = {
+        "n_blocks": (1, 4),
+        "d_block": (64, 512),
+        "dropout": (0.0, 0.5),
+        "learning_rate": (3e-4, 1e-2),
+        "weight_decay": (1e-5, 1e-1),
+    }
     shape: dict[str, Any]
 
     def fit_once(self, task: Task) -> Fitted:
@@ -104,6 +111,7 @@ class TabM(Network):
     # Half the members and a quarter of the width of the paper's default, to suit a computer without
     # a graphics card.
     shape = {"arch_type": "tabm", "k": 16, "d_block": 128}
+    tunable = {**Network.tunable, "d_block": (64, 256)}
 
 
 def _batch_size(task: Task) -> int:

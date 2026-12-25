@@ -48,6 +48,7 @@ PRIOR_SD = 1.0
 @engine("glm")
 class Glm(Engine):
     libraries = ("glum",)
+    tunable = {"prior_sd": (0.03, 3.0)}
     own_interactions = True
 
     def fit(self, task: Task) -> Fitted:

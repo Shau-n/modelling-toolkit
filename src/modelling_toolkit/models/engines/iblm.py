@@ -17,7 +17,7 @@ from modelling_toolkit.models.boosting import Boosting, separate_states
 from modelling_toolkit.models.encoding import Encoding, Inputs
 from modelling_toolkit.models.engines import Engine, Fitted, Task, engine
 from modelling_toolkit.models.engines.glm import Glm, linear_predictor
-from modelling_toolkit.models.engines.xgb import boost, importance, read
+from modelling_toolkit.models.engines.xgb import XGBoost, boost, importance, read
 from modelling_toolkit.models.interactions import Axis
 from modelling_toolkit.models.objectives import Objective
 
@@ -31,6 +31,7 @@ class Iblm(Engine):
     libraries = ("xgboost", "glum")
     quick = Boosting.quick
     trees = True
+    tunable = XGBoost.tunable  # its GLM keeps its own settings
 
     def fit(self, task: Task) -> Fitted:
         chosen = {name: task.params[name] for name in GLM_SETTINGS if name in task.params}

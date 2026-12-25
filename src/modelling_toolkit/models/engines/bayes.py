@@ -33,6 +33,8 @@ CONFIDENCE = np.linspace(0, 1.2, 25)
 
 @engine("bayesian_network")
 class BayesianNetwork(Engine):
+    tunable = {"bins": (4, 20), "prior_rows": (2.0, 200.0)}
+
     def fit(self, task: Task) -> Fitted:
         params = {"bins": BINS, "prior_rows": PRIOR_ROWS, **task.params}
         edges = params.pop("edges", None)
