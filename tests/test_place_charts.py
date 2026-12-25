@@ -234,9 +234,9 @@ def test_mistakes_with_maps_are_explained(fitted):
         plain.plot_places()
     with pytest.raises(ValueError, match="Pass the data"):
         model.plot_places(by="postcode")
-    with pytest.raises(ValueError, match="'town' is not in the data"):
+    with pytest.raises(ValueError, match=r"Not in the data: \['town'\]"):
         model.plot_places(train, by="town")
-    with pytest.raises(ValueError, match="no lat or long column"):
+    with pytest.raises(ValueError, match=r"Not in the data: \['lat', 'long'\]"):
         model.plot_places(train.frame.drop("lat", "long"))
     results = EvaluateModel(model, test)
     with pytest.raises(ValueError, match="parts= is for"):

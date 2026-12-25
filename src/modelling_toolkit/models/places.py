@@ -9,6 +9,7 @@ import numpy as np
 import polars as pl
 
 from modelling_toolkit.charts.areas import Area, find_areas, read_areas
+from modelling_toolkit.core.checks import as_frame, expect_columns
 from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.models.spatial import Plane, gather, within_training_area
 
@@ -45,8 +46,7 @@ class Places:
     def of(cls, frame: pl.DataFrame, columns: list[str], by: str | None, areas: Any) -> Places:
         """``by`` is a column that names each place, or with ``areas``, their property that does."""
         shapes = None if areas is None else read_areas(areas, by)
-        if shapes is None and by is not None and by not in frame.columns:
-            raise ValueError(f"{by!r} is not in the data, so it cannot name the places.")
+        expect_columns([*columns, *([by] if by and shapes is None else [])], frame.columns)
         numbers = [pl.col(name).cast(pl.Float64, strict=False).fill_nan(None) for name in columns]
         rows = frame.with_columns(__latitude=numbers[0], __longitude=numbers[1])
         rows = rows.with_columns(__position=pl.int_range(pl.len()))
@@ -117,10 +117,7 @@ def place_effects(
         )
         found = None
     else:
-        frame = data.frame if isinstance(data, Dataset) else data
-        frame = frame if isinstance(frame, pl.DataFrame) else pl.from_pandas(frame)
-        if absent := [name for name in columns if name not in frame.columns]:
-            raise ValueError(f"The data has no {' or '.join(absent)} column.")
+        frame = data.frame if isinstance(data, Dataset) else as_frame(data)
         found = Places.of(frame, columns, by, areas)
         weight = pl.Series(np.ones(found.frame.height))
         if model.exposure in found.frame.columns:
