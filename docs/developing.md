@@ -78,9 +78,12 @@ change anywhere flows through to everything after it.
 | `causal/effect.py` | What to expect without a change, by three methods, and their intervals |
 | `causal/change.py` | `MeasureChange`, and the `ChangeEffect` it returns |
 | `causal/plot.py` | Charts of causes and of a change |
+| `reserving/triangles.py` | `MakeTriangles`: each layout of claims data, and the `Triangles` it returns |
+| `reserving/methods.py`, `bootstrap.py` | The reserving methods, Mack's standard error and the simulation |
+| `reserving/estimate.py`, `plot.py` | `EstimateReserves`, the `Reserves` it returns, and the chart |
 | `workflow.py` | `BuildModel` |
 
-Imports go one way: `workflow` uses `evaluation`, which uses `models`, which uses `data`, which uses `core`. `causal` uses `models` and `data`. `core` does not import from `data`, except inside three `Dataset` methods.
+Imports go one way: `workflow` uses `evaluation`, which uses `models`, which uses `data`, which uses `core`. `causal` uses `models` and `data`. `reserving` uses only `data` and `core`. `core` does not import from `data`, except inside three `Dataset` methods.
 
 ## Rules to keep
 
@@ -238,3 +241,10 @@ warning at the top of this one, then lead with the shortest working example. Kee
   give the wrong sign.
 - **Fold hashes differ from split hashes.** With the same seed, every training customer would fall
   in the same few folds.
+- **Reserving is not an engine and is not cached.** It works on triangles, not rows, and takes under a
+  second. Its results match the published ones for the RAA and Taylor-Ashe triangles, and those of the
+  `chainladder` package, which is not a dependency because it brings pandas and scikit-learn.
+- **Dated periods count back from the valuation date,** so years end in June for data to June. Calendar
+  years would leave the last one part-complete, which the chain ladder reads as low cost.
+- **No reserving method is called the best.** On 173 US triangles, Bornhuetter-Ferguson with the data's
+  own average was closer than the chain ladder half the time, on paid and on incurred cost.
