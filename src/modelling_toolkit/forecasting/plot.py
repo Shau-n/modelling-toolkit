@@ -89,7 +89,6 @@ def plot_forecast(forecast: Forecast, chosen: tuple[Any, ...], *, options: Optio
         reads=f"A line of {history.height} past {period.name}s, then a forecast with a shaded "
         "range",
         table=shown,
-        height=5 + _extra_height(options, title, subtitle),
     )
     panel, colours = chart.panels[0], chart.palette
     last = history.row(-1, named=True)
@@ -164,7 +163,6 @@ def plot_past(forecast: Forecast, chosen: tuple[Any, ...], *, options: Options) 
         reads=f"A line of actual values, with {len(tests)} past forecasts of "
         f"{_count(meta['horizon'], period.name)} and their ranges drawn over it",
         table=past.drop("method"),
-        height=5 + _extra_height(options, title, subtitle),
     )
     panel, colours = chart.panels[0], chart.palette
     line(chart, panel, shown["period"], shown["actual"], colours.actual)
@@ -243,7 +241,7 @@ def plot_methods(forecast: Forecast, chosen: tuple[Any, ...], *, options: Option
         columns=3,
         widths=[2.6, 0.75, 0.9] if options.is_narrow else [5, 0.8, 1.3],
         share_y=True,
-        height=options.rows_height(len(names)) + _extra_height(options, title, subtitle),
+        height=options.rows_height(len(names)),
         groups=names,
     )
     panel = chart.panels[0]
@@ -326,7 +324,6 @@ def plot_season(forecast: Forecast, chosen: tuple[Any, ...], *, options: Options
         source=f"Data: {meta['name']}",
         reads=f"{len(kept)} lines, one for each {whole}, across the {period.name}s of the {whole}",
         table=drawn.select("season", "period", "actual"),
-        height=5 + _extra_height(options, title, subtitle),
         groups=every,
     )
     panel = chart.panels[0]
@@ -439,7 +436,7 @@ def plot_series(forecast: Forecast, relative: bool, *, options: Options) -> Char
         columns=across,
         share_x=True,
         share_y=True,
-        height=1.6 + _PANEL * down + _extra_height(options, title, subtitle),
+        height=1.6 + _PANEL * down,
         groups=names,
     )
     chart.panels[0].figure.get_layout_engine().set(wspace=0.06)  # so that dates do not touch
@@ -599,16 +596,3 @@ def _when(date: dt.date, period: Period) -> str:
         return f"Q{(date.month + 2) // 3} {date.year}"
     month = PLACES["month"][date.month - 1][:3]
     return f"{month} {date.year}" if period.name == "month" else f"{date.day} {month} {date.year}"
-
-
-def _extra_height(options: Options, title: str, subtitle: str) -> float:
-    """Inches to add when the words above a chart take more than the usual three lines."""
-    room = options.width - 0.24
-    lines = [
-        math.ceil(len(text if given is None else given) * letter / room)
-        for text, given, letter in (
-            (title, options.title, 0.105),
-            (subtitle, options.subtitle, 0.074),
-        )
-    ]
-    return 0.23 * max(0, lines[0] - 1) + 0.17 * max(0, lines[1] - 2)
