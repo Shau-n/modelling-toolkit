@@ -21,10 +21,12 @@ boosting = ["catboost>=1.2.8", "interpret-core>=0.7.8", "lightgbm>=4.5"]
 legacy = ["pandas>=2.2", "pyreadstat>=1.2"]
 # The "neural_network", "tabm" and "kumo" engines
 neural = ["structured-data-models>=0.4", "tabm>=0.0.3", "torch>=2.7"]
+# "+ tuning"
+tuning = ["optuna>=4.5"]
 
 [dependency-groups]
 dev = [
-    "modelling-toolkit[boosting,legacy,neural]",
+    "modelling-toolkit[boosting,legacy,neural,tuning]",
     "hypothesis>=6.150",
     "pyarrow>=17",
     "pytest>=9.1",

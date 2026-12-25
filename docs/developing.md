@@ -65,6 +65,7 @@ change anywhere flows through to everything after it.
 | `models/interactions.py` | What `+ interactions` does: the search for pairs, and their effects |
 | `models/corrections.py` | Adds interactions to every engine that does not handle them itself |
 | `models/spatial.py` | What `+ spatial` does: a surface over latitude and longitude, for any engine |
+| `models/tuning.py` | What `+ tuning` does: the search for settings, for any engine |
 | `models/ridge.py` | The penalised regression that fits the GLM and interactions |
 | `models/boosting.py` | What the boosting engines share, and averaging of fits |
 | `models/fit.py`, `models/model.py` | `FitModel`, and the `Model` it returns |
@@ -229,6 +230,13 @@ warning at the top of this one, then lead with the shortest working example. Kee
 - **Both surfaces use at most 200 knots,** which makes them one small ridge regression that works with
   every distribution. With a knot at every place, they match the usual kriging formula and scipy's spline.
 - **Inverse distance weighting was left out,** because it did not beat the GLM alone on random folds.
+- **Optuna searches for settings,** because a simpler search did not match it. On 26 public datasets and 34
+  splits, 25 trials of its TPE sampler improved XGBoost by over 1% on 14 splits, and small random steps from the
+  best settings so far did on 10. Trials drawn at random did worse in an earlier run.
+- **Tuned settings must beat the defaults twice.** On those 34 splits, tuning alone made 8 more than 1% worse.
+  The second check, on new folds and with every fit, cut that to 2 and kept 13 of the 14 gains. Published
+  tests also found that tuning ends up worse than the starting settings about 10% of the time
+  (Schneider et al., 2025).
 - **The decisions file is only written when asked,** and `LoadData` never changes it. It holds roles
   and coarse types, not thresholds or fitted values.
 - **Models are compared on identical rows.** One call makes the folds and fits every model on them,

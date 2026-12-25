@@ -34,6 +34,14 @@ DEFAULTS = {
 class XGBoost(Boosting):
     libraries = ("xgboost",)
     trees = True
+    tunable = {
+        "learning_rate": (0.03, 0.3),
+        "max_depth": (2, 9),
+        "min_child_weight": (1.0, 100.0),
+        "subsample": (0.5, 1.0),
+        "colsample_bytree": (0.4, 1.0),
+        "reg_lambda": (0.1, 50.0),
+    }
 
     def fit_once(self, task: Task) -> Fitted:
         import xgboost as xgb

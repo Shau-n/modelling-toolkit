@@ -15,7 +15,7 @@ from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.core.settings import announce, settings
 from modelling_toolkit.data.split import at_random, by_group, latest
 from modelling_toolkit.models.encoding import encode, learn_encoding
-from modelling_toolkit.models.engines import Task, find_engine, read_specification
+from modelling_toolkit.models.engines import Task, find_engine, libraries_for, read_specification
 from modelling_toolkit.models.feature_search import find_features
 from modelling_toolkit.models.features import Feature, as_column, parse
 from modelling_toolkit.models.metrics import summarise
@@ -62,7 +62,7 @@ def FitModel(
             your own (docs/engines.md).
             Add " + features", as in "glm + features", to find features that improve it, and
             " + interactions" to find pairs of features that matter together, and " + spatial" to
-            map what is left by latitude and longitude.
+            map what is left by latitude and longitude. " + tuning" searches for better settings.
         objective: "poisson", "gamma", "tweedie", "gaussian" or "binary". The default is
             inferred from the target.
         tweedie_power: the variance power of a tweedie objective.
@@ -71,7 +71,8 @@ def FitModel(
             default. For boosting, ``n_estimators`` turns off early stopping and averaging. All take
             ``features``: "auto", or a list of features to add, such as ``["income / debt"]``, and
             ``interactions``: "auto", or a list of pairs of features. ``spatial`` is "auto",
-            "thin plate", "kriging", or a dictionary (docs/spatial.md). See docs/models.md.
+            "thin plate", "kriging", or a dictionary (docs/spatial.md). ``tuning`` is "auto", a
+            number of trials, or a dictionary (docs/tuning.md). See docs/models.md.
         seed: the default is ``settings.seed``.
         force: ignore the cache.
     """
@@ -96,7 +97,7 @@ def FitModel(
         inputs,
         compute,
         code=CODE,
-        libraries=wrapper.depends_on,
+        libraries=libraries_for(engine, params),
         per_system=True,
         force=force,
     )
@@ -165,6 +166,13 @@ def fit_dataset(
     mean = float(np.average(rate, weights=weight))
 
     params = dict(params)
+    tuned = None
+    if (search := params.pop("tuning", None)) not in (None, False):
+        from modelling_toolkit.models.tuning import tune  # it fits models with this function
+
+        tuned = tune(search, train, frame, engine, objective, params, rate, weight, seed)
+        params = {**tuned.params, **params}
+        notes.append(tuned.note)
     wanted = params.pop("features", [])
     over_map = params.pop("spatial", None)
     encoding, extra = learn_encoding(frame, train.features)
@@ -238,6 +246,7 @@ def fit_dataset(
         "categorical": encoding.categorical,
         "added": [feature.to_dict() for feature in added],
         "spatial": surface,
+        "tuning": {"params": tuned.params, "trials": tuned.trials} if tuned else None,
         "scale": scale,
         "balance": balance,
         "mean": mean,

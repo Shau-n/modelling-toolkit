@@ -25,6 +25,9 @@ from modelling_toolkit.models import private
 from modelling_toolkit.models.encoding import Encoding, Inputs
 from modelling_toolkit.models.objectives import Objective
 
+# The lowest and highest value to try for a setting. Two whole numbers mean whole numbers only.
+Range = tuple[float, float]
+
 
 @dataclass(frozen=True)
 class Task:
@@ -79,8 +82,11 @@ class Engine:
     checked_rows: int | None = None
     # True if the engine matches the total itself, so that ``FitModel`` leaves the total alone
     matches_total = False
-    # Cheaper settings, for the extra fits that ``+ features`` and ``+ interactions`` need
+    # Cheaper settings, for the extra fits that ``+ features``, ``+ interactions`` and ``+ tuning``
+    # need
     quick: dict[str, Any] = {}
+    # The settings that ``+ tuning`` searches, and the range of each
+    tunable: dict[str, Range] = {}
     # True if the engine reads ``params["interactions"]`` itself. Otherwise ``WithInteractions``
     # takes that setting out and corrects the engine's predictions.
     own_interactions = False
@@ -107,7 +113,7 @@ class Engine:
 ENGINES: dict[str, Engine] = {}
 BUILT_IN: frozenset[str] = frozenset()  # the names of those in this folder
 # What can follow an engine's name, as in "glm + features". Each is a setting with an "auto" value.
-EXTRAS = ("features", "interactions", "spatial")
+EXTRAS = ("features", "interactions", "spatial", "tuning")
 
 
 def engine(name: str) -> Callable[[type[Engine]], type[Engine]]:
@@ -140,6 +146,12 @@ def find_engine(name: str) -> Engine:
             f"No engine called {name!r}. Available: {', '.join(sorted(ENGINES))}.{hint}"
         )
     return ENGINES[name]
+
+
+def libraries_for(name: str, params: dict[str, Any]) -> tuple[str, ...]:
+    """Every package that can change a fit with these params."""
+    search = ("optuna",) if params.get("tuning") else ()
+    return (*find_engine(name).depends_on, *search)
 
 
 def read_specification(engine: str, params: dict[str, Any] | None) -> tuple[str, dict[str, Any]]:

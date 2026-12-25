@@ -14,7 +14,7 @@ from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.core.settings import announce, settings
 from modelling_toolkit.evaluation.bins import equal_bins, range_label
 from modelling_toolkit.models.crossfit import Folds, make_folds, predict_unseen
-from modelling_toolkit.models.engines import find_engine, read_specification
+from modelling_toolkit.models.engines import find_engine, libraries_for, read_specification
 from modelling_toolkit.models.fit import resolve_objective, usable_rows
 from modelling_toolkit.models.metrics import summarise
 from modelling_toolkit.models.model import CODE
@@ -50,7 +50,7 @@ def CompareModels(
             ``(engine, params)`` pair, such as ``{"deep": ("xgboost", {"max_depth": 8})}``.
             Add " + features" to an engine, as in "glm + features", to find features for it, and
             " + interactions" to find pairs of features that matter together, and " + spatial" to
-            map what is left by latitude and longitude.
+            map what is left by latitude and longitude. " + tuning" searches for better settings.
         folds: how many times each model is fitted.
         method: "auto", "time", "group" or "random", as in ``SplitData``.
         objective: shared by all models. The default is inferred from the target.
@@ -82,7 +82,7 @@ def CompareModels(
 
         artefact = run_stage(
             "crossfit", [*shared, engine, params, wrapper.source], compute, code=CODE,
-            libraries=wrapper.depends_on,
+            libraries=libraries_for(engine, params),
             per_system=True, force=force,
         )  # fmt: skip
         verb = "Reloaded from cache" if artefact.hit else "Cross-validated"
