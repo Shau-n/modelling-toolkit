@@ -7,6 +7,7 @@ import polars as pl
 import pytest
 
 from modelling_toolkit import EstimateReserves, MakeTriangles
+from modelling_toolkit.reserving import bayes
 
 # Taylor and Ashe (1983), paid cost, as used by Mack (1993) and England and Verrall (2002).
 TAYLOR_ASHE = [
@@ -34,6 +35,12 @@ RAA = [
     [3133, 5395],
     [2063],
 ]
+
+
+@pytest.fixture(autouse=True)
+def short_sampling(monkeypatch):
+    """Enough to run the Bayesian model, but not for a good answer."""
+    monkeypatch.setattr(bayes, "_STEPS", 60)
 
 
 def table(rows, name="paid", first=2001) -> pl.DataFrame:
@@ -76,12 +83,59 @@ def test_other_options_match_the_chainladder_package():
 def test_simulation_matches_the_published_prediction_error():
     """England and Verrall found a prediction error of about 16% for Taylor and Ashe's data."""
     reserves = EstimateReserves(triangle(TAYLOR_ASHE), seed=1)
-    totals = reserves.simulated.sum(axis=1)
+    totals = reserves.simulated["chain_ladder"].sum(axis=1)
     assert totals.mean() == pytest.approx(18_680_856, rel=0.02)
     assert totals.std() / totals.mean() == pytest.approx(0.16, abs=0.01)
-    assert reserves.percentile(50) < reserves.percentile(75) < reserves.percentile(95)
+    levels = [reserves.percentile(level, "chain_ladder") for level in (50, 75, 95)]
+    assert levels == sorted(levels)
+    assert reserves.summary["enough_95"][0] == levels[-1]
     again = EstimateReserves(triangle(TAYLOR_ASHE), seed=1)
-    assert np.array_equal(again.simulated, reserves.simulated)
+    for method in ("chain_ladder", "bayesian"):
+        assert np.array_equal(again.simulated[method], reserves.simulated[method])
+
+
+def test_the_bayesian_model_finds_a_change_in_speed_and_leaves_one_out_that_is_not_there(
+    monkeypatch,
+):
+    """Each year, 4% less of the log of what is still to come is left at the same age."""
+    monkeypatch.setattr(bayes, "_STEPS", 1500)
+    rng = np.random.default_rng(5)
+    pattern = np.array([-2.0, -1.2, -0.8, -0.5, -0.3, -0.2, -0.12, -0.06, -0.02, 0])
+    found = {}
+    for speed in (0, 0.04):
+        noise = rng.normal(0, 0.02, (10, 10)) * np.linspace(1, 0.1, 10)
+        full = 1e6 * np.exp(pattern * (1 - speed) ** np.arange(10)[:, None] + noise)
+        rows = [full[i, : 10 - i].tolist() for i in range(10)]
+        reserves = EstimateReserves(triangle(rows), methods=["chain_ladder", "bayesian"])
+        truth = full[:, -1].sum() - sum(row[-1] for row in rows)
+        found[speed] = [total(reserves, m) / truth for m in ("chain_ladder", "bayesian")]
+        assert ("developing faster" in repr(reserves)) == (speed > 0)
+    assert found[0] == pytest.approx([1, 1], abs=0.06)
+    assert found[0.04][0] > 1.12
+    assert found[0.04][1] == pytest.approx(1, abs=0.05)
+
+
+def test_the_bayesian_model_is_left_out_when_it_cannot_work():
+    with pytest.raises(ValueError, match="9 to 15 periods"):
+        EstimateReserves(triangle(TAYLOR_ASHE).before(2), methods=["bayesian"])
+    with pytest.raises(ValueError, match="simulations, not 0"):
+        EstimateReserves(triangle(TAYLOR_ASHE), methods=["bayesian"], simulations=0)
+    with pytest.raises(ValueError, match="above 0"):
+        EstimateReserves(triangle([*TAYLOR_ASHE[:-1], [0]]), methods=["bayesian"])
+    smaller = EstimateReserves(triangle(TAYLOR_ASHE).before(2))
+    assert smaller.summary["method"].to_list() == ["chain_ladder"]
+    assert "Range (chain_ladder)" in repr(smaller)
+
+
+def test_explains_the_result_in_words():
+    reserves = EstimateReserves(triangle(TAYLOR_ASHE, exposure=[1e5] * 10), simulations=500)
+    text = reserves.explain()
+    for method in ("chain_ladder", "bornhuetter_ferguson", "bayesian"):
+        assert f"- {method}, " in text
+    assert "Why they differ: " in text
+    assert "is enough 75% of the time" in text
+    alone = EstimateReserves(triangle(TAYLOR_ASHE), methods="chain_ladder", simulations=0)
+    assert "Why they differ" not in alone.explain() and "The range" not in alone.explain()
 
 
 def test_average_cost_is_exact_when_costs_per_claim_repeat_with_inflation():
@@ -103,7 +157,7 @@ def test_average_cost_is_exact_when_costs_per_claim_repeat_with_inflation():
     assert reserves.by_origin["claims"].to_list() == pytest.approx(claims.tolist())
     assert reserves.by_origin["frequency"].to_list() == pytest.approx((claims / 1000).tolist())
     assert reserves.check["ae"].to_list() == pytest.approx([1] * reserves.check.height)
-    assert reserves.simulated is None
+    assert not reserves.simulated
 
 
 def test_the_check_only_uses_what_was_known_then():
@@ -125,7 +179,7 @@ def test_reserves_from_incurred_cost_count_from_what_is_paid():
     alone = EstimateReserves(MakeTriangles(data, **options))
     known = sum(row[-1] for row in TAYLOR_ASHE)
     assert total(both) == pytest.approx(total(alone) + known / 2)
-    assert both.percentile(75) == pytest.approx(alone.percentile(75) + known / 2)
+    assert both.percentile(75) == pytest.approx(alone.percentile(75) + known / 2, rel=1e-6)
     assert "on top of case estimates" in repr(alone)
 
 
@@ -135,7 +189,9 @@ def test_a_tail_adds_to_every_method():
     known = sum(row[-1] for row in TAYLOR_ASHE)
     assert total(longer) + known == pytest.approx(1.1 * (total(plain) + known))
     assert total(longer, "bornhuetter_ferguson") > total(plain, "bornhuetter_ferguson")
-    assert longer.simulated.sum(axis=1).mean() == pytest.approx(total(longer), rel=0.03)
+    assert longer.simulated["chain_ladder"].sum(axis=1).mean() == pytest.approx(
+        total(longer), rel=0.03
+    )
     assert "Decision needed: paid cost still moves by +1.8%" in repr(plain)
 
 
@@ -157,12 +213,16 @@ def test_asks_for_what_a_method_needs():
         EstimateReserves(triangles, basis="incurred")
 
 
-def test_draws_with_and_without_simulations(tmp_path):
+def test_draws_every_combination(tmp_path):
     triangles = triangle(TAYLOR_ASHE, exposure=[1e5] * 10)
-    assert len(EstimateReserves(triangles).plot().axes) == 2
-    figure = EstimateReserves(triangles, simulations=0).plot()
-    assert len(figure.axes) == 1
-    figure.savefig(tmp_path / "reserves.png")
+    for options in ({}, {"simulations": 0}, {"methods": ["chain_ladder"]}):
+        reserves = EstimateReserves(triangles, **options)
+        assert len(reserves.plot().axes) == 2
+        reserves.plot().savefig(tmp_path / "reserves.png")
+        for method in reserves.summary["method"]:
+            reserves.plot_development(method).savefig(tmp_path / "development.png")
+    with pytest.raises(ValueError, match="bayesian was not fitted"):
+        reserves.plot_development("bayesian")
 
 
 # --- Layouts ------------------------------------------------------------------------------------
