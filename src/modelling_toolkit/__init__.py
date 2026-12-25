@@ -1,4 +1,9 @@
-"""Fast, cached statistical modelling with sensible defaults."""
+"""Fast, cached statistical modelling with sensible defaults.
+
+This is an experimental project. Most of its code was written by AI, with limited human review, and
+being in the repository is no guarantee that it is reliable or accurate. Check the methods and
+results yourself before you rely on them.
+"""
 
 from modelling_toolkit.causal.change import ChangeEffect, MeasureChange
 from modelling_toolkit.causal.suggest import Causes, SuggestCauses
@@ -12,6 +17,8 @@ from modelling_toolkit.evaluation.compare import CompareModels, Comparison
 from modelling_toolkit.evaluation.evaluate import EvaluateModel, Evaluation
 from modelling_toolkit.models.fit import FitModel
 from modelling_toolkit.models.model import LoadModel, Model
+from modelling_toolkit.reserving.estimate import EstimateReserves, Reserves
+from modelling_toolkit.reserving.triangles import MakeTriangles, Triangles
 from modelling_toolkit.workflow import Build, BuildModel
 
 __all__ = [
@@ -23,16 +30,20 @@ __all__ = [
     "CompareModels",
     "Comparison",
     "Dataset",
+    "EstimateReserves",
     "EvaluateModel",
     "Evaluation",
     "FitModel",
     "LoadData",
     "LoadModel",
+    "MakeTriangles",
     "MeasureChange",
     "Model",
+    "Reserves",
     "Roles",
     "SplitData",
     "SuggestCauses",
+    "Triangles",
     "cache_info",
     "clear_cache",
     "settings",

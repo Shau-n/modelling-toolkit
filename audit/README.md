@@ -1,5 +1,8 @@
 # Public dataset audit
 
+> **Experimental, and mostly written by AI with limited human review.** Check anything you rely on. See the
+> [warning in the README](../README.md).
+
 Runs the toolkit with no overrides on 104 public datasets, so that its automatic decisions are
 tested on data its builders did not choose. The datasets are the OpenML
 [regression](https://www.openml.org/s/353) and [classification](https://www.openml.org/s/99)

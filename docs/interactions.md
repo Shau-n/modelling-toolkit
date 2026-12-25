@@ -1,5 +1,8 @@
 # Interactions
 
+> **Experimental, and mostly written by AI with limited human review.** Check anything you rely on. See the
+> [warning in the README](../README.md).
+
 Two features interact when the effect of one depends on the other, such as age mattering more for
 some vehicles. Add `+ interactions` to any engine, and it looks for such pairs and adds up to five:
 
