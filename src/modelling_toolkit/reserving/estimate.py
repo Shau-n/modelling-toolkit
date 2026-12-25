@@ -175,18 +175,19 @@ def EstimateReserves(
 class Reserves:
     """Reserves by method. They are not discounted, and hold no margin or claims expenses.
 
-    * ``summary``: one row for each method
+    * ``summary``: one row for each method. ``plot_differences()`` shows where they differ
     * ``by_origin``: one row for each origin period, with frequency and average cost if known.
       ``standard_error`` is Mack's, for the chain ladder. ``enough_75`` is from the Bayesian model,
       or the chain ladder without it
     * ``check``: what each method would have expected in the latest periods, against what happened.
       ``low_95`` to ``high_95`` is where actual cost would be 95% of the time if the chain ladder is
-      right
-    * ``simulated``: for "chain_ladder" and "bayesian", reserves by simulation and origin period
+      right. ``plot_past()`` draws it
+    * ``simulated``: for "chain_ladder" and "bayesian", reserves by simulation and origin period.
+      ``plot_outcomes()`` draws their totals
+    * ``factors``: average growth at each age. ``plot_factors()``, ``plot_growth()`` and
+      ``plot_residuals()`` test these
 
     ``explain()`` puts the results into words, and ``plot()`` and ``plot_development()`` draw them.
-    ``plot_differences()`` and ``plot_outcomes()`` say more about the reserve. ``plot_growth()``,
-    ``plot_residuals()``, ``plot_factors()`` and ``plot_past()`` test what it rests on.
     """
 
     triangles: Triangles
