@@ -36,6 +36,21 @@ In `links`, `direction` is "assumed" from timing, "strong" (at least 90% of the 
 "likely" (at least 60%) or "unsettled". `causes.edges` has the same links as pairs, for a Bayesian
 network.
 
+## Charts
+
+| Question | Chart |
+| --- | --- |
+| What may drive the target, and what is linked to what? | `causes.plot()` |
+| How strong and repeatable is each driver? | `causes.plot_drivers()` |
+
+- **In the graph, pale links are weak.** They explain less than 5% of the variation in the column they point to.
+- **In the ranking, compare the two dots in each row.** The pale one is what the column says alone. The other is
+  what it adds to the direct ones. If they are far apart, most of what it says is already in other columns.
+- **Bars show how often a column is direct** in random halves of the data. The title counts only those that are
+  direct in at least 90%.
+
+Both take the [same options](charts.md) as every chart, such as `highlight="BonusMalus"`.
+
 ## Tell it what you know
 
 Many directions cannot be found from data at all. Saying what came first often settles them:
