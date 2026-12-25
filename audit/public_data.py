@@ -13,6 +13,7 @@ import argparse
 import csv
 import hashlib
 import json
+import os
 import re
 import sys
 import tempfile
@@ -39,6 +40,9 @@ MAX_BYTES = 45_000_000
 MAX_FIT_ROWS, MAX_FIT_COLUMNS = 12_000, 60  # larger datasets are not fitted, to save time
 ENGINES = ("glm", "xgboost")
 TOLERANCE = 0.02  # allowed change in deviance explained
+# Datasets are audited side by side, one for each processor. If each also used every processor, they
+# would compete, and the audit would take four times as long.
+ONE_THREAD = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "POLARS_MAX_THREADS")
 MAX_UNAVAILABLE = 0.1  # share of downloads that may fail before the run does
 
 
@@ -320,6 +324,7 @@ def main() -> int:
         return 0
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
     options.data.mkdir(parents=True, exist_ok=True)
+    os.environ.update(dict.fromkeys(ONE_THREAD, "1"))  # the new processes inherit this
     with ProcessPoolExecutor() as pool:
         found = pool.map(partial(audit, folder=options.data), manifest)
         results = {str(d["id"]): r for d, r in zip(manifest, found, strict=True)}
