@@ -110,11 +110,36 @@ reserves.plot_development()  # cost by age for each year, to see what has change
 
 ![Paid cost by age for each accident year](images/reserve_development.png)
 
+`plot_development()` turns a year orange if it grew more or less than the others by more than chance.
+
 `explain()` for the same data includes:
 
 > Why they differ: bornhuetter_ferguson is 13% above bayesian. The largest part, 3,452,785, is from 2007,
 > where only 41% of the cost is known. The chain ladder multiplies that by 2.4, so a small change in it
 > matters a lot.
+
+## Charts to check the answer
+
+| Question | Chart |
+| --- | --- |
+| Where do the methods differ? | `reserves.plot_differences()` |
+| How likely is this to be enough? | `reserves.plot_outcomes(75)`, or `plot_outcomes(amount=20_000_000)` |
+| Has something changed in one calendar year? | `reserves.plot_growth()` |
+| Does the chain ladder miss a pattern? | `reserves.plot_residuals()` |
+| Which growth factors matter most? | `reserves.plot_factors()` |
+| Did past estimates hold? | `reserves.plot_past()` |
+
+- **In `plot_growth()`, a diagonal is a calendar year.** Faster payments, inflation or a new way of handling
+  claims shows up as a stripe along it. Unusual ones are outlined. If you see one, ask what happened
+  that year, and try `recent=`.
+- **In `plot_residuals()`, the averages should stay inside the grey.** A line that slopes means that growth is
+  changing, and the chain ladder ignores that.
+- **In `plot_factors()`, look for long bars on the right.** Ask whether the dots beside them belong together.
+- **Finding nothing is weak evidence.** With 10 years of simulated data, extra inflation of 10% in each calendar
+  year was noticed only about 1 time in 7, and of 20% about 2 times in 7.
+
+The charts of growth, residuals and factors use the chain ladder's averages, whichever methods you fitted. Every chart takes the
+[usual options](charts.md).
 
 ## How far to trust the range
 

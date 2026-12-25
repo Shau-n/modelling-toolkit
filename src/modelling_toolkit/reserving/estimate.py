@@ -22,6 +22,7 @@ from modelling_toolkit.reserving.methods import (
     develop,
     expected_cost,
     mack_errors,
+    next_period_range,
 )
 from modelling_toolkit.reserving.triangles import (
     MONTHS,
@@ -192,12 +193,17 @@ def EstimateReserves(
 class Reserves:
     """Reserves by method. They are not discounted, and hold no margin or claims expenses.
 
-    * ``summary``: one row for each method
+    * ``summary``: one row for each method. ``plot_differences()`` shows where they differ
     * ``by_origin``: one row for each origin period, with frequency and average cost if known.
       ``standard_error`` is Mack's, for the chain ladder. ``enough_75`` is from the Bayesian model,
       or the chain ladder without it
-    * ``check``: what each method would have expected in the latest periods, against what happened
-    * ``simulated``: for "chain_ladder" and "bayesian", reserves by simulation and origin period
+    * ``check``: what each method would have expected in the latest periods, against what happened.
+      ``low_95`` to ``high_95`` is where actual cost would be 95% of the time if the chain ladder is
+      right. ``plot_past()`` draws it
+    * ``simulated``: for "chain_ladder" and "bayesian", reserves by simulation and origin period.
+      ``plot_outcomes()`` draws their totals
+    * ``factors``: average growth at each age. ``plot_factors()``, ``plot_growth()`` and
+      ``plot_residuals()`` test these
 
     ``explain()`` puts the results into words, and ``plot()`` and ``plot_development()`` draw them.
     ``provision()`` adds discounting, expenses and a margin, and ``sensitivity()`` changes one
@@ -338,13 +344,80 @@ class Reserves:
         return plot_reserves(self, options=options)
 
     def plot_development(self, method: str | None = None, **options: Unpack[ChartOptions]) -> Chart:
-        """Each origin period's cost by age, and how a method completes it."""
+        """Each origin period's cost by age, and how a method completes it.
+
+        Periods whose growth differs from the rest by more than chance are picked out.
+        """
         from modelling_toolkit.reserving.plot import plot_development
 
         method = method or self.summary["method"][0]
         if method not in self.projected:
             raise ValueError(f"{method} was not fitted. Choose from {', '.join(self.projected)}.")
         return plot_development(self, method, options=options)
+
+    def plot_differences(self, method: str | None = None, **options: Unpack[ChartOptions]) -> Chart:
+        """How far each method is from ``method``, by origin period.
+
+        The default is the one that ``percentile()`` uses, or the first without simulations.
+        """
+        from modelling_toolkit.reserving.plot import plot_differences
+
+        if self.summary.height < 2:
+            raise ValueError("Only one method was fitted, so there is nothing to compare.")
+        method = method or (_best_range(self.simulated) if self.simulated else None)
+        method = method or self.summary["method"][0]
+        if method not in self.projected:
+            raise ValueError(f"{method} was not fitted. Choose from {', '.join(self.projected)}.")
+        return plot_differences(self, method, options=options)
+
+    def plot_outcomes(
+        self,
+        level: float = 75,
+        *,
+        amount: float | None = None,
+        method: str | None = None,
+        **options: Unpack[ChartOptions],
+    ) -> Chart:
+        """How likely the reserve is to be enough, with a dot for each equal chance.
+
+        Args:
+            level: mark what is enough in this share of simulations, such as 75 for 75%.
+            amount: mark this total instead, to see how often it is enough.
+            method: as in ``percentile``.
+        """
+        from modelling_toolkit.reserving.plot import plot_outcomes
+
+        if not 0 < level < 100:
+            raise ValueError("level must be between 0 and 100, such as 75.")
+        enough = self.percentile(level, method)  # which also checks the method
+        method = method or _best_range(self.simulated)
+        return plot_outcomes(self, method, enough if amount is None else amount, options=options)
+
+    def plot_growth(self, **options: Unpack[ChartOptions]) -> Chart:
+        """The triangle of growth against the average at each age, to find calendar effects."""
+        from modelling_toolkit.reserving.plot import plot_growth
+
+        return plot_growth(self, options=options)
+
+    def plot_residuals(self, **options: Unpack[ChartOptions]) -> Chart:
+        """Whether growth strays from its average by age, origin, calendar period or size."""
+        from modelling_toolkit.reserving.plot import plot_residuals
+
+        return plot_residuals(self, options=options)
+
+    def plot_factors(self, **options: Unpack[ChartOptions]) -> Chart:
+        """How much each growth factor varies, and how far the reserve moves with it."""
+        from modelling_toolkit.reserving.plot import plot_factors
+
+        return plot_factors(self, options=options)
+
+    def plot_past(self, **options: Unpack[ChartOptions]) -> Chart:
+        """What each method would have expected in the latest periods, and what happened."""
+        from modelling_toolkit.reserving.plot import plot_past
+
+        if self.check.is_empty():
+            raise ValueError("There are too few periods to look back on.")
+        return plot_past(self, options=options)
 
     def __repr__(self) -> str:
         rows, origins = self.summary.to_dicts(), self.triangles.origins
@@ -515,17 +588,25 @@ def _check(triangles: Triangles, options: _Options) -> pl.DataFrame:
             past.values[options.basis]
         ).sum() <= 0:  # fmt: skip
             break
-        for method, projection in _fit(past, options).projections.items():
+        fitted = _fit(past, options)
+        for method, projection in fitted.projections.items():
             shape = projection.values.shape
             places, ages = np.indices(shape)
             following = places + ages == len(triangles.origins) - back
+            reach = None
+            if method == "chain_ladder":
+                row, age = np.nonzero(following[:, 1:])
+                reach = next_period_range(projection.values[row, age], age, fitted.development)
+            expected = increments(projection.values)[following].sum()
             rows.append({
                 "period": triangles.origins[-back], "method": method,
-                "actual": actual[: shape[0], : shape[1]][following].sum(),
-                "expected": increments(projection.values)[following].sum(),
+                "actual": actual[: shape[0], : shape[1]][following].sum(), "expected": expected,
+                "low_95": None if reach is None else expected - reach,
+                "high_95": None if reach is None else expected + reach,
             })  # fmt: skip
     schema = {
-        "period": pl.String, "method": pl.String, "actual": pl.Float64, "expected": pl.Float64
+        "period": pl.String, "method": pl.String, "actual": pl.Float64, "expected": pl.Float64,
+        "low_95": pl.Float64, "high_95": pl.Float64,
     }  # fmt: skip
     table = pl.DataFrame(rows, schema=schema)
     return table.with_columns(ae=_safe_ratio()).sort("period", maintain_order=True)
