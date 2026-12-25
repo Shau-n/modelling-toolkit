@@ -2,6 +2,12 @@
 
 Fast, cached statistical modelling in Python, with defaults that suit actuarial and business data.
 
+> [!WARNING]
+> **This is an experimental project, and most of its code was written by AI.** Human review is limited.
+> A commit or merged pull request here is no guarantee that anything is reliable or accurate, and that
+> includes the tests, measurements and guides. Check the methods and results yourself before you rely on
+> them, above all for pricing, reserving or any other decision that matters.
+
 ## Install
 
 Needs Python 3.12 or later.

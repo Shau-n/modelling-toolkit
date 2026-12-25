@@ -1,5 +1,8 @@
 # Your own engines
 
+> **Experimental, and mostly written by AI with limited human review.** Check anything you rely on. See the
+> [warning in the README](../README.md).
+
 Put a file in a folder outside the toolkit, and its engine works everywhere a built-in one does. The
 file stays private to you, and updating the toolkit does not touch it.
 

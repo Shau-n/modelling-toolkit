@@ -1,4 +1,9 @@
-"""Fast, cached statistical modelling with sensible defaults."""
+"""Fast, cached statistical modelling with sensible defaults.
+
+This is an experimental project. Most of its code was written by AI, with limited human review, and
+being in the repository is no guarantee that it is reliable or accurate. Check the methods and
+results yourself before you rely on them.
+"""
 
 from modelling_toolkit.causal.change import ChangeEffect, MeasureChange
 from modelling_toolkit.causal.suggest import Causes, SuggestCauses
