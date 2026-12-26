@@ -31,6 +31,7 @@ from modelling_toolkit.charts.marks import (
     line_look,
     mark,
     outcome_dots,
+    shade,
     steps,
 )
 from modelling_toolkit.charts.options import Options
@@ -51,6 +52,7 @@ from modelling_toolkit.reserving.checks import (
     relative_size,
     weigh_factors,
 )
+from modelling_toolkit.reserving.methods import fit_decay
 from modelling_toolkit.reserving.triangles import PLURAL, latest_values
 
 if TYPE_CHECKING:
@@ -64,6 +66,9 @@ _LOOKS = {
     "bayesian": ("Bayesian", 3, "^"),
 }
 _MOST_ORIGINS = 25
+_LEAST_SHOWN = 1e-5  # growth, which a log scale would otherwise stretch to show
+_AGES_AHEAD = 4  # to draw past the oldest
+_TAIL_HEIGHT = 4.6  # inches
 _BESIDE = 10  # inches from which the two panels fit side by side
 _CLOSE = 0.02  # methods this near each other hardly differ
 _MOST_NAMED = 12  # lines, beyond which only some have room for a name
@@ -689,6 +694,76 @@ def plot_factors(reserves: Reserves, *, options: Options) -> Chart:
 
 def _factor(value: float) -> str:
     return f"{value:.3f}" if abs(value) < 10 else number(value)
+
+
+# --- What the tail assumes ------------------------------------------------------------------------
+
+
+@draws
+def plot_tail(reserves: Reserves, *, options: Options) -> Chart:
+    """Growth at each age on a log scale, where a steady fade is a straight line."""
+    triangles, period = reserves.triangles, reserves.triangles.period
+    factors, tail = reserves.development.factors, reserves.development.tail
+    oldest = len(factors) + 1
+    ages = np.arange(1, oldest)
+    decay = reserves.decay or fit_decay(factors)
+    ahead = np.arange(oldest, oldest + max(_AGES_AHEAD, oldest // 2)) if decay else np.array([])
+    every = np.append(ages, ahead)
+    fitted = 100 * decay.growth(every) if decay else np.full(len(every), np.nan)
+    fitted[fitted < 100 * _LEAST_SHOWN] = np.nan
+    seen = np.append(100 * (factors - 1), np.full(len(ahead), np.nan))
+    table = pl.DataFrame({"age": every, "growth": seen, "fitted": fitted}).fill_nan(None)
+
+    if decay is None:
+        title = "Growth does not fade steadily, so there is no pattern to continue"
+    else:
+        after = decay.tail - 1
+        size = percent(after, 1) if after >= 0.001 else "under 0.1%"
+        title = f"If growth keeps fading, cost grows {size} more after age {oldest}"
+    used = "no growth" if tail == 1 else signed(percent(tail - 1, 1))
+    subtitle = (
+        f"Growth in {reserves.basis} cost from each age to the next, on a log scale. "
+        f"This estimate assumes {used} after age {oldest}"
+    )
+    fell = factors - 1 < _LEAST_SHOWN
+    if fell.any():
+        subtitle += ". Ages with almost no growth, or a fall, are left out"
+    chart = Chart(
+        options,
+        title=title,
+        subtitle=subtitle,
+        source=f"Data: {triangles.name}, {reserves.basis} cost",
+        reads=f"A dot for growth at each of {(~fell).sum()} ages"
+        + (", and a falling line through them that continues past the oldest" if decay else ""),
+        table=table,
+        height=_TAIL_HEIGHT,
+    )
+    panel, colours = chart.panels[0], chart.palette
+    looks = [("Average growth", dot_look(colours.actual))]
+    if decay:
+        inside = every <= oldest
+        line(chart, panel, every[inside], fitted[inside], colours.expected)
+        line(chart, panel, every[~inside | (every == oldest)],
+             fitted[~inside | (every == oldest)], colours.expected, dashed=True)  # fmt: skip
+        shade(chart, panel, oldest - 0.5, every[-1] + 0.5, "Not in the triangle")
+        looks.append(("Steady fade", line_look(colours.expected)))
+    dots(chart, panel, ages[~fell], seen[: len(ages)][~fell], colours.actual)
+    shown = np.concatenate([seen[: len(ages)][~fell], fitted[np.isfinite(fitted)]])
+    if len(shown):
+        log_axis(panel, "y", shown.min() * 0.8, shown.max() * 1.25)
+    key(chart, panel, looks)
+    panel.xaxis.set_major_locator(MaxNLocator(integer=True, nbins=10))
+    panel.set_xlim(0.5, every[-1] + 0.5)
+    panel.set_xlabel(f"Age, in {PLURAL[period]}")
+    panel.set_ylabel("Growth to the next age, %")
+    for age, growth, fit in table.iter_rows():
+        lines = [f"Age {age:.0f} to {age + 1:.0f}"]
+        lines += [f"Grew {number(growth)}%"] if growth is not None else []
+        lines += [f"Steady fade {number(fit)}%"] if fit is not None else []
+        at = growth if growth is not None else fit
+        if at is not None and at >= 100 * _LEAST_SHOWN:
+            chart.tip(panel, age, at, lines)
+    return chart
 
 
 # --- Whether past estimates held ------------------------------------------------------------------

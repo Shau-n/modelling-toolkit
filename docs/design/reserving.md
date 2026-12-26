@@ -18,6 +18,12 @@
   outcomes above its middle.
 - **It needs nine periods.** With seven or fewer, a few extreme simulations pulled its average to 1.3 times
   the outcome or more. With 20 it takes 20 seconds and had not settled.
+- **One fitted tail, not several.** Triangles from the Casualty Actuarial Society for 1988 to 1997 were cut off after 5, 6 and 7 years, and
+  growth after that compared with what came by year 10. On paid cost, exponential decay left almost no bias. Sherman's inverse power curve (1984) went 4 to 14 points
+  too far on average, because it fades more slowly than cost did, and picking the curve that fitted best was worse than always
+  using exponential decay. On incurred cost, no tail was closer than either. All ages count the same: more
+  weight on later ages did not help. Growth that fades by less than 5% with each age is refused, because the tail would then rest on
+  ages far beyond the data.
 - **Reserving ideas tried and left out,** in December 2026:
   - *Claim-by-claim reserving* (Richman and Wüthrich, 2026, arXiv 2603.11660). On 168,000 French fire and damage claims valued
     in 6 to 8 different years, linear models of each claim were hardly closer than the incurred chain ladder (1.4% average error against 1.5%), and
