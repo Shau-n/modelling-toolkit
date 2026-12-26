@@ -78,6 +78,11 @@ def test_each_list_starts_with_one_chart_showing(frame, tmp_path):
     for question, names in lists(page).items():
         sections = re.findall(r'<section id="[^"]+"( hidden)?>', between(page, question))
         assert sections == ["", *[" hidden"] * (len(names) - 1)]
+        # Without scripts, the style sheet needs a rule for each name.
+        part = between(page, question)
+        assert part.count('type="radio"') == part.count("<label for=") == len(names)
+        assert f":nth-of-type({len(names)}):checked ~ div" in page
+    assert page.index('id="plain"') < page.index("<article")
 
 
 def test_columns_left_out_show_no_values(frame, tmp_path):

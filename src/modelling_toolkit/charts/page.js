@@ -2,6 +2,7 @@
 
 // This runs before the page has loaded. Lists answer at once, because a large page can take seconds
 // to arrive and a choice made meanwhile would be lost.
+document.documentElement.classList.add("js"); // shows the hints and buttons that need a script
 {
   const lists = () => document.querySelectorAll(".choose");
   const show = (list, id) => {
@@ -11,6 +12,8 @@
     }
     const menu = list.querySelector("select");
     if (menu) menu.value = id;
+    const input = list.querySelector(`input[value="${id}"]`); // for readers who ask for no scripts
+    if (input) input.checked = true;
     if (!wanted) { // it has not arrived, so the one before stays until it does
       if (document.readyState === "loading") setTimeout(again, 100);
       return;
@@ -26,7 +29,7 @@
   });
   document.addEventListener("change", (event) => {
     const list = event.target.closest?.(".choose");
-    if (list && event.target.matches("select")) show(list, event.target.value);
+    if (list && event.target.matches("select, input")) show(list, event.target.value);
   });
   document.addEventListener("DOMContentLoaded", again);
   addEventListener("pageshow", again); // browsers may put back an earlier choice in the menu alone

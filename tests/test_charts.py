@@ -354,11 +354,15 @@ def test_a_page_can_hold_several_charts(tmp_path):
     assert ["hidden" in s for s in chosen.named("section")] == [False, True]
     assert [b["data-shows"] for b in chosen.named("button")] == ["chart-0", "chart-1"]
     assert [o["value"] for o in chosen.named("option")] == ["chart-0", "chart-1"]
+    # The same choice for readers who ask for no scripts, made by the style sheet alone.
+    picks = [i for i in chosen.named("input") if i["type"] == "radio"]
+    assert [("checked" in i, i["value"]) for i in picks] == [(True, "chart-0"), (False, "chart-1")]
+    assert {i["id"] for i in picks} <= {label.get("for") for label in chosen.named("label")}
     # A choice made while a large page is still arriving must count.
     order = [tag for tag, _ in chosen.tags]
     assert order.index("script") < order.index("body")
     listed_page = write_page(tmp_path / "b.html", charts, title="Both").read_text(encoding="utf-8")
-    assert "<h2>Fuel</h2>" in listed_page
+    assert "<h2>Fuel</h2>" in listed_page and 'id="plain"' not in listed_page
     with pytest.raises(ValueError, match="no charts"):
         write_page(tmp_path / "c.html", {}, title="None")
 

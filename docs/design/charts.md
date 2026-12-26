@@ -68,7 +68,7 @@ change to a chart does not fit any model again. A calculation there could leave 
 
 | File | What it has |
 | --- | --- |
-| `charts/marks.py` | Points and lines: `dots` (with ranges), `line`, `band`, `pairs` |
+| `charts/marks.py` | Points and lines: `dots` (with ranges), `line`, `band`, `pairs` (with `pair_looks` for its key) |
 | | Bars: `bars`, `beyond` (a value after each bar), `exposure_below`, `exposure_beside`, `histogram`, `small_histogram`, `steps` (a waterfall), `outcome_dots` |
 | | Words and guides: `label_ends`, `callout`, `mark`, `shade`, `diagonal`, and `key` with `dot_look`, `line_look` and `area_look` |
 | `charts/cells.py` | `colour_scale`, then `cells` (heatmaps and triangles) or `coloured_dots` (maps), and `colour_key` |

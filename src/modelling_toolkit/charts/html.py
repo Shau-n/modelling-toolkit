@@ -18,6 +18,11 @@ if TYPE_CHECKING:
     from modelling_toolkit.charts.chart import Chart
 
 _HERE = Path(__file__).parent
+_NO_SCRIPT = (
+    '<input type="checkbox" id="plain"><p class="plain">'
+    '<label for="plain">Choose charts without scripts</label> '
+    "Tick this if choosing a chart changes nothing, as in the file previews on some phones.</p>"
+)
 _FEWEST_ROWS = 5  # a band with fewer could reveal a person
 _MOST_TABLE_ROWS = 500
 _HINT = "for its numbers, or press Tab and then the arrow keys."
@@ -48,7 +53,7 @@ def write_page(
     notes, several = notes or {}, len(charts) > 1
     choose = choose and several
     if choose:
-        body = _picker(charts, notes, "chart")
+        body = f'<div><div class="choose">{_picker(charts, notes, "chart")}</div></div>'
     else:
         sections = []
         for i, (name, chart) in enumerate(charts.items()):
@@ -60,7 +65,9 @@ def write_page(
     hide = "" if several else ' class="unseen"'
     head = f"<header><h1{hide}>{html.escape(title)}</h1>"
     head += f"<p>{html.escape(intro)}</p></header>" if intro else "</header>"
-    _write(path, title, f"<main{' class=choose' if choose else ''}>{head}{body}</main>")
+    head += _NO_SCRIPT if choose else ""
+    _write(path, title, f"<main{' class=wide' if choose else ''}>{head}{body}</main>",
+           len(charts) if choose else 0)  # fmt: skip
     _warn_if_thin(path, charts.values())
     return path
 
@@ -93,6 +100,7 @@ def write_report(
     """
     path = _html_path(path)
     links, written, charts = [], [], []
+    longest = max((len(block.charts) for blocks in parts.values() for block in blocks), default=0)
     for i, (name, blocks) in enumerate(parts.items()):
         links.append(f'<li><a href="#part-{i}">{html.escape(name)}</a></li>')
         inside = "".join(_block(block, f"p{i}b{j}") for j, block in enumerate(blocks))
@@ -104,9 +112,10 @@ def write_report(
     body = (
         f"<header><h1>{html.escape(title)}</h1><p>{html.escape(intro)}</p>"
         f'<nav aria-label="Parts of this report"><ul>{"".join(links)}</ul></nav></header>'
+        f"{_NO_SCRIPT if longest > 1 else ''}"
         f"{''.join(written)}<footer><p>{html.escape(foot)}</p></footer>"
     )
-    _write(path, title, f'<main class="report">{body}</main>')
+    _write(path, title, f'<main class="report">{body}</main>', longest)
     _warn_if_thin(path, charts)
     return path
 
@@ -138,8 +147,12 @@ def _block(block: Block, prefix: str) -> str:
 def _picker(
     charts: Mapping[str, Chart], notes: Mapping[str, str], prefix: str, hint: bool = True
 ) -> str:
-    """A list of names, or a menu on small screens, and the chart of the one that is chosen."""
-    sections, buttons, choices = [], [], []
+    """A list of names, or a menu on small screens, and the chart of the one that is chosen.
+
+    Both need the script. The inputs and their labels take over when a reader asks for no scripts:
+    the style sheet then does the choosing, by each one's place among the inputs.
+    """
+    sections, buttons, choices, inputs, names = [], [], [], [], []
     for i, (name, chart) in enumerate(charts.items()):
         place, note = f"{prefix}-{i}", html.escape(notes.get(name, ""))
         sections.append(
@@ -152,9 +165,31 @@ def _picker(
         )
         words = f"{html.escape(name)}: {note}" if note else html.escape(name)
         choices.append(f'<option value="{place}">{words}</option>')
+        inputs.append(
+            f'<input type="radio" name="{prefix}" id="{prefix}-pick-{i}" value="{place}"'
+            f"{'' if i else ' checked'}>"
+        )
+        names.append(f'<label for="{prefix}-pick-{i}">{html.escape(name)}</label>')
     nav = f'<nav aria-label="Charts">{"".join(buttons)}</nav>'
-    menu = f'<label>Show <select autocomplete="off">{"".join(choices)}</select></label>'
-    return f"{nav}{menu}<div>{''.join(sections)}</div>"
+    menu = (
+        f'<label class="menu">Show <select autocomplete="off">{"".join(choices)}</select></label>'
+    )
+    plain = f'{"".join(inputs)}<div class="names">{"".join(names)}</div>'
+    return f"{nav}{menu}{plain}<div>{''.join(sections)}</div>"
+
+
+def _choosing(longest: int) -> str:
+    """The rules that show the chosen chart without a script, for each place in a list."""
+    rules = []
+    for i in range(1, longest + 1):
+        chosen = f"#plain:checked ~ * .choose > input:nth-of-type({i})"
+        name = f".names > label:nth-of-type({i})"
+        rules.append(
+            f"{chosen}:checked ~ div > section:nth-of-type({i}) {{ display: block; }}\n"
+            f"{chosen}:checked ~ {name} {{ background: #f3f5f8; border-color: #1a1a1a; }}\n"
+            f"{chosen}:focus-visible ~ {name} {{ outline: 2px solid #1a1a1a; }}\n"
+        )
+    return "".join(rules)
 
 
 def _html_path(path: str | Path) -> Path:
@@ -164,14 +199,15 @@ def _html_path(path: str | Path) -> Path:
     return path
 
 
-def _write(path: Path, title: str, body: str) -> None:
+def _write(path: Path, title: str, body: str, longest: int = 0) -> None:
+    """``longest`` is the number of names in the longest list on the page."""
     style = (_HERE / "page.css").read_text(encoding="utf-8")
     script = (_HERE / "page.js").read_text(encoding="utf-8")
     page = (
         '<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
         f"<title>{html.escape(title)}</title>\n"
         '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
-        f"<style>\n{style}</style>\n<script>\n{script}</script>\n</head>\n"
+        f"<style>\n{style}{_choosing(longest)}</style>\n<script>\n{script}</script>\n</head>\n"
         f'<body>\n{body}\n<div id="tip" hidden></div>\n</body>\n</html>\n'
     )
     path.parent.mkdir(parents=True, exist_ok=True)

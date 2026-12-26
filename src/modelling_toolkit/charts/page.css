@@ -3,9 +3,9 @@
 body { margin: 0; background: #fff; color: #1a1a1a;
   font: 15px/1.5 Inter, "Segoe UI", system-ui, sans-serif; }
 main { max-width: 960px; margin: auto; padding: 24px 16px; }
-main.choose, main.report { max-width: 1160px; }
+main.wide, main.report { max-width: 1160px; }
 .choose { display: grid; gap: 24px; grid-template-columns: 220px minmax(0, 1fr); }
-header { grid-column: 1 / -1; }
+.wide .choose { margin-top: 24px; }
 h1 { font-size: 24px; line-height: 1.25; margin: 0; }
 h2 { font-size: 18px; line-height: 1.3; margin: 0 0 8px; }
 p { margin: 6px 0; color: #595959; max-width: 75ch; }
@@ -22,10 +22,25 @@ svg { display: block; width: 100%; height: auto; }
 }
 button { font: inherit; color: inherit; background: none; border: 1px solid #8c8c8c;
   border-radius: 6px; min-height: 44px; padding: 8px 12px; cursor: pointer; }
-@media (hover: hover) { button:hover { background: #f3f5f8; } }
+@media (hover: hover) { button:hover, .names label:hover { background: #f3f5f8; } }
 select { font: inherit; font-size: 16px; color: inherit; background: #fff; flex: 1; min-width: 0;
   border: 1px solid #8c8c8c; border-radius: 6px; min-height: 44px; padding: 8px; }
-.choose label { display: none; align-items: center; gap: 10px; }
+.menu { display: none; align-items: center; gap: 10px; }
+#plain { float: left; width: 20px; height: 20px; margin: 14px 10px 0 0; accent-color: #1a5cad; }
+.plain { overflow: hidden; margin: 12px 0 0; font-size: 13px; }
+.plain label { display: block; width: fit-content; color: #1a1a1a; font-size: 15px; cursor: pointer; }
+.choose > input, .names { display: none; }
+/* What the box at the top does. No script may run, so nothing here can depend on one. */
+@media screen {
+  #plain:checked ~ * .choose :is(nav, .menu, section) { display: none; }
+  #plain:checked ~ * .names { display: flex; flex-direction: column; gap: 4px; }
+  /* In view whenever the list is, so that choosing a name never scrolls the page. */
+  #plain:checked ~ * .choose > input { display: block; position: sticky; top: 0; width: 1px;
+    height: 1px; margin: 0; opacity: 0; pointer-events: none; }
+}
+.choose > input, .names { grid-area: 1 / 1; align-self: start; min-width: 0; }
+.names label { border: 1px solid transparent; border-radius: 6px; min-height: 44px;
+  padding: 10px 12px; cursor: pointer; overflow-wrap: anywhere; }
 :focus-visible { outline: 2px solid #1a1a1a; outline-offset: 2px; }
 nav { display: flex; flex-direction: column; gap: 4px; }
 .choose nav { align-self: start; min-width: 0; }
@@ -49,6 +64,7 @@ h3 { font-size: 16px; line-height: 1.3; margin: 0 0 8px; }
 .facts th, .facts td { position: static; text-align: left; vertical-align: top; }
 .facts th { font-weight: 400; color: #595959; white-space: nowrap; }
 footer { margin-top: 40px; border-top: 1px solid #e6e6e6; font-size: 13px; }
+html:not(.js) :is(.zoom, figcaption) { display: none; }
 .zoom { display: flex; gap: 8px; margin-bottom: 8px; }
 [data-zooms] svg { touch-action: pan-y; cursor: grab; }
 .tips > * { fill: transparent; stroke: transparent; stroke-width: 1.2; outline: none; }
@@ -66,10 +82,13 @@ th { position: sticky; top: 0; background: #fff; font-weight: 600; }
 @media (max-width: 760px) {
   .choose { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .choose nav { display: none; }
-  .choose label { display: flex; }
+  .menu { display: flex; }
+  .wide .choose { margin-top: 14px; }
+  #plain:checked ~ * .names { flex-flow: row wrap; gap: 8px; }
+  .names label { border-color: #8c8c8c; }
 }
 @media print {
-  .choose nav, .choose label, nav, figcaption, .hint, .zoom, summary { display: none; }
+  .menu, .names, #plain, .plain, nav, figcaption, .hint, .zoom, summary { display: none; }
   .choose { display: block; }
   section[hidden] { display: block; }
   .choose section + section { margin-top: 40px; }

@@ -27,3 +27,6 @@
   but two or three features.
 - **The script comes before the charts.** A page of 4 MB can take seconds to arrive on a phone, and a choice made
   meanwhile was lost when the script came last.
+- **A box near the top makes the lists work without scripts.** File previews on phones often run none, and a menu
+  then opens but changes nothing. With the box ticked, each list becomes radio buttons and the style sheet shows the
+  chosen chart. It is not ticked by itself, so the page looks the same everywhere.
