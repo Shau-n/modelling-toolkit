@@ -186,7 +186,8 @@ def plot_residuals(
             title += f"the {distribution} distribution gives"
             if corrected is not None and corrected.tails.height:
                 after = corrected.tails["times"][misses.clear[0]]
-                title += f", and {after:.1f} times after correction"
+                alike = "" if times > 1 else "as common "
+                title += f", and {after:.1f} times {alike}after correction"
     subtitle = f"{about.subtitle}. The band is where each point would be 95% of the time"
     if found.tails.height:
         subtitle += f'. "Very high" or "very low" should be 1 result in {found.one_in:,}'
