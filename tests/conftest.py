@@ -109,6 +109,7 @@ CHOSEN = pytest.StashKey[set | None]()
 
 
 def pytest_configure(config):
+    config.addinivalue_line("markers", "layout: calls check_layout. Marked by conftest.py")
     since = config.getoption("--since")
     try:
         config.stash[CHOSEN] = affected_tests(changed_files(since)) if since else None
@@ -120,6 +121,14 @@ def pytest_ignore_collect(collection_path, config):
     chosen = config.stash[CHOSEN]
     if chosen is not None and collection_path.match("test_*.py") and collection_path not in chosen:
         return True
+
+
+@pytest.hookimpl(tryfirst=True)  # before pytest applies -m
+def pytest_collection_modifyitems(items):
+    """Let ``-m "not layout"`` leave out every test of where the words in a chart go."""
+    for item in items:
+        if "check_layout" in item.function.__code__.co_names:
+            item.add_marker("layout")
 
 
 def pytest_report_header(config):

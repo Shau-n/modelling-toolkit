@@ -29,7 +29,7 @@ jobs:
   test:
     name: test (${{ matrix.os }}, ${{ matrix.python }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -48,7 +48,11 @@ jobs:
       - run: uv sync --locked
       # One worker for each processor ("auto" would use half of them on GitHub). conftest.py gives each of them one thread.
       # A pull request runs the tests that it can affect (tests/affected.py), and main runs them all after each merge.
-      - run: uv run --no-sync pytest -n logical --dist worksteal --durations=10 ${{ github.event_name == 'pull_request' && '--since HEAD~1' || '' }}
+      # Linux alone checks where words go in charts, which takes long. main checks it on Windows too.
+      - run: >-
+          uv run --no-sync pytest -n logical --dist worksteal --durations=10
+          ${{ github.event_name == 'pull_request' && '--since HEAD~1' || '' }}
+          ${{ github.event_name == 'pull_request' && runner.os == 'Windows' && '-m "not layout"' || '' }}
 
   # The one check to require in the ruleset, so that changing the matrix never needs a settings change.
   passed:
