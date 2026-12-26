@@ -49,6 +49,24 @@ def test_corrects_only_a_distribution_that_is_wrong(name):
     assert np.sum(found.chances(actual, mean, weight), axis=0) == pytest.approx(1)
 
 
+def test_corrects_both_ends_when_results_are_too_close_to_expected():
+    """Very low and very high counts are rarer than a Poisson gives, so it overstates both."""
+    rng, n = np.random.default_rng(5), 20_000
+    mean = np.exp(rng.normal(1.8, 0.3, n))
+    trials = np.ceil(mean / 0.6)
+    actual = rng.binomial(trials.astype(int), mean / trials) * 1.0
+    poisson, ones = Objective.named("poisson"), np.ones(n // 2)
+    found, _ = learn_distribution(poisson, actual[::2], mean[::2], ones, seed=0)
+    assert found.size < 1
+    unseen = (actual[1::2], mean[1::2], ones)
+    for spread, right in ((None, False), (found, True)):
+        times = quantile_residuals(poisson, *unseen, spread).tails["times"]
+        assert (times.is_between(0.3, 1.9) if right else times < 0.3).all()
+    few, one = np.geomspace(0.05, 9, 20), np.ones(20)
+    more = sum(found.chances(np.full(20, k), few, one)[2] for k in range(400))
+    assert more == pytest.approx(few, rel=1e-3)
+
+
 def test_averages_do_not_change():
     """Even if small predictions are less certain than large ones."""
     rng, n = np.random.default_rng(0), 20_000

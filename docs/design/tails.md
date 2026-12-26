@@ -20,9 +20,13 @@
   for every objective, but it moved averages by up to 8% and still missed the extremes for large predictions. On 30,000 made-up rows, 117
   residuals were beyond the 1 in 1,000 level. The spline left 42 and the multipliers 31, where 30 is right. The data was made
   with multipliers, which favours them.
+- **Counts that stray less than a Poisson use a binomial.** Multipliers can only add spread. On 20,000 made-up counts of about 6 that
+  varied too little, very low results went from 0.1 times as common as they should be to 1.0 times, on rows left out.
+- **Residuals of counts are dealt evenly spaced places, not independent random ones.** Results of 0 cover most of the distribution, so
+  the low end showed only that randomness: 19 very low results where 30 were due, and between 16 and 48 with other seeds. Now it is 27 to 33.
 - **Their spread may differ by the size of the prediction.** With one spread for all, 39 French policies were expected to have three or
   more claims and 15 did. With four sizes it was 25, and the likelihood of the test results was better.
-- **False corrections to the distribution are rare.** There were none in 130 simulated datasets where the objective was right.
+- **False corrections to the distribution are rare.** There were none in 75 simulated datasets where the objective was right.
 - **For a Tweedie, one multiplier moves how often and how much together,** so it can leave part of a miss that is in only one of
   the two.
 

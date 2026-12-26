@@ -170,8 +170,10 @@ def residuals_of(
     distribution: Distribution, rate: np.ndarray, mean: np.ndarray, weight: np.ndarray
 ) -> np.ndarray:
     below, at, above = distribution.chances(rate, mean, weight)
-    # A whole number, or nothing, covers a range of the distribution. Take a random place inside it.
-    inside = np.random.default_rng(SEED).random(len(rate))
+    # A whole number, or nothing, covers a range of the distribution, so each needs a place in it.
+    # Deal out evenly spaced places at random. Independent ones would add noise of their own, which
+    # is all there is to see at the low end if most results are 0.
+    inside = (np.random.default_rng(SEED).permutation(len(rate)) + 0.5) / len(rate)
     return _normal(below + inside * at, above + (1 - inside) * at)
 
 

@@ -2,11 +2,15 @@
 
 An objective such as Poisson says how far results stray from what is expected. Real ones often stray
 further, most of all in the tails: some policies are far worse than anything in the data can say.
+Others stray less, so that very low results are rarer than the objective gives.
 
 The correction lets each row have a hidden multiplier of its own. How multipliers are spread is
 learned from the data as a list of points with a share each, so no shape is assumed for it (Laird,
 1978). They average 1, so what is expected does not change, only the chance of straying from it. If
 the target can be negative, they are amounts to add, and average 0.
+
+Multipliers can only spread results out. So they go around a narrower version of the objective, if
+that suits the data better: a smaller dispersion or, for counts, a binomial.
 """
 
 from __future__ import annotations
@@ -18,7 +22,7 @@ from typing import Any
 
 import numpy as np
 from scipy.special import gammainc, gammaincc
-from scipy.stats import gamma, norm, poisson
+from scipy.stats import binom, gamma, norm, poisson
 
 from modelling_toolkit.models.objectives import Objective
 
@@ -33,7 +37,9 @@ _CLEAR = 2.0  # standard errors of the gain on rows left out
 
 @dataclass(frozen=True)
 class Distribution:
-    """How results are spread. ``size`` is the dispersion, which a Poisson does not have.
+    """How results are spread. ``size`` is the dispersion.
+
+    For counts it is 1 for a Poisson, and less for a binomial.
 
     ``points`` are the hidden multipliers. ``shares`` has a row for each size of prediction in
     ``levels``, and predictions in between take some of both. The default is none.
@@ -104,6 +110,11 @@ class Distribution:
         name, none = self.objective.name, np.zeros(len(rate))
         if name == "poisson":
             count, expected = np.rint(rate * weight), mean * weight
+            if self.size < 1:
+                return tuple(
+                    self._binomial(each, count + step, expected)
+                    for each, step in ((binom.cdf, -1), (binom.pmf, 0), (binom.sf, 0))
+                )
             return (
                 poisson.cdf(count - 1, expected), poisson.pmf(count, expected),
                 poisson.sf(count, expected),
@@ -128,7 +139,10 @@ class Distribution:
     def _likelihood(self, rate: np.ndarray, mean: np.ndarray, weight: np.ndarray) -> np.ndarray:
         name = self.objective.name
         if name == "poisson":
-            return poisson.pmf(np.rint(rate * weight), mean * weight)
+            count, expected = np.rint(rate * weight), mean * weight
+            if self.size < 1:
+                return self._binomial(binom.pmf, count, expected)
+            return poisson.pmf(count, expected)
         if name == "gaussian":
             return norm.pdf(rate, mean, np.sqrt(self.size / weight))
         if name == "gamma":
@@ -140,6 +154,16 @@ class Distribution:
         for number, chance in _numbers(claims[some]):
             found[some] += chance * gamma.pdf(rate[some], number * shape, scale=scale[some])
         return found
+
+    def _binomial(self, of: Callable, count: np.ndarray, expected: np.ndarray) -> np.ndarray:
+        """A count with a variance of about ``size`` times its mean, which is exact.
+
+        The number of trials is one of the two whole numbers around what would give that mean.
+        """
+        chance = 1 - self.size
+        trials = np.floor(expected / chance)
+        more = expected / chance - trials
+        return (1 - more) * of(count, trials, chance) + more * of(count, trials + 1, chance)
 
     def _claims(self, mean: np.ndarray, weight: np.ndarray):
         """A Tweedie is a Poisson number of gamma amounts: how many, their shape and scale."""
@@ -192,8 +216,7 @@ def learn_distribution(
         z = total / np.sqrt(max(spare, 1e-300))
         return _Attempt(total, z, narrower, base, points, levels, learn)
 
-    options = NARROWER if objective.name != "poisson" else (1.0,)
-    best = max((attempt(each, several[:1]) for each in options), key=lambda one: one.gain)
+    best = max((attempt(each, several[:1]) for each in NARROWER), key=lambda one: one.gain)
     if len(several) > 1:
         best = max(best, attempt(best.narrower, several), key=lambda one: one.gain)
     if not best.z > _CLEAR:
