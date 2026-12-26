@@ -105,6 +105,7 @@ Every decision can be overridden. `help(LoadData)` lists the options for a step.
 | [Models](docs/models.md) | Choose an engine, read a comparison, change settings or score new data |
 | [Testing](docs/testing.md) | See where a model is wrong, and whether to trust it |
 | [Explaining](docs/explaining.md) | See what each feature does, and what a GLM misses |
+| [Combining models](docs/combining.md) | Correct one model with another, within limits, or average several |
 | [Your own engines](docs/engines.md) | Use a private model type, kept outside the toolkit |
 | [Features](docs/features.md) | Find ratios, group comparisons and target averages that improve a model |
 | [Interactions](docs/interactions.md) | Find pairs of features that matter together, with any engine |

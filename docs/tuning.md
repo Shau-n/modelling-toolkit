@@ -69,6 +69,7 @@ spread evenly on a log scale.
 | `glm` | `prior_sd`, over 10 trials |
 | `neural_network`, `tabm` | `n_blocks`, `d_block`, `dropout`, `learning_rate`, `weight_decay` |
 | `bayesian_network` | `bins`, `prior_rows` |
+| [`glm then xgboost`](combining.md) and other combinations | What each part would search, together |
 | `gam`, `kumo`, `mean` | Nothing. The GAM sets its own penalties, and Kumo is not fitted |
 
 For [your own engine](engines.md), give the class a dictionary called `tunable`, such as

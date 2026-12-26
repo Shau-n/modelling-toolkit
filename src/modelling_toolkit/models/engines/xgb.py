@@ -40,6 +40,7 @@ class XGBoost(Boosting):
     suits = "Accuracy on most data"
     libraries = ("xgboost",)
     trees = True
+    can_start = True
     tunable = {
         "learning_rate": (0.03, 0.3),
         "max_depth": (2, 9),
@@ -91,10 +92,10 @@ def unused_by_xgboost(params: dict[str, Any]) -> list[str]:
     return [name for name in tried if f'"{name}"' in ignored]
 
 
-def boost(task: Task, start: np.ndarray | None = None) -> tuple[Any, dict[str, Any]]:
+def boost(task: Task) -> tuple[Any, dict[str, Any]]:
     """Find the number of trees and fit them. Returns the booster and its settings.
 
-    ``start`` is a linear predictor for the trees to add to, in place of the average. It makes
+    ``task.start`` is a linear predictor for the trees to add to, in place of the average. It makes
     a long fit on many rows much slower, because XGBoost scores every earlier tree again.
     """
     import xgboost as xgb
@@ -103,7 +104,7 @@ def boost(task: Task, start: np.ndarray | None = None) -> tuple[Any, dict[str, A
         **DEFAULTS,
         **_objective_params(task.objective),
         "min_child_weight": smallest_leaf(task),
-        "base_score": float(np.average(task.target, weights=task.weight)),
+        "base_score": _start_from(task),
         "seed": task.seed,
         **task.params,
     }
@@ -111,10 +112,10 @@ def boost(task: Task, start: np.ndarray | None = None) -> tuple[Any, dict[str, A
     info = {}
     if trees is None:
         held_out = task.validation()
-        train = _matrix(task, ~held_out, start=start)
+        train = _matrix(task, ~held_out)
         booster = xgb.train(
             params, train, MAX_TREES,
-            evals=[(_matrix(task, held_out, train, start), "validation")],
+            evals=[(_matrix(task, held_out, train), "validation")],
             early_stopping_rounds=PATIENCE, verbose_eval=False,
         )  # fmt: skip
         trees = booster.best_iteration + 1
@@ -122,10 +123,16 @@ def boost(task: Task, start: np.ndarray | None = None) -> tuple[Any, dict[str, A
     if info and is_enough(task):
         booster = booster[:trees]
     else:
-        booster = xgb.train(params, _matrix(task, start=start), trees, verbose_eval=False)
+        booster = xgb.train(params, _matrix(task), trees, verbose_eval=False)
 
     info = {"trees": trees, **info, "params": params}
     return booster, info
+
+
+def _start_from(task: Task) -> float:
+    if task.start is not None:
+        return float(task.objective.inverse_link(np.array(0.0)))  # no change
+    return float(np.average(task.target, weights=task.weight))
 
 
 def read(state: bytes, inputs: Inputs, encoding: Encoding) -> tuple[Any, Any]:
@@ -167,20 +174,19 @@ def _matrix(
     task: Task,
     rows: np.ndarray | None = None,
     reference: Any = None,
-    start: np.ndarray | None = None,
 ):
     import xgboost as xgb
 
-    everything = rows is None
-    inputs = task.inputs if everything else task.inputs.take(rows)
+    if rows is not None:
+        task = task.take(rows)
     return xgb.QuantileDMatrix(
-        _array(inputs),
-        label=task.target if everything else task.target[rows],
-        weight=task.weight if everything else task.weight[rows],
+        _array(task.inputs),
+        label=task.target,
+        weight=task.weight,
         feature_types=_feature_types(task.encoding),
         enable_categorical=True,
         ref=reference,
-        base_margin=start if everything or start is None else start[rows],
+        base_margin=task.start,
     )
 
 

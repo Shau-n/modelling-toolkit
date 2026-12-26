@@ -75,6 +75,8 @@ def FitModel(
             Add " + features", as in "glm + features", to find features that improve it, and
             " + interactions" to find pairs of features that matter together, and " + spatial" to
             map what is left by latitude and longitude. " + tuning" searches for better settings.
+            Join engines with "then", as in "glm then xgboost", for each to correct the ones before
+            it, or with "and" to average them (docs/combining.md).
         objective: "poisson", "gamma", "tweedie", "gaussian" or "binary". The default is
             inferred from the target.
         tweedie_power: the variance power of a tweedie objective.
@@ -87,6 +89,9 @@ def FitModel(
             ``interactions``: "auto", or a list of pairs of features. ``spatial`` is "auto",
             "thin plate", "kriging", or a dictionary (docs/spatial.md). ``tuning`` is "auto", a
             number of trials, or a dictionary (docs/tuning.md). See docs/models.md.
+            For engines joined together, name the engine first, as in ``{"xgboost.max_depth": 3}``.
+            "then" also takes ``limit``: 0.1 keeps predictions within 10% of the first model's.
+            "and" takes ``weights``: "auto", "equal" or a list.
         seed: the default is ``settings.seed``.
         force: ignore the cache.
     """
