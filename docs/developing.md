@@ -89,6 +89,7 @@ Imports go one way. The last column says which folders each one uses, besides `c
 | `models/interactions.py` | What `+ interactions` does: the search for pairs, and their effects | |
 | `models/corrections.py` | Adds interactions to every engine that does not handle them itself | |
 | `models/spatial.py` | What `+ spatial` does: a surface over latitude and longitude, for any engine | |
+| `models/tails.py` | What `+ tails` does: corrections at the ends of features and for the largest losses, for any engine | |
 | `models/tuning.py` | What `+ tuning` does: the search for settings, for any engine | |
 | `models/ridge.py` | The penalised regression that fits the GLM and interactions | |
 | `models/boosting.py` | What the boosting engines share, and averaging of fits | |

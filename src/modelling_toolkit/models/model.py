@@ -20,7 +20,8 @@ from modelling_toolkit.models.encoding import Encoding, encode
 from modelling_toolkit.models.engines import find_engine
 from modelling_toolkit.models.features import Feature, add_features
 from modelling_toolkit.models.objectives import Objective, as_numbers
-from modelling_toolkit.models.spatial import predict_with_surface, surface_effect
+from modelling_toolkit.models.spatial import surface_effect
+from modelling_toolkit.models.tails import predict_corrected
 
 if TYPE_CHECKING:
     from modelling_toolkit.charts.chart import Chart
@@ -169,8 +170,8 @@ class Model:
         """``predict`` for a table, without the cache. Returns the notes, not announcing them."""
         added = [Feature.from_dict(item) for item in self.meta.get("added", [])]
         inputs, notes = encode(add_features(frame, added), self.encoding)
-        rate = predict_with_surface(
-            self.meta.get("spatial"), find_engine(self.engine),
+        rate = predict_corrected(
+            self.meta.get("tails"), self.meta.get("spatial"), find_engine(self.engine),
             self._state, inputs, self.encoding, self.objective,
         )  # fmt: skip
         expected = pl.Series("expected", rate * self.meta["scale"] * self.meta["balance"])

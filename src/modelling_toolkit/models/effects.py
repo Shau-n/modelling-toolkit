@@ -28,6 +28,7 @@ from modelling_toolkit.models.engines import find_engine
 from modelling_toolkit.models.features import Feature, add_features
 from modelling_toolkit.models.interactions import MISSING, OTHER, interaction_effect, label
 from modelling_toolkit.models.spatial import leave_out, surface_effect
+from modelling_toolkit.models.tails import tail_parts
 
 if TYPE_CHECKING:
     from modelling_toolkit.models.model import Model
@@ -169,6 +170,9 @@ class Factors:
                 self.surface, whole.numeric
             )
             start += self.surface["level"]
+        if tails := model.meta.get("tails"):
+            parts |= tail_parts(tails, whole)
+            start += tails["level"]
         for name in encoding.features:  # start from the average, not from each feature's base
             average = self._average(name)
             parts[name] = parts[name] - average
