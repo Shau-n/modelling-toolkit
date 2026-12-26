@@ -25,7 +25,6 @@ from modelling_toolkit.charts.axes import (
 from modelling_toolkit.charts.cells import cells, colour_key, colour_scale
 from modelling_toolkit.charts.chart import Chart, draws
 from modelling_toolkit.charts.marks import (
-    area_look,
     bars,
     callout,
     dot_look,
@@ -420,15 +419,15 @@ def plot_worst_features(
     y = row_positions(names)
     low, high, size = (table[n].to_numpy() for n in ("chance_low", "chance_high", "typical_gap"))
     bars(chart, panel, y, high - low, chart.palette.exposure, across=True, width=0.5, base=low)
-    beyond = size > high
+    beyond, short = size > high, size < low
     dots(chart, panel, size, y,
          [chart.colour(n, chart.palette.actual if b else MUTED)
-          for n, b in zip(names, beyond, strict=True)])  # fmt: skip
-    looks = [("More than chance gives", dot_look(chart.palette.actual)),
-             ("Within it", dot_look(MUTED)),
-             ("Chance alone", area_look(chart.palette.exposure))]  # fmt: skip
-    key(chart, panel, [look for look, used in zip(looks, (beyond.any(), not beyond.all(), True),
-                                                  strict=True) if used])  # fmt: skip
+          for n, b in zip(names, beyond, strict=True)], hollow=short)  # fmt: skip
+    looks = [("More than chance", dot_look(chart.palette.actual)),
+             ("Less than chance", dot_look(MUTED, hollow=True)),
+             ("Within chance", dot_look(MUTED))]  # fmt: skip
+    used = beyond.any(), short.any(), not (beyond | short).all()
+    key(chart, panel, [look for look, is_used in zip(looks, used, strict=True) if is_used])
     panel.use_sticky_edges = False
     number_axis(panel, "x", percent=about.ratio, zero=True)
     panel.set_xlabel("Typical gap between actual and expected")

@@ -35,12 +35,12 @@ This loads, cleans and splits the data, compares a GLM with XGBoost, then fits t
 tests it on data it has not seen. It prints what it decided at each step. From 678,013 French motor policies:
 
 ```
-  xgboost: explains 6.5%, A/E 1.001
+  xgboost: explains 6.5%, A/E 1.000
   glm: explains 4.9%, A/E 1.000, 1.6 points behind (1.4 to 1.8)
   mean: explains 0.0%, A/E 1.000, 6.5 points behind (6.1 to 6.8)
   xgboost is clearly the best of these.
 ...
-Tested xgboost on motor (test): explains 6.7%, A/E 1.004, normalised Gini 0.346
+Tested xgboost on motor (test): explains 6.7%, A/E 1.003, normalised Gini 0.346
 ```
 
 "Explains" is the share of deviance removed, compared with a model that has no factors (`mean`). A summary in plain

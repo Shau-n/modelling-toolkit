@@ -1,5 +1,41 @@
 "use strict";
+
+// This runs before the page has loaded. Lists answer at once, because a large page can take seconds
+// to arrive and a choice made meanwhile would be lost.
+document.documentElement.classList.add("js"); // shows the hints and buttons that need a script
 {
+  const lists = () => document.querySelectorAll(".choose");
+  const show = (list, id) => {
+    const wanted = document.getElementById(id);
+    for (const button of list.querySelectorAll("nav button")) {
+      button.setAttribute("aria-pressed", button.dataset.shows === id);
+    }
+    const menu = list.querySelector("select");
+    if (menu) menu.value = id;
+    const input = list.querySelector(`input[value="${id}"]`); // for readers who ask for no scripts
+    if (input) input.checked = true;
+    if (!wanted) { // it has not arrived, so the one before stays until it does
+      if (document.readyState === "loading") setTimeout(again, 100);
+      return;
+    }
+    list.querySelectorAll("section").forEach((each) => { each.hidden = each !== wanted; });
+  };
+  const again = () => lists().forEach((list) =>
+    show(list, list.querySelector('[aria-pressed="true"]').dataset.shows));
+
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest?.(".choose nav button");
+    if (button) show(button.closest(".choose"), button.dataset.shows);
+  });
+  document.addEventListener("change", (event) => {
+    const list = event.target.closest?.(".choose");
+    if (list && event.target.matches("select, input")) show(list, event.target.value);
+  });
+  document.addEventListener("DOMContentLoaded", again);
+  addEventListener("pageshow", again); // browsers may put back an earlier choice in the menu alone
+}
+
+document.addEventListener("DOMContentLoaded", () => {
   const box = document.getElementById("tip");
   const every = (selector, inside = document) => [...inside.querySelectorAll(selector)];
   let shown = null;
@@ -74,16 +110,6 @@
     if (!event.target.closest?.("figure svg")) hide();
   });
 
-  for (const button of every(".choose nav button")) {
-    const list = button.closest(".choose");
-    button.addEventListener("click", () => {
-      hide();
-      every("nav button", list).forEach((each) =>
-        each.setAttribute("aria-pressed", each === button));
-      every("section", list).forEach((each) => { each.hidden = each.id !== button.dataset.shows; });
-    });
-  }
-
   for (const figure of every("[data-zooms]")) {
     for (const svg of every("svg", figure)) {
       const start = svg.getAttribute("viewBox").split(/\s+/).map(Number);
@@ -125,4 +151,4 @@
       });
     }
   }
-}
+});

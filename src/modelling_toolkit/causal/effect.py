@@ -81,6 +81,11 @@ def difference_in_differences(panel: Panel) -> Estimate:
     """
     if len(panel.affected) == 2 and panel.start >= LEAST_BEFORE_SERIES:
         return _against_one_series(panel)
+    if len(panel.affected) == 2:
+        raise NotEnoughData(
+            f"With one total for each side, {LEAST_BEFORE_SERIES} periods are needed before the "
+            f"change, and there are {panel.start}. Name a column in unit= if there is one."
+        )
     level, movement = _levels(panel)
     others = ~panel.affected
     after = slice(panel.start, None)

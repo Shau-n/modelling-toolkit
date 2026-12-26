@@ -70,19 +70,17 @@ def _is_simpler(comparison, name: str, best: str) -> bool:
     return find_engine(engines[0]).readable and not find_engine(engines[1]).readable
 
 
-def _is_signed(whole: dict, results: Evaluation) -> bool:
-    return whole["ae"] is None or results.model.objective.name == "gaussian"
-
-
 def _level_is_off(results: Evaluation) -> bool:
+    """Whether the 95% range of the total leaves out what was expected."""
     whole = results.overall()
-    value, none = ("difference", 0) if _is_signed(whole, results) else ("ae", 1)
+    signed = whole["ae"] is None or results.model.objective.name == "gaussian"
+    value, none = ("difference", 0) if signed else ("ae", 1)
     return not whole[f"{value}_low"] <= none <= whole[f"{value}_high"]
 
 
 def _total(results: Evaluation) -> str:
     whole = results.overall()
-    signed = _is_signed(whole, results)
+    signed = whole["ae"] is None or results.model.objective.name == "gaussian"
     judged = "within chance"
     if _level_is_off(results):
         judged = "more than chance would explain, so its level is off"

@@ -41,12 +41,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2  # a pull request's changes, and main before them
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: ${{ matrix.python }}
       - run: uv sync --locked
       # One worker for each processor ("auto" would use half of them on GitHub). conftest.py gives each of them one thread.
-      - run: uv run --no-sync pytest -n logical --dist worksteal --durations=10
+      # A pull request runs the tests that it can affect (tests/affected.py), and main runs them all after each merge.
+      - run: uv run --no-sync pytest -n logical --dist worksteal --durations=10 ${{ github.event_name == 'pull_request' && '--since HEAD~1' || '' }}
 
   # The one check to require in the ruleset, so that changing the matrix never needs a settings change.
   passed:

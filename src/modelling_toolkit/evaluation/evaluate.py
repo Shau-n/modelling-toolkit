@@ -43,6 +43,7 @@ _PERIODS = {"1d": "%-d %b %Y", "1w": "%-d %b %Y", "1mo": "%b %Y", "1q": "", "1y"
 # Columns of the tables that only charts use
 _INSIDE = ["total_variance", "actual_rate_low", "actual_rate_high",
            "difference", "difference_low", "difference_high"]  # fmt: skip
+_MAX_DATES = 24  # two years of months
 
 
 def EvaluateModel(
@@ -168,21 +169,17 @@ class Evaluation:
         ``stands_out`` marks a group that is further from what was expected than chance would
         explain, given how many groups there are.
         """
-        from modelling_toolkit.charts.words import find_misses
-
+        names = [name for name in self.model.features if name in self._features]
+        tables = {name: self._ae_by(name, bins) for name in names}
+        clear = set(_clear_misses(tables, ratio=not self._signed))
         parts = [
-            self._ae_by(name, bins).rename({name: "level"}).with_columns(feature=pl.lit(name))
-            for name in self.model.features
-            if name in self._features
+            table.rename({name: "level"}).with_columns(
+                feature=pl.lit(name),
+                stands_out=pl.Series([(name, row) in clear for row in range(table.height)]),
+            )
+            for name, table in tables.items()
         ]
-        table = pl.concat(parts)
-        value = "difference" if self._signed else "ae"
-        ranges = table.select(value, f"{value}_low", f"{value}_high")
-        clear = find_misses(*ranges.get_columns(), none=0 if self._signed else 1).clear
-        stands_out = pl.int_range(table.height).is_in(list(clear))
-        return table.with_columns(stands_out=stands_out).select(
-            "feature", pl.exclude("feature", *_INSIDE)
-        )
+        return pl.concat(parts).select("feature", pl.exclude("feature", *_INSIDE))
 
     def lift(self, bins: int = 10) -> pl.DataFrame:
         """Actual and expected rates in bins of equal exposure, from lowest to highest prediction.
@@ -225,7 +222,9 @@ class Evaluation:
         tables = {column: self._ae_by(column, bins) for column in columns}
         if about.ratio:
             tables = {name: t.filter(pl.col("expected") > 0) for name, t in tables.items()}
-        furthest = _furthest_misses(tables, about.ratio)
+        furthest: dict[str, int] = {}
+        for name, row in _clear_misses(tables, about.ratio):
+            furthest.setdefault(name, row)
         strays = (_stray(t, name, about.ratio, furthest.get(name)) for name, t in tables.items())
         rows = [row for row in strays if row is not None]
         if not rows:
@@ -549,8 +548,8 @@ class Evaluation:
         return "\n  ".join([summary + format_metrics(self.metrics), *open_decisions])
 
 
-def _furthest_misses(tables: dict[str, pl.DataFrame], ratio: bool) -> dict[str, int]:
-    """The row of the furthest clear miss of each column that has one.
+def _clear_misses(tables: dict[str, pl.DataFrame], ratio: bool) -> list[tuple[str, int]]:
+    """The column and row of each clear miss, by the rule for chart titles, furthest first.
 
     All of the bands are judged together. With ten columns judged one at a time, a model that is
     right would often have a clear miss in one of them.
@@ -561,12 +560,10 @@ def _furthest_misses(tables: dict[str, pl.DataFrame], ratio: bool) -> dict[str, 
     ranges = [value, f"{value}_low", f"{value}_high"]
     places = [(name, row) for name, table in tables.items() for row in range(table.height)]
     if not places:
-        return {}
+        return []
     together = pl.concat([table.select(ranges) for table in tables.values()])
-    furthest: dict[str, int] = {}
-    for i in find_misses(*together.get_columns(), none=1 if ratio else 0).clear:
-        furthest.setdefault(*places[i])
-    return furthest
+    found = find_misses(*together.get_columns(), none=1 if ratio else 0)
+    return [places[i] for i in found.clear]
 
 
 def _stray(
@@ -613,7 +610,7 @@ def _calendar_groups(dates: pl.Series) -> pl.Series:
     """The first day of the month, quarter or year, whichever is the finest with few groups."""
     grouped = dates
     for every in ("1mo", "1q", "1y"):
-        if grouped.n_unique() <= _MOST_PERIODS:
+        if grouped.n_unique() <= _MAX_DATES:
             return grouped
         grouped = dates.cast(pl.Date).dt.truncate(every)
     return grouped

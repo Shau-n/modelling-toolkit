@@ -30,7 +30,8 @@ the question it answers, see [the gallery](charts.md#testing-a-model). For quant
 ## Reading a chart
 
 - **`plot()`** compares the typical gap in each feature with what chance gives. Name other columns to see whether the
-  model should have used them, as in `plot_ae_by_feature(["Broker", "State"])`.
+  model should have used them, as in `plot_ae_by_feature(["Broker", "State"])`. A ring marks a
+  gap that is less than chance gives. That is no miss, and about one feature in 40 does it by luck.
 - **`plot_over_time()`** needs a time column. It uses months, or longer periods if there are over 24. Change that with
   `every="1q"`.
 - **`plot_calibration()`** draws the best curve that never falls, so it needs no bins. If it leaves the band, the

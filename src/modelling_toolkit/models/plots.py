@@ -29,11 +29,11 @@ from modelling_toolkit.charts.marks import (
     band,
     bars,
     beyond,
-    dot_look,
     dots,
     key,
     line,
     mark,
+    pair_looks,
     pairs,
     steps,
 )
@@ -652,7 +652,7 @@ def plot_corrections(
     pairs(chart, left, y, table["glm"], table["corrected"], (before, after))
     words.scale(left, "x", *words.limits(table["glm"], table["corrected"], low, high))
     left.set_xlabel(words.axis)
-    marks = [("GLM", dot_look(before)), ("Corrected", dot_look(after, "D"))]
+    marks = list(zip(("GLM", "Corrected"), pair_looks(before, after), strict=True))
     if not options.is_narrow:  # the subtitle says what the shading is
         marks.append(("Middle 80% of rows", area_look(after, 0.25)))
     key(chart, left, marks)

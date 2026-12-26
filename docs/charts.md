@@ -112,6 +112,9 @@ This writes one page to email or keep. It starts with a summary in plain words, 
 - **Check it before you share it.** Columns you left out show no values, and a map is left out if most places
   have fewer than 5 rows. A small group could still reveal someone, and you are told if there are any.
 
+If choosing a chart changes nothing, the page is probably in a file preview that runs no scripts, as on some
+phones. Tick **Choose charts without scripts** near the top, or open the page in a browser.
+
 To print it or make a PDF, print from the browser. Every chart in a list is then shown.
 
 ## Every chart, by question

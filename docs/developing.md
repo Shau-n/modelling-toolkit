@@ -11,7 +11,13 @@ uv run pytest -n auto  # or leave out -n for a few tests
 uv run ruff check . && uv run ruff format .
 ```
 
-Every pull request runs these on Linux and Windows. `-n auto` runs tests side by side, about twice as fast.
+`-n auto` runs tests side by side, about twice as fast. To run only the tests that your changes can affect,
+committed or not, add `--since main`.
+
+**A pull request runs only the tests it can affect,** on Linux and Windows. A change to reserving runs the
+reserving and chart tests, and a change to the guides runs a few quick ones. `tests/affected.py` works this
+out from what each test imports, so there is no list to keep. A change to `core/`, the libraries or the
+checks runs everything, and so does `main` after each merge. If a test fails there, fix it first.
 
 **If you change a default on purpose,** the reference tests fail until you approve the new results:
 
