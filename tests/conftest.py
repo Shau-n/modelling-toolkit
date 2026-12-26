@@ -109,6 +109,7 @@ CHOSEN = pytest.StashKey[set | None]()
 
 
 def pytest_configure(config):
+    config.addinivalue_line("markers", "layout: calls check_layout. Marked by conftest.py")
     since = config.getoption("--since")
     try:
         config.stash[CHOSEN] = affected_tests(changed_files(since)) if since else None
@@ -122,6 +123,14 @@ def pytest_ignore_collect(collection_path, config):
         return True
 
 
+@pytest.hookimpl(tryfirst=True)  # before pytest applies -m
+def pytest_collection_modifyitems(items):
+    """Let ``-m "not layout"`` leave out every test of where the words in a chart go."""
+    for item in items:
+        if "check_layout" in item.function.__code__.co_names:
+            item.add_marker("layout")
+
+
 def pytest_report_header(config):
     if not (since := config.getoption("--since")):
         return None
@@ -133,6 +142,7 @@ def pytest_report_header(config):
 
 
 def pytest_sessionfinish(session, exitstatus):
-    """No tests is a pass when the changes can affect none."""
-    if session.config.stash[CHOSEN] == set() and exitstatus == pytest.ExitCode.NO_TESTS_COLLECTED:
+    """No tests is a pass when the changes can affect none, or none of those that -m asks for."""
+    since = session.config.getoption("--since")
+    if since and exitstatus == pytest.ExitCode.NO_TESTS_COLLECTED:
         session.exitstatus = pytest.ExitCode.OK

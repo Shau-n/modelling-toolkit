@@ -22,10 +22,10 @@ ROWS = 200_000
 REPEATS = 3
 
 
-def seconds(action: Callable[[], Any]) -> float:
-    start = time.perf_counter()
+def seconds(action: Callable[[], Any], clock: Callable[[], float] = time.perf_counter) -> float:
+    start = clock()
     action()
-    return time.perf_counter() - start
+    return clock() - start
 
 
 def test_toolkit_adds_little_time(tmp_path, monkeypatch):
@@ -48,7 +48,10 @@ def test_toolkit_adds_little_time(tmp_path, monkeypatch):
         return [part.frame for part in parts]
 
     loading = min(seconds(lambda: prepare(force=True)) for _ in range(REPEATS))
-    reloading = min(seconds(prepare) for _ in range(REPEATS))
+    # A reload is so short that waiting for a busy machine can take longer than the work itself. So
+    # this counts the processor's time, which leaves out waiting.
+    fresh = min(seconds(lambda: prepare(force=True), time.process_time) for _ in range(REPEATS))
+    reloading = min(seconds(prepare, time.process_time) for _ in range(REPEATS))
     train = SplitData(CleanData(LoadData(path, "claims", exposure="exposure")))[0]
 
     in_library = 0.0
@@ -81,6 +84,6 @@ def test_toolkit_adds_little_time(tmp_path, monkeypatch):
         added[engine] = min(runs) / loading
 
     report = {engine: f"{share:.0%}" for engine, share in added.items()}
-    print(f"Loading took {loading:.2f} s. Reloading: {reloading / loading:.1%}. Added: {report}")
-    assert reloading < loading / 10
+    print(f"Loading took {loading:.2f} s. Reloading: {reloading / fresh:.1%}. Added: {report}")
+    assert reloading < fresh / 10
     assert max(added.values()) < 1, f"Time added to a fit, as a share of loading: {report}"
