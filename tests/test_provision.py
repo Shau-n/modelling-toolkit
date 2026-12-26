@@ -86,9 +86,14 @@ def test_says_what_is_left_out(capsys, monkeypatch):
     ("options", "message"),
     [
         ({}, "Nothing was simulated"),
-        ({"variation": 0.1, "level": 0.75, "yields": []}, "yields must be"),
-        ({"variation": 0.1, "level": 100}, "level must be"),
-        ({"variation": 0.1, "expenses": -1}, "expenses cannot"),
+        ({"variation": 0.1, "yields": []}, "yields must be"),
+        ({"variation": 0.1, "level": 100}, "level is a percentage"),
+        ({"variation": 0.1, "level": 0.75}, "level is a percentage"),
+        ({"variation": 0.1, "yields": 4}, "yields must be"),
+        ({"variation": 0.1, "yields": [0.04, 4.1]}, "yields must be"),
+        ({"variation": 0.1, "expenses": 5}, "expenses is a share"),
+        ({"variation": 12}, "variation is a share"),
+        ({"variation": 0.1, "expenses": -1}, "expenses is a share"),
     ],
 )
 def test_explains_what_is_wrong(options, message):
@@ -127,6 +132,29 @@ def test_sensitivity_matches_fitting_again():
 def test_sensitivity_to_inflation_grows_with_time():
     changes = small().sensitivity().filter(change="future payments grow 1% a year faster")
     assert row(changes)["reserve"] == pytest.approx(200 * 1.01**0.5 + 100 * 1.01**1.5)
+
+
+def test_discounted_sensitivities_match_provisions():
+    triangles = triangle(TAYLOR_ASHE, exposure=[1e5] * 10)
+    options = {"simulations": 500, "seed": 1}
+    reserves = EstimateReserves(triangles, **options)
+    changes = reserves.sensitivity(yields=0.04)
+
+    def central(of, yields):
+        found = of.provision(yields=yields, variation=0.1)
+        return dict(found.select("method", "central_estimate").iter_rows())
+
+    base = central(reserves, 0.04)
+    more = EstimateReserves(triangles, tail=1.01, **options)
+    for change, expected in (
+        ("yields 1% higher", central(reserves, 0.05)),
+        ("yields 1% lower", central(reserves, 0.03)),
+        ("tail of 1.01, not 1", central(more, 0.04)),
+    ):
+        for method, value in expected.items():
+            found = row(changes.filter(change=change), method)
+            assert found["reserve"] == pytest.approx(value)
+            assert found["difference"] == pytest.approx(value - base[method])
 
 
 def test_average_cost_says_when_it_has_no_inflation():

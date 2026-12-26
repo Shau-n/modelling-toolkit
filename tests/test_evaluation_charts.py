@@ -19,7 +19,7 @@ from modelling_toolkit.evaluation.curves import (
     lorenz,
     quantile_residuals,
 )
-from modelling_toolkit.evaluation.evaluate import _furthest_misses
+from modelling_toolkit.evaluation.evaluate import _clear_misses
 from modelling_toolkit.evaluation.plots import (
     About,
     plot_actual_expected,
@@ -167,6 +167,19 @@ def test_a_title_names_a_clear_miss_but_not_noise():
     assert noise.table["ae_low"][0] > 1
     assert noise.title == "Actual vs expected ClaimNb by Age"
     assert "about 1 in 20 would fall outside" in noise.subtitle
+
+
+@pytest.mark.parametrize("size", ["page", "slide", "wide", "phone"])
+def test_a_feature_closer_than_chance_gives_is_not_called_within_chance(size):
+    def looks(gap: float) -> list[str]:
+        table = worst_features().table.with_columns(
+            typical_gap=pl.when(feature="VehGas").then(gap).otherwise("typical_gap"))  # fmt: skip
+        chart = plot_worst_features(table, about=ABOUT, overall=1.0, options={"size": size})
+        check_layout(chart)
+        return [text.get_text() for text in chart.panels[0].get_legend().get_texts()]
+
+    assert looks(0.004) == ["More than chance", "Within chance"]
+    assert looks(0.0005) == ["More than chance", "Less than chance", "Within chance"]
 
 
 def test_other_titles_follow_the_rule_too():
@@ -371,8 +384,8 @@ def test_a_clear_miss_allows_for_every_feature_in_the_ranking():
     small = band_table("Age", list("abcdefgh"), [1.15] + [1.0] * 7)
     large = band_table("Fuel", list("abcdefgh"), [1.0, 1.4] + [1.0] * 6)
     quiet = {f"Quiet {i}": band_table("x", list("abcdefgh"), [1.0] * 8) for i in range(10)}
-    assert _furthest_misses({"Age": small}, ratio=True) == {"Age": 0}
-    assert _furthest_misses({"Age": small, "Fuel": large, **quiet}, ratio=True) == {"Fuel": 1}
+    assert _clear_misses({"Age": small}, ratio=True) == [("Age", 0)]
+    assert _clear_misses({"Age": small, "Fuel": large, **quiet}, ratio=True) == [("Fuel", 1)]
 
 
 def test_periods(results):

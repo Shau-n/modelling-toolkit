@@ -11,7 +11,13 @@ uv run pytest -n auto  # or leave out -n for a few tests
 uv run ruff check . && uv run ruff format .
 ```
 
-Every pull request runs these on Linux and Windows. `-n auto` runs tests side by side, about twice as fast.
+`-n auto` runs tests side by side, about twice as fast. To run only the tests that your changes can affect,
+committed or not, add `--since main`.
+
+**A pull request runs only the tests it can affect,** on Linux and Windows. A change to reserving runs the
+reserving and chart tests, and a change to the guides runs a few quick ones. `tests/affected.py` works this
+out from what each test imports, so there is no list to keep. A change to `core/`, the libraries or the
+checks runs everything, and so does `main` after each merge. If a test fails there, fix it first.
 
 **If you change a default on purpose,** the reference tests fail until you approve the new results:
 
@@ -94,7 +100,7 @@ Imports go one way. The last column says which folders each one uses, besides `c
 | `evaluation/coverage.py` | What `EvaluateModel` returns for quantiles | |
 | `evaluation/record.py` | The model record that `save_record` writes | |
 | `evaluation/bins.py`, `places.py` | Bins of equal exposure, and parts of a map | |
-| `evaluation/ranges.py`, `differences.py` | What chance alone can do, and how two models differ | |
+| `evaluation/ranges.py`, `differences.py`, `curves.py` | What chance alone can do, how two models differ, and the numbers behind curves | |
 | `evaluation/plots.py`, and names ending `_plots.py` | Charts of a test, a comparison, quantiles and places | |
 | **`workflow.py`** | **`BuildModel`** | `evaluation` |
 | `explain.py` | What `BuildModel` found in words, and its tables as a workbook | |
@@ -181,6 +187,9 @@ If it needs another library, list that in `LIBRARIES`.
 
 **A stage:** write a `compute` function that returns a frame and a metadata dictionary, then call
 `run_stage`. `data/clean.py` is the shortest example.
+
+**An example:** add a file to `examples/` and a row to its README. Take public data from `example_data.py`,
+which checks that a download has not changed. All of them run once a week with the audit.
 
 **A guide:** each topic has one file in `docs/`, and one row in the README's tables of guides. Copy the
 warning at the top of this one, then lead with the shortest working example. Keep reasons and

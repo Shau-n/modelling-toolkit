@@ -120,6 +120,12 @@ def _over_time(build: Build, given: dict[str, Any]) -> list[Block]:
     return [_block("Does it hold up over time?", lambda: build.results.plot_over_time(**given))]
 
 
+def _beside_chance(row: dict[str, Any]) -> str:
+    if row["typical_gap"] > row["chance_high"]:
+        return ""
+    return f", {'less than' if row['typical_gap'] < row['chance_low'] else 'within'} chance"
+
+
 def _misses(build: Build, given: dict[str, Any], name: Callable[[Any], str]) -> list[Block]:
     results, blocks = build.results, []
     ranking, why_not = _try(lambda: results.plot_ae_by_feature(**given))
@@ -128,8 +134,7 @@ def _misses(build: Build, given: dict[str, Any], name: Callable[[Any], str]) -> 
     blocks.append(Block("Which features fit worst?", {"": ranking}))
     show = number if "difference" in ranking.table.columns else percent
     notes = {
-        row["feature"]: f"Typical gap {show(row['typical_gap'])}"
-        + (", within chance" if row["typical_gap"] <= row["chance_high"] else "")
+        row["feature"]: f"Typical gap {show(row['typical_gap'])}{_beside_chance(row)}"
         for row in ranking.table.iter_rows(named=True)
     }
     # The summary judges the bands of all features together, so the title of one chart must too.

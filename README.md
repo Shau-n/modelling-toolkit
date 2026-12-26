@@ -36,12 +36,12 @@ tests it on data it has not seen. It prints what it decided at each step. The pa
 from 678,013 French motor policies:
 
 ```
-  xgboost: explains 6.5%, A/E 1.001
+  xgboost: explains 6.5%, A/E 1.000
   glm: explains 4.9%, A/E 1.000, 1.6 points behind (1.4 to 1.8)
   mean: explains 0.0%, A/E 1.000, 6.5 points behind (6.1 to 6.8)
   xgboost is clearly the best of these.
 ...
-Tested xgboost on motor (test): explains 6.7%, A/E 1.004, normalised Gini 0.346
+Tested xgboost on motor (test): explains 6.7%, A/E 1.003, normalised Gini 0.346
 ```
 
 It ends with a summary in plain words: how good the model is, where it is weak, and what to do next.
@@ -128,10 +128,8 @@ Every decision can be overridden. `help(LoadData)` lists the options for a step.
 | Charts, examples and development | Read it to |
 | --- | --- |
 | [Charts](docs/charts.md) | Find the chart that answers your question, then label, resize or save it |
-| [`motor_pricing.py`](examples/motor_pricing.py) | See frequency and severity models combined into a price |
-| [`bank_marketing.py`](examples/bank_marketing.py) | See how one leaked column makes a poor model look excellent |
+| [Worked examples](examples/README.md) | Follow a full analysis on public data, for each area and for several together |
 | [Australian guidance](docs/professional_guidance.md) | See which professional standards and laws may apply, and what is left to you |
 | [Developing](docs/developing.md) | Change or extend the toolkit |
 
-The two examples download public data. Run one with `uv run python examples/motor_pricing.py`, or
-a cell at a time in VS Code.
+**Short of time?** Run `uv run python examples/first_model.py`, then change the file and the target.
