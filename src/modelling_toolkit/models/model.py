@@ -16,6 +16,7 @@ from modelling_toolkit.core.cache import Artefact, read_frame, run_stage, this_s
 from modelling_toolkit.core.checks import as_frame
 from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.core.settings import announce
+from modelling_toolkit.models.distribution import Distribution
 from modelling_toolkit.models.encoding import Encoding, encode
 from modelling_toolkit.models.engines import find_engine
 from modelling_toolkit.models.features import Feature, add_features
@@ -123,6 +124,27 @@ class Model:
         for note in notes:
             announce(f"Scoring: {note}")
         return expected
+
+    def chance_above(self, data: Dataset | pl.DataFrame | Any, amount: float) -> pl.Series:
+        """The chance that each row's total is more than ``amount``, such as more than 1 claim.
+
+        It needs a model with " + tails", which checks the distribution and corrects it if needed.
+        Rows with no exposure have no chance.
+        """
+        saved = self.meta.get("distribution")
+        if not saved:
+            raise ValueError(
+                "The distribution of this model was not checked. Fit it with ' + tails'."
+            )
+        frame = data.frame if isinstance(data, Dataset) else as_frame(data)
+        mean = self.predict(data, per_unit=True).to_numpy()
+        weight = np.ones(len(mean))
+        if self.exposure in frame.columns:
+            weight = frame[self.exposure].cast(pl.Float64, strict=False).fill_null(0).to_numpy()
+        chance, some = np.full(len(mean), float(amount < 0)), weight > 0
+        spread = Distribution.from_dict(self.objective, saved)
+        chance[some] = spread.chances(amount / weight[some], mean[some], weight[some])[2]
+        return pl.Series("chance_above", chance)
 
     def place_effect(self, frame: pl.DataFrame) -> pl.Series:
         """What ``+ spatial`` adds at each row's location, such as one row for each postcode.

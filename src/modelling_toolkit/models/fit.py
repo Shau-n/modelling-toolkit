@@ -18,6 +18,7 @@ from modelling_toolkit.core.checks import expect_columns, expect_dataset
 from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.core.settings import announce, settings
 from modelling_toolkit.data.split import at_random, by_group, latest
+from modelling_toolkit.models.distribution import learn_distribution
 from modelling_toolkit.models.encoding import encode, learn_encoding
 from modelling_toolkit.models.engines import (
     COLUMN_CHOICES,
@@ -36,6 +37,7 @@ from modelling_toolkit.models.objectives import (
     infer_objective,
     positive_class,
 )
+from modelling_toolkit.models.ridge import one_blas_thread
 from modelling_toolkit.models.spatial import (
     add_surface,
     leave_out,
@@ -96,7 +98,8 @@ def FitModel(
             ``features``: "auto", or a list of features to add, such as ``["income / debt"]``, and
             ``interactions``: "auto", or a list of pairs of features. ``spatial`` is "auto",
             "thin plate", "kriging", or a dictionary (docs/spatial.md). ``tails`` is "auto",
-            "features", "losses", "spline", "factor", or a dictionary (docs/tails.md).
+            "features", "losses", "distribution", "spline", "factor", or a dictionary
+            (docs/tails.md).
             ``tuning`` is "auto", a number of trials, or a dictionary (docs/tuning.md). See
             docs/models.md.
         seed: the default is ``settings.seed``.
@@ -276,10 +279,19 @@ def fit_dataset(
         inputs, others = leave_out(surface["columns"], task.inputs, encoding)
         seen = replace(task, inputs=inputs, encoding=others)
     fitted = wrapper.fit(seen)
-    tails = None
+    tails = distribution = None
     if options:
-        tails, found = learn_tails(options, wrapper, seen, surface, task.inputs, cap, folds)
+        tails, unseen, part, found = learn_tails(
+            options, wrapper, seen, surface, task.inputs, cap, folds
+        )
         extra += found
+        if options.distribution:
+            with one_blas_thread():
+                found, note = learn_distribution(
+                    objective, rate[part], unseen * scale, weight[part], seed
+                )
+            distribution = found.to_dict()
+            extra.append(note)
     # Slow engines are checked on a sample of the training rows.
     most = wrapper.checked_rows
     if most is not None and frame.height > most:
@@ -324,6 +336,7 @@ def fit_dataset(
         "added": [feature.to_dict() for feature in added],
         "spatial": surface,
         "tails": tails,
+        "distribution": distribution,
         "tuning": tuned.to_dict() if tuned else None,
         "scale": scale,
         "balance": balance,

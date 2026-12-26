@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import numpy as np
+import polars as pl
+from matplotlib.axes import Axes
 
 from modelling_toolkit.charts.axes import log_axis, number_axis
 from modelling_toolkit.charts.chart import Chart, draws
@@ -160,9 +162,19 @@ def plot_gini(found: Lorenz, *, about: About, options: Options) -> Chart:
 
 
 @draws
-def plot_residuals(found: Residuals, *, distribution: str, about: About, options: Options) -> Chart:
-    """Residuals against what the assumed distribution gives, with a range for chance."""
-    table = found.table
+def plot_residuals(
+    found: Residuals,
+    *,
+    distribution: str,
+    about: About,
+    corrected: Residuals | None = None,
+    options: Options,
+) -> Chart:
+    """Residuals against what the assumed distribution gives, with a range for chance.
+
+    ``corrected`` has the same results by a corrected distribution, for a second panel.
+    """
+    table, narrow = found.table, options.is_narrow
     distribution = distribution if distribution in ("gamma",) else distribution.capitalize()
     title = f"Does the {distribution} distribution suit {about.target}?"
     if found.tails.height:
@@ -172,34 +184,64 @@ def plot_residuals(found: Residuals, *, distribution: str, about: About, options
             size = f"{times:.1f} times as common as" if times > 1 else "rarer than"
             title = f"Very {tail} values of {about.target} are {size} "
             title += f"the {distribution} distribution gives"
+            if corrected is not None and corrected.tails.height:
+                after = corrected.tails["times"][misses.clear[0]]
+                title += f", and {after:.1f} times after correction"
     subtitle = f"{about.subtitle}. The band is where each point would be 95% of the time"
     if found.tails.height:
         subtitle += f'. "Very high" or "very low" should be 1 result in {found.one_in:,}'
-    x, y, low, high = (table[n].to_numpy() for n in
-                       ("expected", "residual", "low_by_chance", "high_by_chance"))  # fmt: skip
+    reads = (
+        "Dots for how unusual results are, against how unusual they should be, beside a "
+        "line where the two are equal"
+    )
+    if corrected is not None:
+        reads += ", before and after correcting the distribution"
+        table = pl.concat([
+            part.table.with_columns(distribution=pl.lit(name))
+            for part, name in ((found, distribution), (corrected, "Corrected"))
+        ])  # fmt: skip
+    both = corrected is not None
     chart = Chart(
         options,
         title=title,
         subtitle=subtitle,
         source=about.source,
-        reads="Dots for how unusual results are, against how unusual they should be, beside a "
-        "line where the two are equal",
+        reads=reads,
         table=table,
-        height=5.6,
+        height=9 if both and narrow else 5.6,
+        rows=2 if both and narrow else 1,
+        columns=2 if both and not narrow else 1,
+        share_x=both,
+        share_y=both,
     )
-    panel = chart.panels[0]
+    given_by, band_name = f"the {distribution} distribution", f"If {distribution} were right"
+    if corrected is None:
+        _draw_residuals(chart, chart.panels[0], found, given_by, "Results", band_name)
+        return chart
+    _draw_residuals(chart, chart.panels[0], found, given_by, "Before", band_name)
+    given_by, band_name = "the corrected distribution", "If this were right"
+    _draw_residuals(chart, chart.panels[1], corrected, given_by, "After", band_name)
+    if not narrow:
+        chart.panels[1].set_ylabel("")
+    return chart
+
+
+def _draw_residuals(
+    chart: Chart, panel: Axes, found: Residuals, given_by: str, dots_name: str, band_name: str
+) -> None:
+    x, y, low, high = (found.table[n].to_numpy() for n in
+                       ("expected", "residual", "low_by_chance", "high_by_chance"))  # fmt: skip
     colours = chart.palette
     band(chart, panel, x, low, high, colours.expected)
     diagonal(chart, panel)
     dots(chart, panel, x, y, colours.actual, size=5)
-    key(chart, panel, [("Results", dot_look(colours.actual)),
-                       (f"If {distribution} were right", area_look(colours.expected, 0.18))
+    key(chart, panel, [(dots_name, dot_look(colours.actual)),
+                       (band_name, area_look(colours.expected, 0.18))
                        ])  # fmt: skip
     number_axis(panel)
     number_axis(panel, "x")
     panel.set_ylabel("Residual (standard normal)")
-    panel.set_xlabel(f"What the {distribution} distribution gives")
+    panel.set_xlabel(f"What {given_by} gives")
     for i in np.unique(np.linspace(0, len(x) - 1, 25).astype(int)):
         chart.tip(panel, x[i], y[i], [f"Residual {y[i]:.2f}", f"Should be near {x[i]:.2f}",
                                       f"By chance {low[i]:.2f} to {high[i]:.2f}"])  # fmt: skip
-    return chart

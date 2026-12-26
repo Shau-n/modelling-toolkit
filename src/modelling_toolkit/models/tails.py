@@ -1,6 +1,6 @@
 """What ``+ tails`` does: corrections where data is thin and the largest losses are, for any engine.
 
-An engine follows the bulk of the data, so its errors gather at the edges. There are two kinds.
+An engine follows the bulk of the data, so its errors gather at the edges. There are three kinds.
 
 **The ends of a feature**, such as the largest sums insured. The engine predicts rows it was not
 fitted on. At each end of each number, what is left is learned as a spline or, where there is less
@@ -13,7 +13,10 @@ is fitted to losses capped at an amount, and the rest is added back as a loading
 goes past the cap may differ by group. How far past it goes is taken to be the same for all, because
 there are too few to say.
 
-Everything is an effect on the scale of the link, so for counts and amounts it is a multiplier.
+**The distribution.** ``models/distribution.py`` corrects how likely extreme results are, which does
+not change what is expected.
+
+Everything else is an effect on the scale of the link, so for counts and amounts it is a multiplier.
 """
 
 from __future__ import annotations
@@ -58,7 +61,8 @@ MOST_KEPT = 6  # of each kind
 _CHANCE = 0.05  # of any false correction of each kind
 _FITS, _FOLDS = 4, 5
 _MOST_STEPS, _LONGEST_STEP, _CLOSE = 25, 2.0, 1e-6
-_OPTIONS = ("features", "losses", "method", "share", "large_from")
+_PARTS = ("features", "losses", "distribution")
+_OPTIONS = (*_PARTS, "method", "share", "large_from")
 
 
 @dataclass(frozen=True)
@@ -67,6 +71,7 @@ class Options:
 
     features: list[str] | None = None
     losses: bool = True
+    distribution: bool = True
     methods: tuple[str, ...] = METHODS
     share: float = SHARE
     large_from: float | None = None
@@ -75,14 +80,14 @@ class Options:
     def read(cls, wanted: Any, objective: Objective, numeric: Iterable[str]) -> Options:
         if wanted in ("auto", True):
             wanted = {}
-        elif wanted in ("features", "losses"):
-            wanted = {"features": wanted == "features", "losses": wanted == "losses"}
+        elif wanted in _PARTS:
+            wanted = {name: name == wanted for name in _PARTS}
         elif wanted in METHODS:
             wanted = {"method": wanted}
         if not isinstance(wanted, dict):
             raise ValueError(
-                "tails must be 'auto', 'features', 'losses', 'spline', 'factor' or a dictionary, "
-                f"not {wanted!r}."
+                "tails must be 'auto', 'features', 'losses', 'distribution', 'spline', 'factor' "
+                f"or a dictionary, not {wanted!r}."
             )
         if unknown := [name for name in wanted if name not in _OPTIONS]:
             raise ValueError(
@@ -112,9 +117,15 @@ class Options:
             )
         if large_from is not None and (not large_from > 0 or wanted.get("losses") is False):
             raise ValueError("large_from is an amount above 0, and needs losses to be corrected.")
+        if objective.name == "binary" and wanted.get("distribution"):
+            raise ValueError(
+                "A yes or no target has only one possible distribution, so there is nothing to "
+                "correct. Use tails='features'."
+            )
         found = None if features is True else list(features or [])
         return cls(
             found, possible and bool(wanted.get("losses", True)),
+            objective.name != "binary" and bool(wanted.get("distribution", True)),
             METHODS if method == "auto" else (method,), share, large_from,
         )  # fmt: skip
 
@@ -129,6 +140,7 @@ class Cap:
     amount: float
     target: np.ndarray
     over: np.ndarray  # whether each row's loss is larger
+    load: float  # what was cut off, as a share of the rest
 
 
 def cap_losses(
@@ -158,7 +170,9 @@ def cap_losses(
             "Lower large_from."
         )
     share = np.divide(np.minimum(total, amount), total, out=np.ones(len(total)), where=total > 0)
-    cap = Cap(amount, task.target * share, over)
+    target = task.target * share
+    load = float(task.target @ task.weight / (target @ task.weight)) - 1
+    cap = Cap(amount, target, over, load)
     named = f"Losses are capped at {amount:,.0f}, which {over.sum():,} are above"
     if options.large_from is not None:
         return cap, f"{named}."
@@ -246,8 +260,9 @@ def learn_tails(
     whole: Inputs,
     cap: Cap | None,
     make_folds: Callable[[int], np.ndarray],
-) -> tuple[dict[str, Any] | None, list[str]]:
-    """What to save with the model, before ``settle``, and notes.
+) -> tuple[dict[str, Any] | None, np.ndarray, np.ndarray, list[str]]:
+    """What to save with the model, before ``settle``. Also what rows left out are expected to have,
+    which rows those are, and notes.
 
     ``task`` is what the engine was fitted to: capped losses, and no coordinates if there is a
     ``surface``. ``whole`` has every feature.
@@ -274,9 +289,12 @@ def learn_tails(
         notes.append(
             f"The loading for larger losses {f'differs by {by}' if by else 'is the same for all'}."
         )
+        relative = np.exp(sum(_group_effects(large["groups"], inputs), np.zeros(len(eta))))
+        eta = eta + np.log1p(cap.load * relative)
+    expected = task.objective.inverse_link(eta)
     if not ends and not large:
-        return None, notes
-    return {"ends": ends, "large": large, "level": 0.0}, notes
+        return None, expected, rows, notes
+    return {"ends": ends, "large": large, "level": 0.0}, expected, rows, notes
 
 
 def _correct_ends(

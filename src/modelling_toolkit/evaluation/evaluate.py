@@ -26,6 +26,7 @@ from modelling_toolkit.evaluation.places import (
     spots_and_names,
 )
 from modelling_toolkit.evaluation.ranges import likely_totals, typical_gap
+from modelling_toolkit.models.distribution import Distribution
 from modelling_toolkit.models.encoding import encode
 from modelling_toolkit.models.features import Feature, add_features
 from modelling_toolkit.models.metrics import summarise
@@ -577,16 +578,21 @@ class Evaluation:
         """Check the distribution that the model assumes, such as Poisson or gamma.
 
         Each result is placed on the scale of a standard normal, by how unusual the model finds it.
-        If the distribution is right, the points follow the line. ``options`` are those of every
-        chart: see docs/charts.md.
+        If the distribution is right, the points follow the line. A model whose distribution
+        " + tails" corrected has a panel for before and one for after. ``options`` are those of
+        every chart: see docs/charts.md.
         """
         from modelling_toolkit.evaluation.curve_plots import plot_residuals
 
-        columns = (self.frame[n].to_numpy() for n in ("actual", "expected", "weight"))
-        found = quantile_residuals(self.model.objective, *columns)
+        model = self.model
+        columns = [self.frame[n].to_numpy() for n in ("actual", "expected", "weight")]
+        found, corrected = quantile_residuals(model.objective, *columns), None
+        if (saved := model.meta.get("distribution")) and saved["points"]:
+            spread = Distribution.from_dict(model.objective, saved)
+            corrected = quantile_residuals(model.objective, *columns, spread)
         return plot_residuals(
-            found, distribution=self.model.objective.name, about=self._about(options),
-            options=options,
+            found, distribution=model.objective.name, about=self._about(options),
+            corrected=corrected, options=options,
         )  # fmt: skip
 
     def save_record(self, path: str | Path) -> Path:

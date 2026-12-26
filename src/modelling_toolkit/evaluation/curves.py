@@ -10,10 +10,10 @@ from dataclasses import dataclass
 import numpy as np
 import polars as pl
 from scipy.optimize import isotonic_regression
-from scipy.special import gammainc, gammaincc
-from scipy.stats import beta, norm, poisson
+from scipy.stats import beta, norm
 
 from modelling_toolkit.evaluation.ranges import LEVEL, SEED, likely_totals, simulate_totals
+from modelling_toolkit.models.distribution import Distribution
 from modelling_toolkit.models.objectives import Objective
 
 _TIMES = 1000
@@ -119,15 +119,29 @@ class Residuals:
 
 
 def quantile_residuals(
-    objective: Objective, actual: np.ndarray, expected: np.ndarray, weight: np.ndarray
+    objective: Objective,
+    actual: np.ndarray,
+    expected: np.ndarray,
+    weight: np.ndarray,
+    distribution: Distribution | None = None,
 ) -> Residuals:
-    """Randomised quantile residuals (Dunn and Smyth, 1996), in order, beside a standard normal."""
+    """Randomised quantile residuals (Dunn and Smyth, 1996), in order, beside a standard normal.
+
+    ``distribution`` is a corrected one. The default is what the objective assumes.
+    """
     if objective.name == "binary":
         raise ValueError(
             "A yes or no target has only one possible distribution, so there is nothing to check. "
             "Use plot_calibration to check the predicted chances."
         )
-    residuals = np.sort(_residuals(objective, actual, expected, weight))
+    rate, mean = actual / weight, expected / weight
+    distribution = distribution or Distribution.usual(objective, rate, mean, weight)
+    return place_residuals(residuals_of(distribution, rate, mean, weight))
+
+
+def place_residuals(residuals: np.ndarray) -> Residuals:
+    """Where each residual should be, and the range by chance."""
+    residuals = np.sort(residuals)
     count = len(residuals)
     # Every result in the tails, and evenly spaced ones between them.
     ranks = np.arange(1, count + 1)
@@ -152,45 +166,13 @@ def quantile_residuals(
     return Residuals(table, tails, one_in)
 
 
-def _residuals(
-    objective: Objective, actual: np.ndarray, expected: np.ndarray, weight: np.ndarray
+def residuals_of(
+    distribution: Distribution, rate: np.ndarray, mean: np.ndarray, weight: np.ndarray
 ) -> np.ndarray:
-    rate, mean = actual / weight, expected / weight
-    if objective.name == "poisson":
-        # A whole number covers a range of the distribution, so take a random place inside it.
-        inside = np.random.default_rng(SEED).random(len(actual)) * poisson.pmf(actual, expected)
-        return _normal(poisson.cdf(actual - 1, expected) + inside,
-                       poisson.sf(actual - 1, expected) - inside)  # fmt: skip
-    size = float(np.mean(weight * (rate - mean) ** 2 / objective.variance(mean)))
-    if objective.name == "gaussian":
-        return np.clip((rate - mean) * np.sqrt(weight / size), -_FURTHEST, _FURTHEST)
-    if objective.name == "gamma":
-        shape = weight / size
-        return _normal(gammainc(shape, shape * rate / mean), gammaincc(shape, shape * rate / mean))
-    return _normal(*_tweedie(rate, mean, size / weight, objective.power))
-
-
-def _tweedie(
-    rate: np.ndarray, mean: np.ndarray, size: np.ndarray, power: float
-) -> tuple[np.ndarray, np.ndarray]:
-    """The chances of less and of more than ``rate``: a Poisson number of gamma amounts."""
-    claims = mean ** (2 - power) / (size * (2 - power))
-    shape, scale = (2 - power) / (power - 1), size * (power - 1) * mean ** (power - 1)
-    none = np.exp(-claims)
-    below = none * np.random.default_rng(SEED).random(len(rate))
-    above = 1 - below
-    some = np.flatnonzero(rate > 0)
-    claims, amount = claims[some], rate[some] / scale[some]
-    # Sum over the likely numbers of claims for each row.
-    first = np.maximum(np.floor(claims - 9 * np.sqrt(claims) - 9), 1)
-    under, over = none[some].copy(), np.zeros(len(some))
-    for step in range(int(np.ceil(18 * np.sqrt(claims.max(initial=0)))) + 40):
-        number = first + step
-        chance = poisson.pmf(number, claims)
-        under += chance * gammainc(number * shape, amount)
-        over += chance * gammaincc(number * shape, amount)
-    below[some], above[some] = under, over
-    return below, above
+    below, at, above = distribution.chances(rate, mean, weight)
+    # A whole number, or nothing, covers a range of the distribution. Take a random place inside it.
+    inside = np.random.default_rng(SEED).random(len(rate))
+    return _normal(below + inside * at, above + (1 - inside) * at)
 
 
 def _normal(below: np.ndarray, above: np.ndarray) -> np.ndarray:

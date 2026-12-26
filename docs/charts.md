@@ -151,6 +151,7 @@ Pictures use made-up data or a published triangle. Click one to enlarge it.
 | Is it right at every level? | `results.plot_calibration()` | <img src="../tests/images/evaluation_calibrated.png" width="260" alt="Curve of actual against predicted"> |
 | How much does it separate risks? | `results.plot_gini()` | <img src="../tests/images/evaluation_gini.png" width="260" alt="Lorenz curve"> |
 | Is the distribution right? | `results.plot_residuals()` | <img src="../tests/images/evaluation_residuals.png" width="260" alt="Residuals against what the distribution gives"> |
+| Did `+ tails` correct the distribution? | `results.plot_residuals()` | <img src="../tests/images/evaluation_residuals_corrected.png" width="260" alt="Residuals before and after, against what each distribution gives"> |
 
 ### Comparing models
 

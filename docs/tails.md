@@ -41,6 +41,30 @@ and only if it helps on rows left out.
 The total predicted for the training data does not change. `model.terms` lists every correction, and the notes say
 what was tried.
 
+## The distribution
+
+An objective such as Poisson also says how far results stray from the average. Real ones often stray further, so points leave
+the line at the right of `plot_residuals()`. `+ tails` corrects this, and then the chart shows before and after:
+
+![Before, very high results are 3.8 times as common as they should be. After, 1.1 times](../tests/images/evaluation_residuals_corrected.png)
+
+Each policy gets a hidden multiplier, for whatever the features do not say about it. How those are spread is learned
+from the data, with no assumed shape, and may differ between small and large predictions. They average 1, so **predictions do
+not change, only the chance of results far from them**:
+
+```python
+model.chance_above(test, 1)  # the chance that each policy has more than 1 claim
+```
+
+It is kept only if it suits rows left out better than chance would. It works for every objective but binary. On French motor
+claims, 274 test policies had two or more claims. Poisson gives 183 and the correction gives 273.
+
+**It cannot fix a wrong average.** On the same data, very high results were still 1.5 times as common as they should be (1.9
+before). Policies with the smallest predictions had twice the claims expected. If points stay off the line, look at
+`plot_calibration()`.
+
+Other ranges, such as those on charts, do not use this correction.
+
 ## Is each correction right?
 
 `results.plot_tail_corrections()` has a dot for each segment that was corrected. It works like `plot_residuals()`: across is
@@ -80,8 +104,9 @@ FitModel(train, "glm", params={"tails": {"features": False, "large_from": 100_00
 
 | Option | Use it to |
 | --- | --- |
-| `"features"` or `"losses"` | Correct only one of the two |
+| `"features"`, `"losses"` or `"distribution"` | Correct only one of the three |
 | `features` | Name the numbers to correct, or `False` for none |
+| `distribution` | `False` leaves the distribution alone |
 | `method` | Always use `"spline"` or `"factor"` |
 | `share` | Take more or less than 5% of exposure at each end |
 | `large_from` | Cap losses at your own amount, whether or not it helps |
