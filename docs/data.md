@@ -47,18 +47,11 @@ alone, so read the top of it.
 
 ## Looking at the data
 
-Each of these draws one chart, on the data as loaded or after `CleanData`:
-
-| To see | Use |
-| --- | --- |
-| Every column at a glance: shape, range, share missing, distinct values | `data.plot()` |
-| How one column is spread | `data.plot_column("DrivAge")` |
-| How the target moves with one factor, before any model | `data.plot_target("DrivAge")` |
-| Where values are missing, and which columns share their gaps | `data.plot_missing()` |
-| Which features carry the same information | `data.plot_related()` |
-| What has changed between earlier and later rows, or between two sets | `data.plot_mix()`, `train.plot_mix(test)` |
+Each chart works on the data as loaded or after `CleanData`. For what each one answers, see [the
+gallery](charts.md#data).
 
 ```python
+data.plot()  # every column at a glance
 data.plot_target("Region").save("region.png")
 data.plot_target("DrivAge", bins=20)  # at most 20 bands
 data.plot_column("Cost", log=False)  # a long tail gets a log scale unless you say not to
@@ -72,8 +65,6 @@ data_2024.plot_mix(data_2025, columns=["Region", "DrivAge"])  # two extracts
   other. Two features above about 0.9 share the credit for whatever they predict.
 - **`plot_mix` without another set** splits the rows at the middle of the date column.
 - **Values far beyond the rest** are left off a histogram so that the others can be seen. It says how many.
-
-Every chart takes the options in [charts](charts.md), such as `title=`, `size=` and `labels=`.
 
 ## Refreshing the data
 

@@ -17,34 +17,23 @@ It needs one more package: `uv sync --inexact --extra tuning`.
 
 ## When it helps
 
-Less often than you might expect, because the defaults are already good. Each dataset below was split twice at
-random (once for the last two engines), with up to 6,000 training rows. None was used to design the search. "Better"
-and "worse" mean that the deviance on unseen rows moved by more than 1%:
-
-| Engine | Splits | Better | About the same | Worse |
-| --- | --- | --- | --- | --- |
-| `xgboost` | 56 | 18 | 36 | 2 |
-| `glm` | 54 | 8 | 45 | 1 |
-| `lightgbm` | 27 | 10 | 16 | 1 |
-| `bayesian_network` | 26 | 11 | 13 | 2 |
-
-"About the same" includes the many splits where the defaults were kept. The gain has not been measured for
-IBLM, CatBoost, EBM or the networks.
+Less often than you might expect, because the defaults are already good. On public data with up to 6,000 training rows,
+it made XGBoost over 1% better on 18 of 56 random splits and worse on 2, and the GLM better on 8 of 54 and worse on 1.
 
 - **On five sets of motor and injury claims,** the share of deviance that XGBoost explains rose by 0.4 points on
   average and never fell. Shallower trees usually won, with a `max_depth` of 2 to 4.
+- **A GLM gains most on categories with many detailed levels,** such as occupation or injury. On workers' compensation
+  claims, a stronger pull towards the average raised the deviance explained from 44.6% to 53.2%.
 - **It is slow.** XGBoost took about 30 times as long to fit. `CompareModels` tunes again in every fold, so
   tune the engine you have settled on, not all of them.
-- **Larger data has not been tested.** Expect the defaults to be further from ideal there, but each trial to
-  take longer.
+- **Not tested:** larger data, and how much it helps IBLM, CatBoost, EBM or the networks.
 
 ## What it does
 
 1. [Optuna](https://optuna.org) tries 25 sets of values, learning from each. Each is scored by cross-validation on
    the training rows, by date or by customer if `SplitData` would split that way.
-2. The best one then meets the defaults again on new folds. (If the data has dates, the folds are the same.) If it
-   is not clearly better, the defaults stay. The best of 25 is partly luck, and this step removed most of the
-   cases where tuning made a model worse.
+2. The best one then meets the defaults again, on new folds unless the data has dates. If it is not clearly better, the
+   defaults stay, because the best of 25 is partly luck.
 
 Any [features](features.md), [interactions](interactions.md) and [location](spatial.md) you ask for are searched
 for afterwards, with the settings that won.

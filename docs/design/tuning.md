@@ -14,3 +14,13 @@
   the same cheaper fits. Adding them to the search itself would change which settings it finds.
 - **The second check's range counts a customer's rows as one.** The rule for keeping the defaults does not, and is
   unchanged, so tuned settings can be used while the chart says that the gain could be chance.
+- **How often it helped.** Each public dataset was split twice at random (once for the last two engines), with up to 6,000
+  training rows. None was used to design the search. "Better" and "worse" mean that the deviance on unseen rows moved by
+  more than 1%. "About the same" includes the many splits where the defaults were kept.
+
+  | Engine | Splits | Better | About the same | Worse |
+  | --- | --- | --- | --- | --- |
+  | `xgboost` | 56 | 18 | 36 | 2 |
+  | `glm` | 54 | 8 | 45 | 1 |
+  | `lightgbm` | 27 | 10 | 16 | 1 |
+  | `bayesian_network` | 26 | 11 | 13 | 2 |

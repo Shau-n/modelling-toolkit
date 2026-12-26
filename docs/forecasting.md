@@ -37,26 +37,6 @@ history says little about the future.
 
 **With other methods:** [`seat_belt_law.py`](../examples/seat_belt_law.py).
 
-## Charts
-
-| Question | Chart |
-| --- | --- |
-| What happens next, and how sure is it? | `forecast.plot()` |
-| How good were past forecasts? | `forecast.plot_past()` |
-| Which method did best? | `forecast.plot_methods()` |
-| What is the pattern in the year? | `forecast.plot_season()`, with `highlight=2020` to pick out a year |
-| How do many series compare? | `forecast.plot_series()`, or `plot_series(relative=True)` if their sizes differ a lot |
-
-With `by="State"`, name the series: `forecast.plot("NSW")`. Only `plot_methods()` can cover all of them at once.
-Every chart takes the [same options](charts.md), and saves as a picture or a web page.
-
-- **Past forecasts are in `forecast.past`,** for every method, beside what happened. Each used only the values
-  up to `known_to`.
-- **Three tests cannot say which method is best.** The ranking shows each test as a small dot. If the dots of two
-  methods overlap, treat the methods as equal.
-- **A title names a month only if chance does not easily explain it,** judging by the years shown. February is
-  often low because it is short. Give the data an exposure to allow for that.
-
 ## What it does with your data
 
 | Your data | What happens | To change it |
@@ -94,6 +74,20 @@ Average miss on public series from the M4 competition, compared with repeating t
 | 240 monthly | 27% lower | 23% lower | 28% lower | 92% |
 
 Chronos-2 may have seen these series in training, which would flatter it.
+
+## Reading the charts
+
+For what each one answers, see [the gallery](charts.md#forecasts).
+
+With `by="State"`, name the series: `forecast.plot("NSW")`. Only `plot_methods()` can cover all of them at once.
+In `plot_season()`, `highlight=2020` picks out a year. In `plot_series()`, use `relative=True` if sizes differ a lot.
+
+- **Past forecasts are in `forecast.past`,** for every method, beside what happened. Each used only the values
+  up to `known_to`.
+- **Three tests cannot say which method is best.** The ranking shows each test as a small dot. If the dots of two
+  methods overlap, treat the methods as equal.
+- **A title names a month only if chance does not easily explain it,** judging by the years shown. February is
+  often low because it is short. Give the data an exposure to allow for that.
 
 ## Limits
 

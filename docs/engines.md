@@ -11,7 +11,7 @@ flowchart LR
     B["Built-in engines<br>models/engines/"] --> R["Engine names"]
     P["Your folder<br>settings.engines_dir"] --> R
     N["A notebook cell"] --> R
-    R --> U["FitModel, CompareModels, BuildModel<br>+ features, + interactions"]
+    R --> U["FitModel, CompareModels, BuildModel<br>and everything added with +"]
     U --> C["Cached results"]
     P -. "an edited file means a refit" .-> C
     N -. "so does an edited cell" .-> C

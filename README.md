@@ -19,7 +19,7 @@ uv sync --extra boosting  # or: pip install -e ".[boosting]"
 ```
 
 `boosting` adds LightGBM, CatBoost and EBM. Leave it out if you only need a GLM and XGBoost. For neural
-networks, see [Models](docs/models.md#more-engines).
+networks, see [Models](docs/models.md#which-engine).
 
 ## Build a model
 
@@ -32,8 +32,7 @@ build = BuildModel("motor.csv", target="Claims", exclude="Cost")
 ```
 
 This loads, cleans and splits the data, compares a GLM with XGBoost, then fits the best one and
-tests it on data it has not seen. It prints what it decided at each step. The part to read first,
-from 678,013 French motor policies:
+tests it on data it has not seen. It prints what it decided at each step. From 678,013 French motor policies:
 
 ```
   xgboost: explains 6.5%, A/E 1.000
@@ -44,10 +43,8 @@ from 678,013 French motor policies:
 Tested xgboost on motor (test): explains 6.7%, A/E 1.003, normalised Gini 0.346
 ```
 
-It ends with a summary in plain words: how good the model is, where it is weak, and what to do next.
-`build.explain()` returns it again.
-
-"Explains" is the share of deviance removed, compared with a model that has no factors (`mean`).
+"Explains" is the share of deviance removed, compared with a model that has no factors (`mean`). A summary in plain
+words follows, which `build.explain()` returns again.
 
 **Then do three things:**
 
@@ -69,8 +66,7 @@ build.model.save("motor.model")  # LoadModel reads it on any machine
 
 <img src="docs/images/motor_age.png" width="600" alt="Actual and expected claims by driver age, with a range for each band">
 
-On its own, this chart picks out ages 47 to 50. The summary judges all features together, and puts that gap down to
-chance. For the other charts, see [every chart, by question](docs/charts.md#every-chart-by-question).
+The chart picks out ages 47 to 50. The summary judges all features together, and puts that gap down to chance.
 
 Running it again is quick, because each step is reloaded unless its data, options or code changed.
 
@@ -106,7 +102,9 @@ Every decision can be overridden. `help(LoadData)` lists the options for a step.
 | Building models | Read it to |
 | --- | --- |
 | [Data](docs/data.md) | Settle which columns to use, refresh the data, or add your own features |
-| [Models](docs/models.md) | Choose an engine, read a comparison, or change settings |
+| [Models](docs/models.md) | Choose an engine, read a comparison, change settings or score new data |
+| [Testing](docs/testing.md) | See where a model is wrong, and whether to trust it |
+| [Explaining](docs/explaining.md) | See what each feature does, and what a GLM misses |
 | [Your own engines](docs/engines.md) | Use a private model type, kept outside the toolkit |
 | [Features](docs/features.md) | Find ratios, group comparisons and target averages that improve a model |
 | [Interactions](docs/interactions.md) | Find pairs of features that matter together, with any engine |
@@ -118,6 +116,7 @@ Every decision can be overridden. `help(LoadData)` lists the options for a step.
 | --- | --- |
 | [Claim sizes](docs/claim_sizes.md) | Price limits and deductibles, and see how large a claim could be |
 | [Reserving](docs/reserving.md) | Estimate what is still to be paid on claims that have already happened |
+| [Provisions](docs/provisions.md) | Discount a reserve, add a margin, and explain what moved since the last valuation |
 
 | Causes and trends | Read it to |
 | --- | --- |

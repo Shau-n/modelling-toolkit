@@ -28,23 +28,6 @@ time before the change, where there is nothing to find. If it finds something, d
 
 **With other methods:** [`seat_belt_law.py`](../examples/seat_belt_law.py).
 
-## Charts
-
-| Question | Chart |
-| --- | --- |
-| What did the change do? | `effect.plot()` |
-| How did the effect build up? | `effect.plot_build_up()` |
-| Can I trust it? | `effect.plot_check()` |
-| Who is it compared with? | `effect.plot_comparison()`, for synthetic control only |
-
-- **Look at the build-up for an effect that fades or grows.** One period alone is usually too noisy to tell, so
-  judge by the total so far. The numbers are in `effect.build_up`.
-- **The check supports an effect only if it could have noticed one that large.** If its range is so wide that it
-  holds the effect, the title says so.
-- **If the check failed, the first three charts say not to rely on the effect.**
-
-All take the [same options](charts.md) as every chart.
-
 ## Choose a method
 
 | `method` | Expected without the change | Use it when |
@@ -59,6 +42,16 @@ happened at the same time.
 California's 1988 tobacco law, by synthetic control. `effect.comparison` lists the mix of states:
 
 ![Cigarette sales in California, actual and expected](images/change.png)
+
+## Reading the charts
+
+`effect.plot()`, `plot_build_up()`, `plot_check()` and, for synthetic control, `plot_comparison()` are [pictured in the
+gallery](charts.md#causes-and-changes).
+
+- **Look at the build-up for an effect that fades or grows.** One period alone is usually too noisy to tell, so
+  judge by the total so far. The numbers are in `effect.build_up`.
+- **The check supports an effect only if it could have noticed one that large.** If its range is so wide that it
+  holds the effect, the title says so.
 
 ## Useful options
 

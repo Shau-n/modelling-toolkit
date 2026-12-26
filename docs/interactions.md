@@ -33,14 +33,10 @@ FitModel(train, "glm", params={"interactions": [("DrivAge", "BonusMalus")]})
 Five folds take 39 seconds, against 8 without. On 67 public datasets, it improved the GLM on 41 and made it
 slightly worse on 3.
 
-**It is rarely worth it for boosting,** which finds interactions by itself. On 64 public datasets of up to
-6,000 rows, XGBoost and LightGBM each took a pair on only one, where it cut the deviance by 3 to 4%.
-Elsewhere nothing changed, but fitting took about twice as long. CatBoost was not measured. It is still a
-quick test of whether an engine is missing something.
-
-**The newer engines** seldom need it either. EBM always looks for pairs in its own way, so `+ interactions`
-changes nothing there, and you can name pairs for it as above. `kumo` and `tabm` took two to three times
-as long to fit with it in a small simulated test.
+**It is rarely worth it for the others.** Boosting finds interactions by itself: on 64 public datasets of up to 6,000
+rows, XGBoost and LightGBM each took a pair on only one, and fitting took about twice as long. EBM always looks for
+pairs in its own way, so `+ interactions` changes nothing there. It is still a quick test of whether an engine is
+missing something.
 
 ## Reading the result
 
@@ -59,17 +55,13 @@ With costs recorded, the GLM finds three pairs:
   once those claims are removed. Check that a pair makes sense.
 - **`model.plot_interaction("DrivAge", "BonusMalus")` draws a pair** as a heatmap. Without names it draws the
   strongest. Pale cells have too little data to trust.
-- **The gains listed are slightly flattering,** because the best pairs were picked by them.
-  `CompareModels` is the fair test, because it searches again inside each fold.
+- **The gains listed are slightly flattering,** because the best pairs were picked by them. `CompareModels` is the fair
+  test, because it searches again inside each fold.
 - **Small data rarely shows any.** With 1,000 rows, real interactions are usually missed.
 
 ## How a pair is checked
 
-Each pair is learned on some training rows and scored on others. It must reduce the deviance there by
-at least two standard errors, and by at least 0.02% of the deviance of a model with no factors. After
-each addition, the rest are scored again, so that two pairs telling the same story do not both get
-in. If there are dates, the latest rows do the scoring. With more than 40 features, only the 40 that
-predict best alone are searched.
-
-For engines other than the GLM, the search starts from what the engine gets wrong on rows it was not
-fitted on. Pairs must clear a higher bar when more are searched, and are checked once more together.
+Each pair is learned on some training rows and scored on others, the latest ones if there are dates. It must reduce
+the deviance there by at least two standard errors, and by at least 0.02% of the deviance of a model with no factors.
+Engines other than the GLM have a higher bar. After each addition, the rest are scored again, so that two pairs
+telling the same story do not both get in. With more than 40 features, only the 40 that predict best alone are searched.

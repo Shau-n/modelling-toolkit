@@ -32,8 +32,9 @@ prints a table of old and new results. Put it in the pull request with the reaso
 
 ## How it fits together
 
-Each public function is a **stage**. A stage takes a `Dataset`, returns one or more, and stores its
-result under a key made from everything that could change it.
+Most public functions are a **stage**. A stage takes a `Dataset` and stores its result under a key made from everything
+that could change it. These are the ones that `BuildModel` calls in order. It adds only a summary in words, from
+`explain.py`, and a report, from `report.py`.
 
 ```
 file ──> LoadData ──> CleanData ──> SplitData ──> train ──> FitModel ──> Model
@@ -42,13 +43,16 @@ file ──> LoadData ──> CleanData ──> SplitData ──> train ──> 
                                         └───────> test ──> EvaluateModel <─┘
 ```
 
-`BuildModel` calls these in order and adds only a summary in words, from `explain.py`.
+`EvaluateModel` and reserving are quick, so their results are not cached.
 
 A `Dataset` is a polars table with two additions: **roles** (target, exposure, time, group,
 excluded) and a **fingerprint**. A stage's fingerprint includes its input's fingerprint, so a
 change anywhere flows through to everything after it.
 
 ## Folders and files
+
+<!-- Keep this table, with a row for each file. Shaun asked for it. Do not shorten it to folders, generate it, or
+     replace it with a command. Update it when a file is added, moved or removed: tests/test_docs.py checks that. -->
 
 Imports go one way. The last column says which folders each one uses, besides `charts`, which they all do.
 
@@ -191,12 +195,22 @@ If it needs another library, list that in `LIBRARIES`.
 **An example:** add a file to `examples/` and a row to its README. Take public data from `example_data.py`,
 which checks that a download has not changed. All of them run once a week with the audit.
 
-**A guide:** each topic has one file in `docs/`, and one row in the README's tables of guides. Copy the
-warning at the top of this one, then lead with the shortest working example. Keep reasons and
-measurements in the file of the same name in `docs/design/`.
+**A guide:** see [below](#writing-the-guides).
+
+## Writing the guides
+
+- **Say each thing once,** in the place a reader would look first, and link to it from anywhere else. A test checks
+  the links, and that options and methods in the examples exist.
+- **A guide is for using something.** Lead with the shortest working example. Give a figure only if it changes what the
+  reader should do. How it was measured, and what else was tried, goes in the file for its
+  topic in [`design/`](design/).
+- **Charts are listed once,** in [the gallery](charts.md#every-chart-by-question). A guide only says how to read them.
+- **Split a guide** when it answers two questions that people ask at different times. Most are under 1,000 words.
+- **Keep the table of [folders and files](#folders-and-files)** above, with a row for each file, and the README's four
+  tables of guides by topic. Both are there on purpose. When you tidy the guides, update them and do not cut them.
+- **A new guide** needs a row in the README table for its topic, and the warning at the top of this one.
 
 ## Design choices
 
-Why things are as they are, and what was tried and left out, is in [`design/`](design/), with one file for
-each topic. Add to the file for your topic, or start one. Separate files let two changes be merged without
-a conflict, which one long list did not.
+Why things are as they are, and what was tried and left out, is in [`design/`](design/), with one file for each topic. Add
+to the file for your topic, or start one. Separate files let two changes be merged without a conflict.

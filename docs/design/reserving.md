@@ -14,7 +14,8 @@
   speed, and a link between neighbouring years. On older paid data, the link alone left 13% of
   outcomes below its 5% level, and the two together left 3%. It is sampled
   here in NumPy, with the linear terms integrated out, so it needs no PyMC or Stan. He developed his on data from 1988 to
-  1997, and the results for 1998 to 2007 are from data he did not use.
+  1997, and the results for 1998 to 2007 are from data he did not use. There, its average leaned low on paid cost, with 64% of
+  outcomes above its middle.
 - **It needs nine periods.** With seven or fewer, a few extreme simulations pulled its average to 1.3 times
   the outcome or more. With 20 it takes 20 seconds and had not settled.
 - **Reserving ideas tried and left out,** in December 2026:

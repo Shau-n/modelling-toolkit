@@ -36,7 +36,7 @@ By default both are tried. The kind, and how smooth it is, are chosen by predict
 left out. If neither helps there, no surface is added and the engine gets the coordinates back. Naming
 a method always adds it.
 
-## On a map
+## Reading the maps
 
 ```python
 model.plot_places(train, by="postcode").save("places.html")  # where risk is higher. Search and zoom
@@ -44,10 +44,7 @@ results = EvaluateModel(model, test)
 results.plot_places()  # where the model still misses
 ```
 
-| Question | Chart | Numbers |
-| --- | --- | --- |
-| Where is risk higher? | `model.plot_places(data)` | `.table` of the chart |
-| Is there a pattern the model leaves out? | `results.plot_places()` | `results.ae_by_place()` |
+The numbers are in `results.ae_by_place()`, and `.table` of either chart.
 
 - **`results.plot_places()` works for any model,** with or without `+ spatial`, if the data has a latitude and a
   longitude. Use it on a GLM without location to see whether it needs one.
@@ -80,9 +77,8 @@ Mainly with a GLM, which cannot otherwise follow a pattern on a map. Share of de
 | `glm + spatial` | 3.5% | 3.6% |
 | `xgboost` with latitude and longitude | 3.5% | 3.7% |
 
-This is one portfolio. The gain of `glm + spatial` over the GLM without location is 0.5 points, with an
-approximate 95% interval of 0.3 to 0.7. XGBoost gained nothing clear from a surface, and its two fits
-averaged here are fewer than the default.
+This is one portfolio. The gain of `glm + spatial` over the GLM without location is 0.5 points (0.3 to 0.7). XGBoost
+gained nothing clear from a surface.
 
 - **Leave the postcode itself out,** with `exclude="postcode"`. As a factor beside the surface, it took
   the place of the pattern, and the GLM explained only 3.1% on random folds.
@@ -92,5 +88,4 @@ averaged here are fewer than the default.
   it. A row with no location gets the average.
 - **The map is flat,** which distorts distances over a whole continent. At most 200 places anchor the surface, so
   differences within a city are blurred when the data covers a country.
-- **It takes longer,** because the engine is fitted four more times. A GLM on 600,000 simulated policies
-  took 27 seconds, against 3.
+- **It takes longer,** because the engine is fitted four more times.
