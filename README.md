@@ -110,6 +110,7 @@ Every decision can be overridden. `help(LoadData)` lists the options for a step.
 | [Interactions](docs/interactions.md) | Find pairs of features that matter together, with any engine |
 | [Tuning](docs/tuning.md) | Search for better settings than the defaults, with any engine |
 | [Location](docs/spatial.md) | Smooth over latitude and longitude, and get a relativity for each postcode |
+| [Tails](docs/tails.md) | Find and correct bias at the ends of features and in the largest losses |
 | [Quantiles](docs/quantiles.md) | Predict how large a claim could be, such as its 90th percentile |
 
 | Claims | Read it to |

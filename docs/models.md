@@ -68,6 +68,7 @@ with and without it, and keep the plain one unless the gap is clear.
 | [`+ interactions`](interactions.md) | Finds up to five pairs of features that matter together | A GLM |
 | [`+ features`](features.md) | Finds ratios, group comparisons and target averages | A GLM, on data other than motor |
 | [`+ spatial`](spatial.md) | Smooths over latitude and longitude | A GLM |
+| [`+ tails`](tails.md) | Corrects the ends of features and the largest losses | A GLM |
 | [`+ tuning`](tuning.md) | Searches for better settings | The engine you have settled on, or a GLM on categories with many detailed levels |
 
 ## Reading a comparison

@@ -207,7 +207,7 @@ def read_options(wanted: Any, engine: str, params: dict[str, Any]) -> tuple[dict
 
 def _without_searches(params: dict[str, Any], engine: str) -> dict[str, Any]:
     """Drop what would search or refit in every trial. It is added after tuning."""
-    slow = {"spatial"}
+    slow = {"spatial", "tails"}
     if params.get("features") == "auto":
         slow.add("features")
     if params.get("interactions") == "auto" or not find_engine(engine).own_interactions:

@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Unpack
 
@@ -29,6 +30,7 @@ from modelling_toolkit.models.metrics import summarise
 from modelling_toolkit.models.model import Model, format_metrics
 from modelling_toolkit.models.places import Places
 from modelling_toolkit.models.quantiles import QuantileModel
+from modelling_toolkit.models.tails import HIGH, LOW, find_end
 
 if TYPE_CHECKING:
     from modelling_toolkit.charts.chart import Chart
@@ -36,6 +38,7 @@ if TYPE_CHECKING:
 
 HOLDOUT_LOG = "holdout_log.jsonl"
 MISSING = "(missing)"
+PREDICTED = "Prediction"
 _MAX_EXACT_LEVELS = 20
 _MOST_PERIODS, _FEWEST_PERIODS = 24, 4
 # How to name each period
@@ -270,6 +273,110 @@ class Evaluation:
             table, first, second, orders=[order.to_list() for order in orders],
             about=self._about(options), options=options,
         )  # fmt: skip
+
+    def ae_by_tail(
+        self, column: str | None = None, by: str | None = None, share: float = 0.05
+    ) -> pl.DataFrame:
+        """Actual vs expected at both ends of every number, where models are most often wrong.
+
+        Bins of equal exposure can hide this, because the few largest sums insured share one with
+        many ordinary ones. The model's own lowest and highest predictions are listed as well.
+
+        Args:
+            column: only this one. The default is every number that the model uses.
+            by: a second column, to divide the tails of ``column`` into its groups.
+            share: how much of the exposure to take, at most, at each end.
+        """
+        return self._by_tail(column, by, share).drop(_INSIDE)
+
+    def plot_tails(
+        self,
+        column: str | None = None,
+        by: str | None = None,
+        *,
+        before: Evaluation | None = None,
+        share: float = 0.05,
+        **options: Unpack[ChartOptions],
+    ) -> Chart:
+        """Chart ``ae_by_tail``. ``options`` are those of every chart: see docs/charts.md.
+
+        Pass the results of another model as ``before``, on the same data, to see what changed, such
+        as a model without " + tails".
+        """
+        from modelling_toolkit.evaluation.tail_plots import plot_tails
+
+        about, table = self._about(options), self._by_tail(column, by, share)
+        earlier, name = None, None
+        if before is not None:
+            if not isinstance(before, Evaluation):
+                raise TypeError("before= takes the result of EvaluateModel for another model.")
+            same = before.frame["actual"].equals(self.frame["actual"])
+            if not same or before.model.target != self.model.target:
+                raise ValueError("before= must be a model of the same target, on the same data.")
+            features = None if column else [n for n in table["feature"].unique() if n != PREDICTED]
+            earlier = before._by_tail(column, by, share, features)
+            name = before._about(options).model + (" + tails" if before._has_tails else "")
+            if self._has_tails:
+                about = replace(about, model=f"{about.model} + tails")
+            keys = ["feature", "tail", *(["group"] if by else [])]
+            # Each model has its own highest predictions, so those cannot be compared row by row
+            table = table.filter(pl.col("feature") != PREDICTED)
+            earlier = table.select(keys).join(earlier, on=keys, maintain_order="left")
+            earlier = earlier.select(table.columns)
+        if about.ratio:
+            usable = table["expected"] > 0
+            table = table.filter(usable)
+            earlier = None if earlier is None else earlier.filter(usable)
+        return plot_tails(
+            table.drop("total_variance"),
+            None if earlier is None else earlier.drop("total_variance"),
+            about=about, before=name, share=f"{100 * share:g}%", options=options,
+        )  # fmt: skip
+
+    @property
+    def _has_tails(self) -> bool:
+        return bool(self.model.meta.get("tails"))
+
+    def _by_tail(
+        self, column: str | None, by: str | None, share: float, features: list[str] | None = None
+    ) -> pl.DataFrame:
+        if not 0 < share <= 0.25:
+            raise ValueError(f"share must be above 0 and at most 0.25, not {share!r}.")
+        if by is not None and (column is None or by == column):
+            raise ValueError("by= divides the tails of one other column, so name that first.")
+        if column is not None:
+            expect_columns([column], self._features)
+            if not self.frame.schema[column].is_numeric():
+                raise ValueError(f"{column} is not a number, so it has no tails. Use ae_by.")
+        weight, parts = self.frame["weight"].to_numpy(), []
+        names = [column] if column else features or [
+            n for n in self.model.features
+            if n in self._features and self.frame.schema[n].is_numeric()
+        ]  # fmt: skip
+        columns = {name: self.frame[name] for name in names}
+        if column is None:
+            columns[PREDICTED] = self.frame["expected"] / self.frame["weight"]
+        order = pl.zeros(self.frame.height, eager=True)
+        for name, found in columns.items():
+            values = found.cast(pl.Float64).fill_null(np.nan).to_numpy()
+            for side in (LOW, HIGH):
+                tail = find_end(name, side, values, weight, share)
+                if tail is None:
+                    continue
+                start = tail.knots[0]
+                inside = pl.Series(values < start if side == LOW else values > start)
+                text = f"{'below' if side == LOW else 'above'} {start:.4g}"
+                bands = {"tail": (order, pl.Series(np.where(inside, text, "")))}
+                if by:
+                    bands["group"] = self._bands(by, 4)
+                table = self._tabulate(bands).filter(pl.col("tail") != "")
+                parts.append(table.select(pl.lit(name).alias("feature"), pl.all()))
+        if not parts:
+            raise ValueError(
+                "No column has enough rows at either end. Numbers that repeat one value at an end "
+                "have no tail there, unless share= is larger."
+            )
+        return pl.concat(parts)
 
     def ae_by_place(
         self,

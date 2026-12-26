@@ -149,6 +149,9 @@ def _misses(build: Build, given: dict[str, Any], name: Callable[[Any], str]) -> 
         "Where is it too high or too low?", list(notes), name, notes, draw,
         "Those furthest beyond what chance gives come first.", len(build.model.features),
     ))  # fmt: skip
+    ends, _ = _try(lambda: results.plot_tails(**given))
+    if ends is not None:  # without numbers, or with few rows, there are none
+        blocks.append(Block("Does it hold at the extremes?", {"": ends}))
     if columns := _surface(build) or coordinate_columns(results.frame.columns):
         blocks.append(_map("Is location missing?", results.frame, columns,
                            lambda: results.plot_places(**given)))  # fmt: skip
