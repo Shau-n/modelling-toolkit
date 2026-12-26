@@ -142,6 +142,7 @@ def pytest_report_header(config):
 
 
 def pytest_sessionfinish(session, exitstatus):
-    """No tests is a pass when the changes can affect none."""
-    if session.config.stash[CHOSEN] == set() and exitstatus == pytest.ExitCode.NO_TESTS_COLLECTED:
+    """No tests is a pass when the changes can affect none, or none of those that -m asks for."""
+    since = session.config.getoption("--since")
+    if since and exitstatus == pytest.ExitCode.NO_TESTS_COLLECTED:
         session.exitstatus = pytest.ExitCode.OK
