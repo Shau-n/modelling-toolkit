@@ -18,9 +18,16 @@ from modelling_toolkit.core.settings import announce, settings
 from modelling_toolkit.evaluation.bins import equal_bins, range_label
 from modelling_toolkit.evaluation.coverage import QuantileEvaluation
 from modelling_toolkit.evaluation.curves import calibration, lorenz, quantile_residuals
+from modelling_toolkit.evaluation.places import (
+    Spots,
+    find_coordinates,
+    parts_for,
+    spots_and_names,
+)
 from modelling_toolkit.evaluation.ranges import likely_totals, typical_gap
 from modelling_toolkit.models.metrics import summarise
 from modelling_toolkit.models.model import Model, format_metrics
+from modelling_toolkit.models.places import Places
 from modelling_toolkit.models.quantiles import QuantileModel
 
 if TYPE_CHECKING:
@@ -258,6 +265,78 @@ class Evaluation:
             table, first, second, orders=[order.to_list() for order in orders],
             about=self._about(options), options=options,
         )  # fmt: skip
+
+    def ae_by_place(
+        self,
+        by: str | None = None,
+        *,
+        areas: Any = None,
+        parts: int | None = None,
+        columns: Sequence[str] | None = None,
+    ) -> pl.DataFrame:
+        """Actual vs expected across the map, whether or not the model used location.
+
+        A single place rarely has enough claims to say anything. By default, the map is therefore
+        cut into parts of neighbouring places, with equal exposure and enough data in each.
+
+        Args:
+            by: a column, such as "region", to have one row for each of its values instead. With
+                ``areas``, it is their property that names each one.
+            areas: shapes to have one row for each of: the path of a GeoJSON file, its contents, or
+                a geopandas table.
+            parts: how many parts to cut the map into. The default suits the data, up to 40.
+            columns: the latitude and longitude, if they are not found by name.
+        """
+        table, _ = self._by_place(by, areas, parts, columns)
+        return table.drop(_INSIDE)
+
+    def plot_places(
+        self,
+        by: str | None = None,
+        *,
+        areas: Any = None,
+        parts: int | None = None,
+        columns: Sequence[str] | None = None,
+        **options: Unpack[ChartOptions],
+    ) -> Chart:
+        """Chart ``ae_by_place`` as a map, to see whether location is still missing from the model.
+
+        Places are pale where chance alone could explain the gap. ``options`` are those of every
+        chart: see docs/charts.md.
+        """
+        from modelling_toolkit.evaluation.place_plots import plot_places
+
+        about = self._about(options)
+        table, spots = self._by_place(by, areas, parts, columns)
+        usable = table.filter(pl.col("expected") > 0) if about.ratio else table
+        gap = _stray(usable, spots.kind, about.ratio, None)
+        table = table.drop("total_variance")
+        return plot_places(table, spots, gap, about=about, options=options)
+
+    def _by_place(
+        self, by: str | None, areas: Any, parts: int | None, columns: Sequence[str] | None
+    ) -> tuple[pl.DataFrame, Spots]:
+        if parts is not None and (by is not None or areas is not None):
+            raise ValueError("parts= is for a map with neither by= nor areas=.")
+        surface = self.model.meta.get("spatial") or {}
+        columns = find_coordinates(columns, surface.get("columns"), self._features)
+        places = Places.of(self.frame, columns, by, areas)
+        height = self.frame.height
+        if parts is None:
+            nothing = pl.zeros(height, eager=True)
+            whole = self._tabulate({"all": (nothing, nothing)}).row(0, named=True)
+            parts = parts_for(whole["expected"], whole["total_variance"], height, self._signed)
+        elif parts < 1:
+            raise ValueError(f"parts must be at least 1, not {parts}.")
+        weight = self.frame["weight"].to_numpy()[places.position]
+        spots, found = spots_and_names(places, weight, parts)
+        # Rows with no location have no name, but they still say how much results vary.
+        named = pl.DataFrame({"row": places.position, "name": found})
+        every = pl.DataFrame({"row": pl.int_range(height, eager=True)})
+        names = every.join(named, on="row", how="left", maintain_order="left")["name"]
+        largest = -self.frame.select(pl.col("weight").sum().over(names)).to_series()
+        table = self._tabulate({spots.kind: (largest, names)}).drop_nulls(spots.kind)
+        return table.join(spots.middles(), on=spots.kind, maintain_order="left"), spots
 
     def plot_over_time(self, every: str | None = None, **options: Unpack[ChartOptions]) -> Chart:
         """Actual vs expected by period, to see whether the model still holds.

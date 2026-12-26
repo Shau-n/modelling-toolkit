@@ -36,6 +36,38 @@ By default both are tried. The kind, and how smooth it is, are chosen by predict
 left out. If neither helps there, no surface is added and the engine gets the coordinates back. Naming
 a method always adds it.
 
+## On a map
+
+```python
+model.plot_places(train, by="postcode").save("places.html")  # where risk is higher. Search and zoom
+results = EvaluateModel(model, test)
+results.plot_places()  # where the model still misses
+```
+
+| Question | Chart | Numbers |
+| --- | --- | --- |
+| Where is risk higher? | `model.plot_places(data)` | `.table` of the chart |
+| Is there a pattern the model leaves out? | `results.plot_places()` | `results.ae_by_place()` |
+
+- **`results.plot_places()` works for any model,** with or without `+ spatial`, if the data has a latitude and a
+  longitude. Use it on a GLM without location to see whether it needs one.
+- **It cuts the map into parts with equal exposure,** because one postcode rarely has enough claims to say
+  anything. The number of parts suits the data, up to 40. Change it with `parts=20`.
+- **Pale places could be chance.** Their 95% range includes no difference. A title names a miss only if it is too
+  large to be chance, allowing for how many parts there are.
+- **One dot for each place of your own:** `results.plot_places("region")`.
+- **Shaded areas** need shapes, which the toolkit does not include. Give either chart a GeoJSON file or a
+  geopandas table, in degrees. `by` is then their property that names each area:
+
+  ```python
+  results.plot_places(areas="postcodes.geojson", by="POA_CODE")
+  ```
+
+  The data needs no matching column, because each row goes to the area that its location is in. Areas with no
+  data are hatched.
+- **`model.plot_places()` without data** shows the places that the surface was built on, up to 200. One place's
+  multiplier has no range. The subtitle says how well the whole surface did on places left out.
+
 ## When it helps
 
 Mainly with a GLM, which cannot otherwise follow a pattern on a map. Share of deviance explained on

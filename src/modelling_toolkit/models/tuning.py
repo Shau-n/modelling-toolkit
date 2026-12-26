@@ -35,11 +35,22 @@ _SEED_OFFSET = 4  # and 5. The splits, early stopping, CompareModels and feature
 
 @dataclass(frozen=True)
 class Tuned:
-    """The settings to use, which are empty if the defaults were kept, and how they were found."""
+    """The settings to use, which are empty if the defaults were kept, and how they were found.
+
+    default: the deviance of the defaults, scored in the same way as the trials.
+    check: the share of deviance that the best trial takes off the defaults in the second check,
+        with a 95% range, and whether that check had folds of its own.
+    """
 
     params: dict[str, Any]
     trials: list[dict[str, Any]]
     note: str
+    default: float | None = None
+    check: dict[str, Any] | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        """What is saved with the model. The note is saved with the others."""
+        return {name: value for name, value in vars(self).items() if name != "note"}
 
 
 def tune(
@@ -78,26 +89,77 @@ def tune(
     study = optuna.create_study(sampler=sampler)
     study.optimize(score, n_trials=trials)
     size = weight[first.scored >= 0].sum()
+    try:
+        usual = float(judge(cheap, first).sum() / size)
+    except ValueError:
+        usual = None
     tried = [
         {"params": trial.user_attrs["params"], "deviance": trial.value and trial.value / size}
         for trial in study.trials
     ]
     kept = f"Tuning kept the defaults, because none of {trials} trials was clearly better."
     if all(trial["deviance"] is None for trial in tried):
-        return Tuned({}, tried, kept)
+        return Tuned({}, tried, kept, usual)
 
     best = study.best_trial.user_attrs["params"]
     default = judge(fixed, second)
     try:
         gain = default - judge({**fixed, **best}, second)
     except ValueError:
-        return Tuned({}, tried, kept)
+        return Tuned({}, tried, kept, usual)
+    check = {
+        **_share_gained(gain, default.sum(), train, frame.filter(pl.Series(second.scored >= 0))),
+        "new_folds": bool((first.scored != second.scored).any()),
+    }
     if not gain.sum() > LEAST_T * gain.std() * math.sqrt(len(gain)):
-        return Tuned({}, tried, kept)
+        return Tuned({}, tried, kept, usual, check)
     settings = ", ".join(f"{name}={value:g}" for name, value in best.items())
     share = gain.sum() / default.sum()
     note = f"Tuned over {trials} trials: {settings}. Deviance of unseen rows fell by {share:.1%}."
-    return Tuned(best, tried, note)
+    return Tuned(best, tried, note, usual, check)
+
+
+def _share_gained(
+    gain: np.ndarray, total: float, train: Dataset, scored: pl.DataFrame
+) -> dict[str, float]:
+    """What was gained as a share of ``total``, with a 95% range. A customer's rows count as one."""
+    parts = gain
+    if train.roles.group is not None:
+        customers = scored[train.roles.group].cast(pl.String)
+        alone = "row " + pl.int_range(pl.len()).cast(pl.String)
+        rows = pl.DataFrame({"gain": gain, "customer": customers})
+        rows = rows.with_columns(pl.coalesce("customer", alone).alias("customer"))
+        parts = (
+            rows.group_by("customer", maintain_order=True)
+            .agg(pl.col("gain").sum())["gain"]
+            .to_numpy()
+        )
+    middle, margin = gain.sum(), 1.96 * parts.std() * math.sqrt(len(parts))
+    return {
+        "gain": float(middle / total),
+        "low": float((middle - margin) / total),
+        "high": float((middle + margin) / total),
+    }
+
+
+def list_trials(saved: dict[str, Any] | None) -> pl.DataFrame:
+    """Every trial, its deviance, how that compares with the defaults, and its settings."""
+    if not saved or not saved["trials"]:
+        raise ValueError("This model was not tuned. Fit it with ' + tuning'.")
+    if saved.get("default") is None:
+        raise ValueError(
+            "This model does not say how the defaults did, so there is nothing to compare its "
+            "trials with. Fit it again."
+        )
+    trials = pl.DataFrame([
+        {"trial": i, "deviance": trial["deviance"], **trial["params"]}
+        for i, trial in enumerate(saved["trials"], 1)
+    ], infer_schema_length=None)  # fmt: skip
+    deviance = pl.col("deviance").cast(pl.Float64)
+    return trials.select(
+        "trial", deviance, (deviance / saved["default"] - 1).alias("change"),
+        pl.exclude("trial", "deviance"),
+    )  # fmt: skip
 
 
 def _losses(

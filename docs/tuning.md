@@ -49,6 +49,16 @@ IBLM, CatBoost, EBM or the networks.
 Any [features](features.md), [interactions](interactions.md) and [location](spatial.md) you ask for are searched
 for afterwards, with the settings that won.
 
+## Did it help?
+
+```python
+model.plot_tuning()
+```
+
+Each dot is a trial, against the defaults on the same folds. Beside them is the second check, with a 95% range.
+Trust that one, because the best trial is partly luck. The title claims a gain only if the range leaves out
+zero. `.table` lists every trial with its settings.
+
 ## Choosing what to search
 
 | `params` | Effect |

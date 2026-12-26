@@ -23,7 +23,7 @@ if TYPE_CHECKING:
     from modelling_toolkit.charts.chart import Chart
 
 _PALE = 0.65  # how far thin cells fade towards white
-_HATCH = "////"
+EMPTY = {"facecolor": "#fafafa", "edgecolor": "#d0d0d0", "hatch": "////"}  # where nothing is known
 
 
 @dataclass(frozen=True)
@@ -103,8 +103,7 @@ def cells(
     empty = np.argwhere(np.isnan(values))
     if gaps and len(empty):
         boxes = [Rectangle((x - 0.5, y - 0.5), 1, 1) for y, x in empty]
-        look = {"facecolor": "#fafafa", "edgecolor": "#d0d0d0", "hatch": _HATCH, "linewidth": 0}
-        panel.add_collection(PatchCollection(boxes, zorder=1, **look))
+        panel.add_collection(PatchCollection(boxes, zorder=1, linewidth=0, **EMPTY))
     name_rows(chart, panel, np.arange(height), rows)
     name_bands(chart, panel, np.arange(width), columns, ordered=ordered)
     panel.set_xlim(-0.5, width - 0.5)
@@ -156,20 +155,21 @@ def colour_key(
 
 def coloured_dots(
     chart: Chart, panel: Axes, x: Any, y: Any, values: Any, scale: ColourScale, *,
-    faded: Any = None, sizes: Any = None,
+    faded: Any = None, sizes: Any = None, size: float = DOT, edge: str = "white",
 ) -> None:  # fmt: skip
     """One dot for each place on a map, in the colour of its amount. The strongest are on top.
 
-    ``sizes`` holds an amount for the area of each dot, such as exposure.
+    ``sizes`` holds an amount for the area of each dot, such as exposure. Without it, all of them
+    are ``size`` points wide. ``edge`` is the colour of the hairline around each one.
     """
     x, y, values = (np.asarray(v, dtype=float) for v in (x, y, values))
-    area = np.full(len(x), DOT**2)
+    area = np.full(len(x), float(size) ** 2)
     if sizes is not None and len(x):
         sizes = np.asarray(sizes, dtype=float)
         area = np.clip(sizes / max(sizes.max(), 1e-300), 0.03, 1) * (2.6 * DOT) ** 2
     colours = scale(values, faded)
     order = np.argsort(np.linalg.norm(colours[:, :3] - 1, axis=1), kind="stable")
     panel.scatter(
-        x[order], y[order], s=area[order], c=colours[order], edgecolors="white", linewidths=0.5,
+        x[order], y[order], s=area[order], c=colours[order], edgecolors=edge, linewidths=0.5,
         zorder=3,
     )  # fmt: skip
