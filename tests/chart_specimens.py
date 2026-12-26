@@ -37,6 +37,7 @@ from modelling_toolkit.charts.marks import (
     line_look,
     mark,
     outcome_dots,
+    pair_looks,
     pairs,
     shade,
     small_histogram,
@@ -274,8 +275,8 @@ def small_panels(options):
     pairs(chart, three, y, [0.4, 0.6], [0.5, 0.5], chart.palette.series[:2])
     number_axis(three, "x", percent=True)
     name_rows(chart, three, y, names)
-    key(chart, three, [("Training", dot_look(chart.palette.actual)),
-                       ("Test", dot_look(chart.palette.expected, "D"))])  # fmt: skip
+    looks = pair_looks(*chart.palette.series[:2])
+    key(chart, three, list(zip(("Training", "Test"), looks, strict=True)))
     rng = np.random.default_rng(5)
     for i in range(4):
         small_histogram(chart, four, (0, i - 0.3), (1, 0.7), rng.poisson(9, 24))

@@ -45,6 +45,23 @@ class Build:
 
         return save_tables(self, Path(path))
 
+    def report(
+        self, path: str | Path, *, title: str | None = None, labels: Mapping[str, str] | None = None
+    ) -> Path:
+        """Write one .html page that says how good the model is, and charts why.
+
+        It opens in any browser without the internet, and holds totals, not rows of your data. Check
+        it before you share it, because a group of a few rows could still reveal someone.
+
+        Args:
+            path: a name that ends with .html.
+            title: heads the page.
+            labels: readable names, such as ``{"DrivAge": "Driver age"}``.
+        """
+        from modelling_toolkit.report import write_build_report
+
+        return write_build_report(self, Path(path), title, labels or {})
+
     def __repr__(self) -> str:
         return self.explain()
 

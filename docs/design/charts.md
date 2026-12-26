@@ -68,13 +68,13 @@ change to a chart does not fit any model again. A calculation there could leave 
 
 | File | What it has |
 | --- | --- |
-| `charts/marks.py` | Points and lines: `dots` (with ranges), `line`, `band`, `pairs` |
+| `charts/marks.py` | Points and lines: `dots` (with ranges), `line`, `band`, `pairs` (with `pair_looks` for its key) |
 | | Bars: `bars`, `beyond` (a value after each bar), `exposure_below`, `exposure_beside`, `histogram`, `small_histogram`, `steps` (a waterfall), `outcome_dots` |
 | | Words and guides: `label_ends`, `callout`, `mark`, `shade`, `diagonal`, and `key` with `dot_look`, `line_look` and `area_look` |
 | `charts/cells.py` | `colour_scale`, then `cells` (heatmaps and triangles) or `coloured_dots` (maps), and `colour_key` |
 | `charts/axes.py` | Scales: `number_axis`, `log_axis`, `ratio_limits`, `time_axis`. Names: `band_positions` with `name_bands`, `row_positions` with `name_rows`. Also `panel_title` and `bare` |
 | `charts/words.py` | `number`, `percent`, `signed`, `listed`, `shorten`, and `find_misses`, the rule for titles |
-| `charts/html.py` | `write_page`, for several charts on one page |
+| `charts/html.py` | `write_page`, for several charts on one page, and `write_report`, for headed parts |
 
 Anything else can be drawn with matplotlib on `chart.panels`. The house style already applies to it. If two
 areas would need the same new part, add it to `charts/` in a small pull request of its own.

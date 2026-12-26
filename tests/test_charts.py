@@ -31,6 +31,7 @@ from modelling_toolkit.charts.axes import (
     number_axis,
     ratio_limits,
 )
+from modelling_toolkit.charts.chart import Chart, draws
 from modelling_toolkit.charts.html import write_page
 from modelling_toolkit.charts.marks import _apart, dots
 from modelling_toolkit.charts.options import Options
@@ -352,8 +353,16 @@ def test_a_page_can_hold_several_charts(tmp_path):
         encoding="utf-8"))  # fmt: skip
     assert ["hidden" in s for s in chosen.named("section")] == [False, True]
     assert [b["data-shows"] for b in chosen.named("button")] == ["chart-0", "chart-1"]
+    assert [o["value"] for o in chosen.named("option")] == ["chart-0", "chart-1"]
+    # The same choice for readers who ask for no scripts, made by the style sheet alone.
+    picks = [i for i in chosen.named("input") if i["type"] == "radio"]
+    assert [("checked" in i, i["value"]) for i in picks] == [(True, "chart-0"), (False, "chart-1")]
+    assert {i["id"] for i in picks} <= {label.get("for") for label in chosen.named("label")}
+    # A choice made while a large page is still arriving must count.
+    order = [tag for tag, _ in chosen.tags]
+    assert order.index("script") < order.index("body")
     listed_page = write_page(tmp_path / "b.html", charts, title="Both").read_text(encoding="utf-8")
-    assert "<h2>Fuel</h2>" in listed_page
+    assert "<h2>Fuel</h2>" in listed_page and 'id="plain"' not in listed_page
     with pytest.raises(ValueError, match="no charts"):
         write_page(tmp_path / "c.html", {}, title="None")
 
@@ -458,3 +467,19 @@ def test_alt_text_is_plain_json_safe_text():
     for draw in RESULTS.values():
         alt = draw().alt
         assert json.dumps(alt) and "\n" not in alt and alt.endswith(".")
+
+
+def test_a_chart_grows_until_it_has_room_under_its_words():
+    """A short chart with a long source, at phone width, once stopped a whole web page."""
+
+    @draws
+    def short(*, options):
+        table = pl.DataFrame({"x": [1, 2]})
+        chart = Chart(options, title="A title that needs two lines", subtitle="Words " * 30,
+                      source="Data: a long name of a data set " * 4, reads="Two dots", table=table,
+                      height=1.5)  # fmt: skip
+        dots(chart, chart.panels[0], [1, 2], [1, 2], chart.palette.actual)
+        return chart
+
+    for size in ("page", "phone"):
+        check_layout(short(options={"size": size}))

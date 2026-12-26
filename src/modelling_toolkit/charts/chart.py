@@ -317,8 +317,12 @@ class Chart:
                 extra += tall - self._text_height(written)
                 written.set_text(wrapped)
                 above.append((written, tall))
+        source = self.wrap(self.source, room, SMALL)
         if self.options.fixed_height is None:
             height += extra
+            lines = SMALL / 72 * _LEADING * 1.25 * len(source.split("\n")) if source else 0
+            words = sum(tall + _BELOW_TITLE for _, tall in above) + lines + _BELOW_TITLE
+            height = max(height, 2 * _EDGE + _ABOVE_PANELS + words + _LEAST_ROOM)
             self._figure.set_size_inches(width, height)
         top = _EDGE
         for written, tall in above:
@@ -326,9 +330,8 @@ class Chart:
             top += tall + _BELOW_TITLE
         foot = _EDGE
         if self.source:
-            wrapped = self.wrap(self.source, room, SMALL)
             written = self._figure.text(
-                _EDGE / width, foot / height, wrapped, fontsize=SMALL, color=MUTED, va="bottom",
+                _EDGE / width, foot / height, source, fontsize=SMALL, color=MUTED, va="bottom",
                 linespacing=_LEADING,
             )  # fmt: skip
             foot += self._text_height(written) + _BELOW_TITLE

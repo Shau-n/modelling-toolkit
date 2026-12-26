@@ -59,7 +59,8 @@ order is actual, expected, second model, fourth series and exposure. To set only
 **Check an `.html` file before you share it.** It holds the numbers in `chart.table`, and a band made from
 one policy could reveal that policy. You are told if any band has fewer than 5 rows.
 
-To put several charts on one page, with a list to choose from:
+For the whole result of `BuildModel` on one page, see [One report](#one-report). To put a few charts of your
+own on one page, with a list to choose from:
 
 ```python
 from modelling_toolkit.charts.html import write_page
@@ -68,5 +69,34 @@ factors = ["DrivAge", "VehBrand", "Region"]
 charts = {name: build.results.plot_ae(name) for name in factors}
 write_page("factors.html", charts, title="Actual vs expected by factor", choose=True)
 ```
+
+## One report
+
+```python
+build = BuildModel("motor.csv", target="Claims")
+build.report("motor.html", labels={"DrivAge": "Driver age"})
+```
+
+This writes one page to email or keep. It starts with a summary in plain words, then shows:
+
+| Part | Answers |
+| --- | --- |
+| Comparison | Which model is best, and where do the best two disagree? |
+| Fit | Does it rank risks well, and is it right at every level and over time? |
+| Where it misses | Which features fit worst? Choose any feature to see actual vs expected |
+| What it does | Which features matter most? Choose any one to see its effect |
+| Data | Which rows and columns were used? Do test rows look like training rows? |
+
+- Maps, pairs of features and tuning appear if the model has them. Lists stop at 12 features.
+- Results are from the test set. The holdout set is not used.
+- Each feature takes about a second to draw. Without GLM, GAM, EBM or IBLM, effects take longer the first time,
+  and are then reloaded.
+- **Check it before you share it.** Columns you left out show no values, and a map is left out if most places
+  have fewer than 5 rows. A small group could still reveal someone, and you are told if there are any.
+
+If choosing a chart changes nothing, the page is probably in a file preview that runs no scripts, as on some
+phones. Tick **Choose charts without scripts** near the top, or open the page in a browser.
+
+To print it or make a PDF, print from the browser. Every chart in a list is then shown.
 
 How charts are designed, and how to add one, is in [design/charts.md](design/charts.md).

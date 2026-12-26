@@ -169,6 +169,19 @@ def test_a_title_names_a_clear_miss_but_not_noise():
     assert "about 1 in 20 would fall outside" in noise.subtitle
 
 
+@pytest.mark.parametrize("size", ["page", "slide", "wide", "phone"])
+def test_a_feature_closer_than_chance_gives_is_not_called_within_chance(size):
+    def looks(gap: float) -> list[str]:
+        table = worst_features().table.with_columns(
+            typical_gap=pl.when(feature="VehGas").then(gap).otherwise("typical_gap"))  # fmt: skip
+        chart = plot_worst_features(table, about=ABOUT, overall=1.0, options={"size": size})
+        check_layout(chart)
+        return [text.get_text() for text in chart.panels[0].get_legend().get_texts()]
+
+    assert looks(0.004) == ["More than chance", "Within chance"]
+    assert looks(0.0005) == ["More than chance", "Less than chance", "Within chance"]
+
+
 def test_other_titles_follow_the_rule_too():
     assert worst_features().title.startswith("DrivAge fits worst: a typical gap of 9%")
     assert worst_features(clear=False).title == "How far actual is from expected, by feature"

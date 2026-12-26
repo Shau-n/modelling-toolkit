@@ -37,6 +37,7 @@ if TYPE_CHECKING:
 
 DASHES = (0, (4, 3))
 _BAR = 0.72  # share of the space between bars that they fill
+_AROUND, _INSIDE = DOT + 3, DOT - 2  # a ring, and a dot that leaves it showing
 _LABEL_GAP = 7  # points between the end of a line and its name
 
 # --- Points, ranges and lines ---------------------------------------------------------------------
@@ -45,12 +46,13 @@ _LABEL_GAP = 7  # points between the end of a line and its name
 def dots(
     chart: Chart, panel: Axes, x: Any, y: Any, colour: str | Sequence[str], *, low: Any = None,
     high: Any = None, strong: Any = None, marker: str = "o", size: float = DOT,
-    across: bool = False, layer: float = 4,
+    across: bool = False, layer: float = 4, hollow: Any = None,
 ) -> None:  # fmt: skip
     """Dots, with a range through each if ``low`` and ``high`` are given.
 
     ``strong`` says which ranges to draw at full strength. Pass those that leave out "no
     difference", so that the rest fade. Ranges run along x if ``across``, and along y if not.
+    ``hollow`` says which dots to draw as rings.
     """
     x, y = _numbers(panel, x, y)
     colours = _colours(colour, len(x))
@@ -68,8 +70,13 @@ def dots(
         spots = [spot for pair, ok in zip(ends, known, strict=True) if ok for spot in pair]
         if spots:
             panel.update_datalim(spots)
+    inside, edges, thick = colours, np.ones_like(colours), 1.1
+    if hollow is not None:
+        ring = np.broadcast_to(hollow, len(x)).astype(bool)[:, None]
+        inside, edges = np.where(ring, edges, colours), np.where(ring, colours, edges)
+        thick = np.where(ring[:, 0], 1.5, thick)
     panel.scatter(
-        x, y, s=size**2, c=colours, marker=marker, edgecolors="white", linewidths=1.1, zorder=layer,
+        x, y, s=size**2, c=inside, marker=marker, edgecolors=edges, linewidths=thick, zorder=layer,
     )  # fmt: skip
     panel.autoscale_view()
 
@@ -135,12 +142,15 @@ def band(
 def pairs(
     chart: Chart, panel: Axes, places: Any, first: Any, second: Any, colours: tuple[str, str]
 ) -> None:
-    """Two dots joined by a line in each row, for before and after. The second is on top."""
+    """A ring and a smaller dot joined by a line in each row, for before and after.
+
+    The ring still shows where the two are in the same place. ``pair_looks`` is for the key.
+    """
     places, first, second = (np.asarray(v, dtype=float) for v in (places, first, second))
     ends = [((a, v), (b, v)) for v, a, b in zip(places, first, second, strict=True)]
     panel.add_collection(LineCollection(ends, colors=RULE, linewidths=1.4, zorder=2))
-    dots(chart, panel, first, places, colours[0])
-    dots(chart, panel, second, places, colours[1], marker="D", size=DOT - 1, layer=5)
+    dots(chart, panel, first, places, colours[0], size=_AROUND, hollow=True)
+    dots(chart, panel, second, places, colours[1], marker="D", size=_INSIDE, layer=5)
 
 
 # --- Bars -----------------------------------------------------------------------------------------
@@ -448,8 +458,19 @@ def line_look(colour: str, *, dashed: bool = False, marker: str | None = None) -
     return look | ({} if marker is None else {"marker": marker, **_edge(colour)})
 
 
-def dot_look(colour: str, marker: str = "o") -> dict[str, Any]:
-    return {"color": colour, "marker": marker, "linestyle": "", **_edge(colour)}
+def dot_look(colour: str, marker: str = "o", *, hollow: bool = False) -> dict[str, Any]:
+    look = {"color": colour, "marker": marker, "linestyle": "", **_edge(colour)}
+    return (
+        {**look, "markerfacecolor": "white", "markeredgecolor": colour, "markeredgewidth": 1.5}
+        if hollow
+        else look
+    )
+
+
+def pair_looks(before: str, after: str) -> tuple[dict[str, Any], dict[str, Any]]:
+    """How ``pairs`` draws each of the two."""
+    ring = dot_look(before, hollow=True) | {"markersize": _AROUND}
+    return ring, dot_look(after, "D") | {"markersize": _INSIDE}
 
 
 def area_look(colour: str, strength: float = 1) -> dict[str, Any]:

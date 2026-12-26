@@ -117,6 +117,11 @@ class Evaluation:
             model.objective, actual / weights, expected / weights, weights, model.meta["mean"]
         )
 
+    def overall(self) -> dict[str, Any]:
+        """Actual vs expected for all rows together, with 95% ranges for A/E and the difference."""
+        nothing = pl.zeros(self.frame.height, eager=True)
+        return self._tabulate({"all": (nothing, nothing)}).row(0, named=True)
+
     def ae_by(self, column: str, bins: int = 10) -> pl.DataFrame:
         """Actual vs expected by the values of any column, whether or not the model used it.
 
@@ -323,8 +328,7 @@ class Evaluation:
         places = Places.of(self.frame, columns, by, areas)
         height = self.frame.height
         if parts is None:
-            nothing = pl.zeros(height, eager=True)
-            whole = self._tabulate({"all": (nothing, nothing)}).row(0, named=True)
+            whole = self.overall()
             parts = parts_for(whole["expected"], whole["total_variance"], height, self._signed)
         elif parts < 1:
             raise ValueError(f"parts must be at least 1, not {parts}.")

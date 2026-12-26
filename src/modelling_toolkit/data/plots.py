@@ -25,7 +25,6 @@ from modelling_toolkit.charts.chart import Chart, draws
 from modelling_toolkit.charts.marks import (
     bars,
     beyond,
-    dot_look,
     dots,
     exposure_below,
     exposure_beside,
@@ -34,6 +33,7 @@ from modelling_toolkit.charts.marks import (
     line,
     line_look,
     mark,
+    pair_looks,
     pairs,
     small_histogram,
 )
@@ -665,8 +665,8 @@ def plot_mix(
     pairs(chart, left, y, table["before"], table["after"], colours)
     number_axis(left, "x", percent=True)
     left.set_xlim(left=min(0, left.get_xlim()[0]))
-    key(chart, left, [(before, dot_look(chart.palette.actual)),
-                      (after, dot_look(chart.palette.expected, "D"))])  # fmt: skip
+    looks = pair_looks(*chart.palette.series[:2])
+    key(chart, left, list(zip((before, after), looks, strict=True)))
     _column_of_words(chart, right, y, [
         _points(row["change"]) if brief
         else f"{_points(row['change'])} ({_points(row['low'])} to {_points(row['high'])})"
