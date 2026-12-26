@@ -48,17 +48,33 @@ jobs:
       - run: uv sync --locked
       # One worker for each processor ("auto" would use half of them on GitHub). conftest.py gives each of them one thread.
       # A pull request runs the tests that it can affect (tests/affected.py), and main runs them all after each merge.
-      # Linux alone checks where words go in charts, which takes long. main checks it on Windows too.
+      # The job below checks where words go in charts, on Linux. On main, Windows checks it too.
       - run: >-
           uv run --no-sync pytest -n logical --dist worksteal --durations=10
           ${{ github.event_name == 'pull_request' && '--since HEAD~1' || '' }}
-          ${{ github.event_name == 'pull_request' && runner.os == 'Windows' && '-m "not layout"' || '' }}
+          ${{ (github.event_name == 'pull_request' || runner.os == 'Linux') && '-m "not layout"' || '' }}
+
+  layouts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.14"
+      - run: uv sync --locked
+      - run: >-
+          uv run --no-sync pytest -n logical --dist worksteal --durations=10 -m layout
+          ${{ github.event_name == 'pull_request' && '--since HEAD~1' || '' }}
 
   # The one check to require in the ruleset, so that changing the matrix never needs a settings change.
   passed:
     name: All checks passed
     if: always()
-    needs: [lint, test]
+    needs: [lint, test, layouts]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

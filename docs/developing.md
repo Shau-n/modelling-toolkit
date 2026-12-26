@@ -19,9 +19,9 @@ reserving and chart tests, and a change to the guides runs a few quick ones. `te
 out from what each test imports, so there is no list to keep. A change to `core/`, the libraries or the
 checks runs everything, and so does `main` after each merge. If a test fails there, fix it first.
 
-**Chart layouts are checked on Linux only** in a pull request: any test that calls `check_layout` is left out
-on Windows, and runs there on `main` after the merge. Windows still compares every chart with its approved
-picture. To leave the layout tests out yourself, add `-m "not layout"`.
+**Chart layouts have their own job,** on Linux: any test that calls `check_layout` runs there and not in the
+other jobs. After each merge, `main` checks them on Windows too. The other jobs compare the charts with their
+approved pictures. To leave the layout tests out yourself, add `-m "not layout"`.
 
 **If you change a default on purpose,** the reference tests fail until you approve the new results:
 
