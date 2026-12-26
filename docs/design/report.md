@@ -23,3 +23,7 @@
   would be someone's home. `results.plot_places()` still draws them for your own use.
 - **Left out:** the Gini curve, the check of the distribution, gaps by fold and price differences. They suit
   whoever builds the model more than whoever reads about it, and each has its own `plot_` method.
+- **Small screens get the device's own menu** in place of the list. A strip of buttons that slides sideways hid all
+  but two or three features.
+- **The script comes before the charts.** A page of 4 MB can take seconds to arrive on a phone, and a choice made
+  meanwhile was lost when the script came last.

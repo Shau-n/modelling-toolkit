@@ -138,8 +138,8 @@ def _block(block: Block, prefix: str) -> str:
 def _picker(
     charts: Mapping[str, Chart], notes: Mapping[str, str], prefix: str, hint: bool = True
 ) -> str:
-    """A list of names, and the chart of the one that is chosen."""
-    sections, buttons = [], []
+    """A list of names, or a menu on small screens, and the chart of the one that is chosen."""
+    sections, buttons, choices = [], [], []
     for i, (name, chart) in enumerate(charts.items()):
         place, note = f"{prefix}-{i}", html.escape(notes.get(name, ""))
         sections.append(
@@ -150,8 +150,11 @@ def _picker(
             f'<button type="button" data-shows="{place}" aria-pressed="{"false" if i else "true"}">'
             f"{html.escape(name)}{f'<span>{note}</span>' if note else ''}</button>"
         )
+        words = f"{html.escape(name)}: {note}" if note else html.escape(name)
+        choices.append(f'<option value="{place}">{words}</option>')
     nav = f'<nav aria-label="Charts">{"".join(buttons)}</nav>'
-    return f"{nav}<div>{''.join(sections)}</div>"
+    menu = f'<label>Show <select autocomplete="off">{"".join(choices)}</select></label>'
+    return f"{nav}{menu}<div>{''.join(sections)}</div>"
 
 
 def _html_path(path: str | Path) -> Path:
@@ -168,8 +171,8 @@ def _write(path: Path, title: str, body: str) -> None:
         '<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
         f"<title>{html.escape(title)}</title>\n"
         '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
-        f"<style>\n{style}</style>\n</head>\n<body>\n{body}\n"
-        f'<div id="tip" hidden></div>\n<script>\n{script}</script>\n</body>\n</html>\n'
+        f"<style>\n{style}</style>\n<script>\n{script}</script>\n</head>\n"
+        f'<body>\n{body}\n<div id="tip" hidden></div>\n</body>\n</html>\n'
     )
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(page, encoding="utf-8", newline="\n")

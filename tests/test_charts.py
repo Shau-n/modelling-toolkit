@@ -353,6 +353,10 @@ def test_a_page_can_hold_several_charts(tmp_path):
         encoding="utf-8"))  # fmt: skip
     assert ["hidden" in s for s in chosen.named("section")] == [False, True]
     assert [b["data-shows"] for b in chosen.named("button")] == ["chart-0", "chart-1"]
+    assert [o["value"] for o in chosen.named("option")] == ["chart-0", "chart-1"]
+    # A choice made while a large page is still arriving must count.
+    order = [tag for tag, _ in chosen.tags]
+    assert order.index("script") < order.index("body")
     listed_page = write_page(tmp_path / "b.html", charts, title="Both").read_text(encoding="utf-8")
     assert "<h2>Fuel</h2>" in listed_page
     with pytest.raises(ValueError, match="no charts"):
