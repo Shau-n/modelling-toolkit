@@ -197,6 +197,56 @@ def test_charts_have_room(results, size):
     check_layout(after.plot_tails("insured", "segment", before=before, size=size))
 
 
+def test_corrections_are_set_beside_what_was_needed(results, request):
+    model = results[1].model
+    chart = results[1].plot_tail_corrections()
+    check_image(chart, "evaluation_tail_corrections", request.config)
+    row = chart.table.filter(pl.col("correction").str.contains("segment"), segment="a").row(
+        0, named=True
+    )
+    start = model.meta["tails"]["ends"][0]["knots"][0]
+    inside = (pl.col("insured") > start) & (pl.col("segment") == "a")
+    rows = results[1].frame.filter(inside)
+    assert row["rows"] == rows.height and row["actual"] == rows["actual"].sum()
+    assert row["applied"] == pytest.approx(row["after"] / row["before"])
+    assert row["needed"] / row["applied"] == pytest.approx(row["actual"] / row["after"])
+    assert row["applied"] > 1.2 and row["needed_low"] < row["applied"] < row["needed_high"]
+    # Taking the correction away leaves what the same engine gives without it
+    plain = results[0].frame.filter(inside)["expected"].sum()
+    assert row["before"] == pytest.approx(plain, rel=0.05)
+
+
+@pytest.mark.parametrize("size", ["page", "slide", "wide", "phone"])
+def test_corrections_have_room(results, size):
+    check_layout(results[1].plot_tail_corrections(size=size))
+
+
+def test_corrections_to_large_losses_yes_or_no_and_signed_targets_can_be_drawn():
+    frame, _ = simulate(6000, bias=2)
+    signed = 3 * ((frame["insured"] > 93) & (frame["segment"] == "a")).to_numpy()
+    signed = signed + np.random.default_rng(1).normal(size=6000)
+    losses = {"tails": {"features": False, "large_from": 20_000}}
+    data = [
+        (LoadData(amounts(), "loss", keep=["x", "segment"]), {"objective": "gamma"}, losses),
+        (LoadData(frame.with_columns(y=(pl.col("y") > 0).cast(pl.Int8)), "y", keep=COLUMNS), {},
+         {"tails": "auto"}),
+        (LoadData(frame.with_columns(y=pl.Series(signed)), "y", keep=COLUMNS), {},
+         {"tails": "auto"}),
+    ]  # fmt: skip
+    for part, options, params in data:
+        results = EvaluateModel(FitModel(part, "glm", params=params, **options), part)
+        chart = results.plot_tail_corrections()
+        check_layout(chart)
+        gap = (chart.table["applied"] - chart.table["needed"]).abs()
+        assert gap.max() < 0.6 * (chart.table["needed"] - (0 if results._signed else 1)).abs().max()
+
+
+def test_corrections_need_some():
+    train, test, _ = SplitData(load(simulate(3000, bias=0)[0]))
+    with pytest.raises(ValueError, match="has no corrections for tails"):
+        EvaluateModel(FitModel(train, "glm"), test).plot_tail_corrections()
+
+
 def test_chart_mistakes_say_what_to_do(results):
     before, after = results
     with pytest.raises(ValueError, match="not a number"):

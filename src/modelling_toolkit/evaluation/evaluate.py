@@ -26,11 +26,13 @@ from modelling_toolkit.evaluation.places import (
     spots_and_names,
 )
 from modelling_toolkit.evaluation.ranges import likely_totals, typical_gap
+from modelling_toolkit.models.encoding import encode
+from modelling_toolkit.models.features import Feature, add_features
 from modelling_toolkit.models.metrics import summarise
 from modelling_toolkit.models.model import Model, format_metrics
 from modelling_toolkit.models.places import Places
 from modelling_toolkit.models.quantiles import QuantileModel
-from modelling_toolkit.models.tails import HIGH, LOW, find_end
+from modelling_toolkit.models.tails import HIGH, LOW, find_end, tail_segments
 
 if TYPE_CHECKING:
     from modelling_toolkit.charts.chart import Chart
@@ -332,6 +334,63 @@ class Evaluation:
             None if earlier is None else earlier.drop("total_variance"),
             about=about, before=name, share=f"{100 * share:g}%", options=options,
         )  # fmt: skip
+
+    def plot_tail_corrections(self, **options: Unpack[ChartOptions]) -> Chart:
+        """What " + tails" did to each segment, against what these results called for.
+
+        A segment on the line got the correction it needed. One at the level of "none" needed no
+        correction. ``options`` are those of every chart: see docs/charts.md.
+        """
+        from modelling_toolkit.evaluation.tail_plots import plot_tail_corrections
+
+        return plot_tail_corrections(
+            self._tail_corrections(), about=self._about(options), options=options
+        )
+
+    def _tail_corrections(self) -> pl.DataFrame:
+        """A row for each segment of each correction.
+
+        ``applied`` is what the correction did to expected, and ``needed`` is what would have made
+        it equal to actual, with a 95% range. Both leave every other correction in place. They are
+        multipliers, or amounts to add if the target can be negative.
+        """
+        model, saved = self.model, self.model.meta.get("tails")
+        added = [Feature.from_dict(item) for item in model.meta.get("added", [])]
+        inputs = encode(add_features(self.frame, added), model.encoding)[0]
+        segments = tail_segments(saved, inputs) if saved else []
+        if not segments:
+            why = "has no corrections for tails"
+            if saved:
+                why = "only has a loading for large losses, the same for every row"
+            raise ValueError(f'This model {why}. Fit one with " + tails" to see what it changes.')
+        weight = self.frame["weight"].to_numpy()
+        factor = weight * model.meta["scale"] * model.meta["balance"]
+        eta = model.objective.link_of(self.frame["expected"].to_numpy() / factor)
+        tables = []
+        for name, effect, names, place in segments:
+            without = model.objective.inverse_link(eta - effect) * factor
+            table = self._tabulate({
+                "place": (pl.Series(place), pl.Series(place)),
+            }).filter(pl.col("place") >= 0)  # fmt: skip
+            before = np.bincount(place + 1, without, len(names) + 1)[1:][table["place"].to_numpy()]
+            tables.append(table.select(
+                correction=pl.lit(name),
+                segment=pl.Series([names[i] for i in table["place"]], dtype=pl.String),
+                rows="rows", exposure="exposure", actual="actual", before=pl.Series(before),
+                after="expected",
+                low=pl.col("actual_rate_low") * pl.col("exposure"),
+                high=pl.col("actual_rate_high") * pl.col("exposure"),
+            ))  # fmt: skip
+        table = pl.concat(tables)
+        totals = {"applied": "after", "needed": "actual", "needed_low": "low",
+                  "needed_high": "high"}  # fmt: skip
+        if self._signed:
+            size = pl.col("exposure")
+            found = {name: (pl.col(of) - pl.col("before")) / size for name, of in totals.items()}
+        else:
+            table = table.filter(pl.col("before") > 0)
+            found = {name: pl.col(of) / pl.col("before") for name, of in totals.items()}
+        return table.with_columns(**found).drop("low", "high")
 
     @property
     def _has_tails(self) -> bool:

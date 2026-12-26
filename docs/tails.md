@@ -41,6 +41,16 @@ and only if it helps on rows left out.
 The total predicted for the training data does not change. `model.terms` lists every correction, and the notes say
 what was tried.
 
+## Is each correction right?
+
+`results.plot_tail_corrections()` has a dot for each segment that was corrected. It works like `plot_residuals()`: across is
+the correction applied, and up is what the test results called for.
+
+- **On the line,** the correction was right.
+- **Near "No correction needed",** the correction was not called for.
+- **On the other side of that from the line,** it went the wrong way. If the bar is solid too, consider leaving that feature out of
+  `features`.
+
 ## Does it help?
 
 Share of deviance explained on rows left out, in five folds:

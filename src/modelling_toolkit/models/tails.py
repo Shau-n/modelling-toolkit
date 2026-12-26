@@ -31,7 +31,14 @@ from modelling_toolkit.core.checks import did_you_mean
 from modelling_toolkit.models.encoding import Encoding, Inputs
 from modelling_toolkit.models.engines import Engine, Task
 from modelling_toolkit.models.feature_search import predict_unseen
-from modelling_toolkit.models.interactions import Axis, label, make_axes, place_knots, working
+from modelling_toolkit.models.interactions import (
+    MISSING,
+    Axis,
+    label,
+    make_axes,
+    place_knots,
+    working,
+)
 from modelling_toolkit.models.objectives import Objective
 from modelling_toolkit.models.ridge import dispersion, one_blas_thread
 from modelling_toolkit.models.spatial import match_total, predict_with_surface, surface_effect
@@ -410,6 +417,44 @@ def tail_parts(saved: dict[str, Any], inputs: Inputs) -> dict[str, np.ndarray]:
         groups = sum(_group_effects(large["groups"], inputs), np.zeros(inputs.n_rows))
         parts[_name_large(large)] = np.log1p(large["size"] * np.exp(groups))
     return parts
+
+
+def tail_segments(
+    saved: dict[str, Any], inputs: Inputs
+) -> list[tuple[str, np.ndarray, list[str], np.ndarray]]:
+    """Where each correction acts: its name, its effect on every row, segments, and each row's.
+
+    A row that it does not touch has segment -1. A correction for a whole tail has a segment for
+    each of its points. The part of a loading that is the same for every row is left out.
+    """
+    effects, found = tail_parts(saved, inputs), {}
+    for item in saved["ends"]:
+        tail, axis = Tail(item["feature"], item["side"], item["knots"]), item["axis"]
+        rows, stretches = tail.place(inputs)
+        place = np.full(inputs.n_rows, -1)
+        if axis:
+            names, nearest = axis[1], Axis(*axis).nearest(inputs)[rows]
+            names = names if axis[2] is None else [_near(name) for name in names]
+            place[rows] = np.where(nearest < len(names), nearest, -1)
+        else:
+            names = [_near(f"{knot:g}") for knot in tail.knots]
+            place[rows] = np.rint(stretches.sum(1)).astype(int)
+        found[_name_end(item)] = (names, place)  # one found twice has the same segments
+    parts = [(name, effects[name], *segments) for name, segments in found.items()]
+    if (large := saved["large"]) and large["groups"]:
+        name = _name_large(large)
+        effect = effects[name] - np.log1p(large["load"])
+        for group in large["groups"]:
+            axis = Axis(*group["axis"])
+            names = axis.labels if axis.knots is None else [_near(n) for n in axis.labels]
+            place = axis.nearest(inputs)
+            place = np.where(place < axis.size, place, -1)
+            parts.append((label(name, axis.feature), effect, names, place))
+    return parts
+
+
+def _near(point: str) -> str:
+    return point if point == MISSING else f"about {point}"
 
 
 def _group_effects(groups: list[dict[str, Any]], inputs: Inputs) -> list[np.ndarray]:
