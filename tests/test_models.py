@@ -582,6 +582,20 @@ def test_kumo_learns_the_claim_rate_for_each_unit_of_exposure():
     assert means["short"] / means["long"] == pytest.approx(4, rel=0.2)
 
 
+@pytest.mark.parametrize("target", ["claimed", "claims"])
+def test_kumo_is_right_whichever_order_the_library_returns_the_classes_in(target):
+    rng = np.random.default_rng(0)
+    x = rng.random(2000)
+    claims = rng.poisson(np.where(x > 0.5, 0.6, 0.05))
+    claimed = np.where(claims > 0, "yes", "no")
+    data = LoadData(
+        pl.DataFrame({"x": x, target: claimed if target == "claimed" else claims}), target
+    )
+    for seed in range(6):
+        low, high = FitModel(data, "kumo", seed=seed).predict(pl.DataFrame({"x": [0.2, 0.8]}))
+        assert high > 3 * low, seed
+
+
 def test_neural_networks_repeat_and_stop_early(policies):
     data = SplitData(CleanData(LoadData(policies, "ClaimNb")))[0]
     first, again = (FitModel(data, "neural_network", force=True) for _ in range(2))
