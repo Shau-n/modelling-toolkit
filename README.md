@@ -97,35 +97,38 @@ EvaluateModel(model, holdout, final=True)  # once, when you have finished choosi
 
 Every decision can be overridden. `help(LoadData)` lists the options for a step.
 
-## Find what you need
+## Guides
 
-| To | Read |
+| Building models | Read it to |
 | --- | --- |
-| **Prepare data** | |
-| Settle which columns to use, refresh the data, or add your own features | [Data](docs/data.md) |
-| **Build a better model** | |
-| Choose an engine, compare models, change settings or score new data | [Models](docs/models.md) |
-| Find ratios, group comparisons and target averages that help | [Features](docs/features.md) |
-| Find pairs of features that matter together | [Interactions](docs/interactions.md) |
-| Smooth over a map, and get a relativity for each postcode | [Location](docs/spatial.md) |
-| Search for better settings than the defaults | [Tuning](docs/tuning.md) |
-| Use a private model type, kept outside the toolkit | [Your own engines](docs/engines.md) |
-| **Check and explain a model** | |
-| See where it is wrong, and whether to trust it | [Testing](docs/testing.md) |
-| See what each feature does, and what a GLM misses | [Explaining](docs/explaining.md) |
-| Find the chart that answers your question, or put everything on one page | [Charts](docs/charts.md) |
-| **Work with claims** | |
-| Price limits and deductibles, and see how large a claim could be | [Claim sizes](docs/claim_sizes.md) |
-| Predict a high percentile for each claim | [Quantiles](docs/quantiles.md) |
-| Estimate what is still to be paid | [Reserving](docs/reserving.md) |
-| Discount a reserve, add a margin, and explain what moved since the last valuation | [Provisions](docs/provisions.md) |
-| **Look at causes and trends** | |
-| See which columns add information, and which only move with them | [Possible causes](docs/causes.md) |
-| Measure what a new price or rule did | [Measure a change](docs/change.md) |
-| Forecast claims, premium or a rate | [Forecasting](docs/forecasting.md) |
-| **Go further** | |
-| Follow a full analysis on public data | [Worked examples](examples/README.md) |
-| See which Australian standards and laws may apply | [Australian guidance](docs/professional_guidance.md) |
-| Change or extend the toolkit, or see why it works as it does | [Developing](docs/developing.md) |
+| [Data](docs/data.md) | Settle which columns to use, refresh the data, or add your own features |
+| [Models](docs/models.md) | Choose an engine, read a comparison, change settings or score new data |
+| [Testing](docs/testing.md) | See where a model is wrong, and whether to trust it |
+| [Explaining](docs/explaining.md) | See what each feature does, and what a GLM misses |
+| [Your own engines](docs/engines.md) | Use a private model type, kept outside the toolkit |
+| [Features](docs/features.md) | Find ratios, group comparisons and target averages that improve a model |
+| [Interactions](docs/interactions.md) | Find pairs of features that matter together, with any engine |
+| [Tuning](docs/tuning.md) | Search for better settings than the defaults, with any engine |
+| [Location](docs/spatial.md) | Smooth over latitude and longitude, and get a relativity for each postcode |
+| [Quantiles](docs/quantiles.md) | Predict how large a claim could be, such as its 90th percentile |
+
+| Claims | Read it to |
+| --- | --- |
+| [Claim sizes](docs/claim_sizes.md) | Price limits and deductibles, and see how large a claim could be |
+| [Reserving](docs/reserving.md) | Estimate what is still to be paid on claims that have already happened |
+| [Provisions](docs/provisions.md) | Discount a reserve, add a margin, and explain what moved since the last valuation |
+
+| Causes and trends | Read it to |
+| --- | --- |
+| [Possible causes](docs/causes.md) | See which columns add information about the target, and which only move with them |
+| [Measure a change](docs/change.md) | See how much a new price or rule moved the target |
+| [Forecasting](docs/forecasting.md) | Forecast claims, premium or a rate by month, quarter or year |
+
+| Charts, examples and development | Read it to |
+| --- | --- |
+| [Charts](docs/charts.md) | Find the chart that answers your question, then label, resize or save it |
+| [Worked examples](examples/README.md) | Follow a full analysis on public data, for each area and for several together |
+| [Australian guidance](docs/professional_guidance.md) | See which professional standards and laws may apply, and what is left to you |
+| [Developing](docs/developing.md) | Change or extend the toolkit |
 
 **Short of time?** Run `uv run python examples/first_model.py`, then change the file and the target.

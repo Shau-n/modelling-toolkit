@@ -99,6 +99,24 @@ def test_every_guide_is_in_the_readme():
     assert not [g.name for g in (ROOT / "docs").glob("*.md") if f"docs/{g.name}" not in linked]
 
 
+def test_every_file_is_in_the_developer_guide():
+    """The table is kept by hand, on purpose. Add a row for a new file. Do not remove the table."""
+    guide = (ROOT / "docs" / "developing.md").read_text(encoding="utf-8")
+    listed = set()
+    for row in re.findall(r"^\| (.+?) \|", guide, re.MULTILINE):
+        folder = ""
+        for name in re.findall(r"`([a-z][\w/]*\.py)`", row):
+            folder = name.rpartition("/")[0] or folder  # `a/b.py`, `c.py` are in one folder
+            listed.add(f"{folder}/{name.rpartition('/')[2]}".lstrip("/"))
+    source = ROOT / "src" / "modelling_toolkit"
+    files = {path.relative_to(source).as_posix() for path in source.rglob("*.py")}
+    # These have one row for all of them
+    together = {f for f in files if f.startswith("models/engines/") or
+                re.fullmatch(r"evaluation/\w+_plots\.py|(\w+/)?__init__\.py", f)}  # fmt: skip
+    assert files - together <= listed, "Add these files to the table in docs/developing.md"
+    assert listed <= files, "Remove these files from the table in docs/developing.md"
+
+
 def test_mistakes_are_noticed():
     code = "LoadData('a.csv', tarhget='x')\nmodel.predcit(data)\nmodel.predict(data)"
     assert sorted(mistakes(ast.parse(code))) == ["LoadData(tarhget=)", "model.predcit"]
