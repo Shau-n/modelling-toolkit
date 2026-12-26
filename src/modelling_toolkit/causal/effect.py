@@ -59,12 +59,17 @@ class Panel:
 
 @dataclass(frozen=True)
 class Estimate:
-    """``expected`` has a total for each period. ``shares`` says what each unit counts for."""
+    """``expected`` has a total for each period. ``shares`` says what each unit counts for.
+
+    ``reach`` gives how far a 95% range extends for any run of periods after the change: on a log
+    scale for a ratio, and otherwise in units of the average. It is NaN if that cannot be known.
+    """
 
     expected: np.ndarray
     effect: float
     low: float
     high: float
+    reach: Callable[[slice], float]
     shares: np.ndarray | None = None
     seasonal: bool = False
 
@@ -76,6 +81,11 @@ def difference_in_differences(panel: Panel) -> Estimate:
     """
     if len(panel.affected) == 2 and panel.start >= LEAST_BEFORE_SERIES:
         return _against_one_series(panel)
+    if len(panel.affected) == 2:
+        raise NotEnoughData(
+            f"With one total for each side, {LEAST_BEFORE_SERIES} periods are needed before the "
+            f"change, and there are {panel.start}. Name a column in unit= if there is one."
+        )
     level, movement = _levels(panel)
     others = ~panel.affected
     after = slice(panel.start, None)
@@ -93,18 +103,22 @@ def difference_in_differences(panel: Panel) -> Estimate:
         later = (total - level[others] @ weight) / weight.sum(0)
         expected = (level[:, None] + np.concatenate([movement, later])) * panel.weight
 
-    gap = (panel.total - expected)[:, after].sum(1)
-    size = (expected if panel.ratio else panel.weight)[:, after].sum(1)
-    residual, variances = np.zeros(len(gap)), 0.0
     groups = [np.flatnonzero(panel.affected), np.flatnonzero(others)]
-    for group in groups:
-        middle = size[group] * gap[group].sum() / _positive(size[group].sum())
-        residual[group] = (gap[group] - middle) * (len(group) / max(len(group) - 1, 1)) ** 0.5
-    known = np.concatenate([group for group in groups if len(group) > 1])
-    spread = _spread(residual[known], size[known])
-    for group in groups:
-        variances += spread(size[group]).sum() / size[group].sum() ** 2
-    return _estimate(panel, expected[panel.affected].sum(0), variances, len(gap) - 2)
+
+    def variance(window: slice) -> float:
+        gap = (panel.total - expected)[:, window].sum(1)
+        size = (expected if panel.ratio else panel.weight)[:, window].sum(1)
+        if any(size[group].sum() <= 0 for group in groups):
+            raise NotEnoughData("One of the groups has nothing to compare.")
+        residual = np.zeros(len(gap))
+        for group in groups:
+            middle = size[group] * gap[group].sum() / size[group].sum()
+            residual[group] = (gap[group] - middle) * (len(group) / max(len(group) - 1, 1)) ** 0.5
+        known = np.concatenate([group for group in groups if len(group) > 1])
+        spread = _spread(residual[known], size[known])
+        return sum(spread(size[group]).sum() / size[group].sum() ** 2 for group in groups)
+
+    return _estimate(panel, expected[panel.affected].sum(0), variance, len(level) - 2)
 
 
 def _against_one_series(panel: Panel) -> Estimate:
@@ -181,14 +195,17 @@ def synthetic_control(panel: Panel) -> Estimate:
         return expected, shares
 
     expected, shares = expect(0, np.arange(1, len(total)))
-    gaps, sizes = np.zeros(len(donors)), np.zeros(len(donors))
-    for i in range(len(donors)):
-        pool = np.array([j for j in range(1, len(total)) if j != i + 1])
-        pretend, _ = expect(i + 1, pool)
-        gaps[i] = (total[i + 1] - pretend)[panel.start :].sum()
-        sizes[i] = (pretend if panel.ratio else weight[i + 1])[panel.start :].sum()
-    size = (expected if panel.ratio else weight[0])[panel.start :].sum()
-    variance = float(_spread(gaps, sizes)(np.array([size]))[0]) / size**2
+    pretend = np.array([
+        expect(i, np.array([j for j in range(1, len(total)) if j != i]))[0]
+        for i in range(1, len(total))
+    ])  # fmt: skip
+
+    def variance(window: slice) -> float:
+        gaps = (total[1:] - pretend)[:, window].sum(1)
+        sizes = (pretend if panel.ratio else weight[1:])[:, window].sum(1)
+        size = (expected if panel.ratio else weight[0])[window].sum()
+        return float(_spread(gaps, sizes)(np.array([size]))[0]) / size**2
+
     every = np.zeros(len(affected))
     every[donors] = shares
     return _estimate(panel, expected, variance, len(donors) - 1, shares=every)
@@ -235,30 +252,44 @@ METHODS: dict[str, Callable[[Panel], Estimate]] = {
 
 
 def _estimate(
-    panel: Panel, expected: np.ndarray, variance: float, spare: int, **details
+    panel: Panel,
+    expected: np.ndarray,
+    variance: Callable[[slice], float],
+    spare: int,
+    **details,
 ) -> Estimate:
+    """``variance`` is that of the effect over some periods after the change."""
     from scipy.stats import norm, t
 
     before, after = slice(None, panel.start), slice(panel.start, None)
     total, weight, noise = (
         table[panel.affected].sum(0) for table in (panel.total, panel.weight, panel.noise)
     )
-    actual, base = total[after].sum(), expected[after].sum()
-    # A few units can agree by luck, so the interval is never narrower than chance in the affected
-    # group's own rows allows.
     size = expected if panel.ratio else weight
-    least = sum(noise[part].sum() / _positive(size[part].sum()) ** 2 for part in (before, after))
     middle = (1 + _LEVEL) / 2
-    reach = max(float(t.ppf(middle, spare)) * variance**0.5, float(norm.ppf(middle) * least**0.5))
+
+    def reach(window: slice) -> float:
+        # A few units can agree by luck, so the interval is never narrower than chance in the
+        # affected group's own rows allows. A single period may have no claims, which would look
+        # like no chance at all, so each has its part of the chance in all of them.
+        here = size[window].sum()
+        if here <= 0:
+            return np.nan
+        least = noise[before].sum() / _positive(size[before].sum()) ** 2
+        least += noise[after].sum() / size[after].sum() / here
+        wide = float(t.ppf(middle, spare)) * variance(window) ** 0.5
+        return max(wide, float(norm.ppf(middle) * least**0.5))
+
+    actual, base = total[after].sum(), expected[after].sum()
     if not panel.ratio:
-        effect = (actual - base) / weight[after].sum()
-        return Estimate(expected, effect, effect - reach, effect + reach, **details)
+        effect, wide = (actual - base) / weight[after].sum(), reach(after)
+        return Estimate(expected, effect, effect - wide, effect + wide, reach, **details)
     if base <= 0:
         raise NotEnoughData("The affected group has nothing but zeros before the change.")
     if actual <= 0:
         raise NotEnoughData("The target is zero after the change, so there is no interval.")
-    ratio, factor = actual / base, float(np.exp(min(reach, 700)))
-    return Estimate(expected, ratio - 1, ratio / factor - 1, ratio * factor - 1, **details)
+    ratio, factor = actual / base, float(np.exp(min(reach(after), 700)))
+    return Estimate(expected, ratio - 1, ratio / factor - 1, ratio * factor - 1, reach, **details)
 
 
 def _spread(residual: np.ndarray, size: np.ndarray) -> Callable[[np.ndarray], np.ndarray]:
@@ -279,22 +310,31 @@ def _spread(residual: np.ndarray, size: np.ndarray) -> Callable[[np.ndarray], np
     return lambda sizes: own * (sizes / typical) ** 2 + chance * sizes / typical
 
 
-def _lasting_variance(design: np.ndarray, size: np.ndarray, error: np.ndarray) -> float:
-    """The variance of the effect, when good or bad runs can last several periods.
+def _lasting_variance(
+    design: np.ndarray, size: np.ndarray, error: np.ndarray
+) -> Callable[[slice], float]:
+    """The variance of the effect over some periods, when good or bad runs can last several.
 
     ``design`` and ``size`` cover every period, and ``error`` those before the change. The effect is
     a weighted sum of the errors in every period, so its variance is exact once the correlation
     between neighbouring periods is known.
     """
-    from scipy.linalg import toeplitz
+    from scipy.linalg import matmul_toeplitz
 
     start = len(error)
-    x, share = design[:start], size[start:] / size[start:].sum()
+    x = design[:start]
     fitted = np.linalg.solve((x.T * size[:start]) @ x, x.T * size[:start])
-    combination = np.concatenate([-(share @ design[start:]) @ fitted, share]) / size**0.5
     correlation, scale = _persistence(x, error, size[:start])
-    lasting = toeplitz(correlation ** np.arange(len(size)))
-    return scale * float(combination @ lasting @ combination)
+    lasting = correlation ** np.arange(len(size))
+
+    def variance(window: slice) -> float:
+        combination = np.zeros(len(size))
+        combination[window] = size[window] / size[window].sum()
+        combination[:start] = -(combination[window] @ design[window]) @ fitted
+        combination /= size**0.5
+        return scale * float(combination @ matmul_toeplitz(lasting, combination))
+
+    return variance
 
 
 def _persistence(x: np.ndarray, error: np.ndarray, size: np.ndarray) -> tuple[float, float]:

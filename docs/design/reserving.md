@@ -25,3 +25,23 @@
     points on 348 US triangles, in either direction.
   - *Neural networks* need many insurers' triangles to train on, and tuning mattered more than their design
     (Risks 14(7), 162).
+- **Titles name a pattern only when chance does not explain it.** Each step's growth is compared with the average
+  at its age, in Mack's standard deviations. The averages for each origin period, calendar period and size, and
+  the trend across them, are compared with the furthest found in 4,000 random triangles of the same shape. The
+  random ones need no assumption about the true factors, but they do assume normal errors.
+- **How often titles were wrong,** in 400 simulated triangles of each kind with no pattern (5% is the aim): 4% to
+  8% with 5 or 10 periods, and 7% to 10% with 20 and skewed errors.
+- **The averages by age are drawn but never tested.** They are near zero by design. Testing them gave false
+  alarms in a third of triangles, because of rounding.
+- **Size is relative to the average at the same age.** Plain amounts mostly show age again.
+- **`recent=` does not change these checks,** because the question is whether growth has changed. With only 5 recent
+  periods to measure the spread, false alarms rose to 12%. `plot_factors()` does use it.
+- **The range in `reserves.check` is only for the chain ladder.** Mack's error for one period ahead has a formula.
+  It uses a t distribution, because each variance comes from a few periods: with a normal one, 9% of outcomes fell
+  outside a 95% range for 10 periods, and with this 5% to 6% (9% with 5 periods). Titles then named a miss in 5% to 10% of
+  triangles without one, and 13% with 5 periods.
+- **`plot_past()` shows amounts, not A/E.** Incurred cost can be expected to fall, or hardly move, and a ratio then
+  means nothing.
+- **The effect of a factor in `plot_factors()` is one standard error of that factor,** times the final cost of every
+  period that still needs it. Added up as squares, they are the part of Mack's error that comes from
+  estimating the averages.
