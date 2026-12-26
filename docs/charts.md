@@ -195,6 +195,7 @@ For how to read them, see [Location](spatial.md#reading-the-maps).
 | Did something happen in one calendar year? | `reserves.plot_growth()` | <img src="../tests/images/reserving_calendar_effect.png" width="260" alt="Triangle with one diagonal outlined"> |
 | Does the chain ladder miss a pattern? | `reserves.plot_residuals()` | <img src="../tests/images/reserving_residuals.png" width="260" alt="Four panels of residuals"> |
 | Which growth factors matter most? | `reserves.plot_factors()` | <img src="../tests/images/reserving_factors.png" width="260" alt="Each year's factor as a dot, beside bars"> |
+| What does the tail assume? | `reserves.plot_tail()` | <img src="../tests/images/reserving_tail.png" width="260" alt="Growth at each age on a log scale, with a line that continues past the oldest"> |
 | Did past estimates hold? | `reserves.plot_past()` | <img src="../tests/images/reserving_past.png" width="260" alt="Actual against expected, by method"> |
 | Why did the reserve move? | `reserves.plot_reconciliation(previous)` | <img src="../tests/images/reserving_reconciliation.png" width="260" alt="Waterfall between two valuations"> |
 

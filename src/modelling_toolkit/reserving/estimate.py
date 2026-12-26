@@ -14,6 +14,7 @@ from modelling_toolkit.core.settings import announce, settings
 from modelling_toolkit.reserving.bayes import MOST_PERIODS, Posterior, fit_bayesian
 from modelling_toolkit.reserving.bootstrap import simulate_reserves
 from modelling_toolkit.reserving.methods import (
+    Decay,
     Development,
     Projection,
     average_cost,
@@ -21,6 +22,7 @@ from modelling_toolkit.reserving.methods import (
     chain_ladder,
     develop,
     expected_cost,
+    fit_decay,
     mack_errors,
     next_period_range,
 )
@@ -43,6 +45,8 @@ _LOOK_BACK = 3
 _FEWEST = 3  # origin periods
 _FEWEST_BAYESIAN = 9  # with fewer, a few extreme simulations pull its average up
 _SETTLED = 1.1  # the usual limit for R-hat
+DECAY = "exponential decay"
+_LARGE_TAIL = 1.1  # growth after the oldest age that needs a second look
 _SURE = 0.9  # of a change in speed, to mention it
 
 
@@ -54,7 +58,7 @@ def EstimateReserves(
     expected: float | ByOrigin | None = None,
     inflation: float = 0.0,
     recent: int | None = None,
-    tail: float = 1.0,
+    tail: float | str = 1.0,
     simulations: int = 10_000,
     seed: int | None = None,
 ) -> Reserves:
@@ -79,7 +83,9 @@ def EstimateReserves(
         inflation: for the average cost, the yearly rate of past and future claims inflation.
         recent: average only this many of the latest periods. The default is all of them. The
             Bayesian model always uses them all.
-        tail: growth in cost after the oldest age in the triangle, as 1.02 for 2%.
+        tail: growth in cost after the oldest age in the triangle, as 1.02 for 2%. Use
+            "exponential decay" to continue the pattern of growth in the triangle until it fades to
+            nothing, which suits paid cost.
         simulations: how many outcomes to simulate, for the chain ladder and the Bayesian model. Use
             0 for none, which leaves out the Bayesian model.
         seed: the default is ``settings.seed``.
@@ -96,7 +102,10 @@ def EstimateReserves(
         raise ValueError(f"Reserving needs at least {_FEWEST} origin periods and 2 ages.")
     if recent is not None and recent < 1:
         raise ValueError("recent must be at least 1.")
-    if tail <= 0 or inflation <= -1:
+    if isinstance(tail, str) and tail != DECAY:
+        hint = did_you_mean(tail, [DECAY])
+        raise ValueError(f'tail is a number, such as 1.02, or "{DECAY}".{hint}')
+    if inflation <= -1 or (not isinstance(tail, str) and tail <= 0):
         raise ValueError("tail must be positive, and inflation more than -1.")
     methods = _choose_methods(methods, triangles, basis, simulations)
     notes = [note for note in triangles.notes if note.startswith("Decision needed")]
@@ -105,6 +114,17 @@ def EstimateReserves(
             raise ValueError("expected is only used by bornhuetter_ferguson, which needs exposure.")
         given = [expected] * len(values) if isinstance(expected, (int, float)) else expected
         expected = align(given, triangles.origins, "expected")
+
+    decay = None
+    if tail == DECAY:
+        decay = fit_decay(develop(values, recent).factors)
+        if decay is None:
+            raise ValueError(
+                "Growth does not fade with age in this triangle, so there is no pattern to "
+                "continue. Pass tail= as a number, such as 1.02."
+            )
+        tail = decay.tail
+        notes.append(_describe_decay(decay, basis))
 
     seed = settings.seed if seed is None else seed
     options = _Options(basis, methods, expected, inflation, recent, tail, simulations, seed)
@@ -164,7 +184,7 @@ def EstimateReserves(
     if tail == 1 and abs(last - 1) >= 0.005:
         notes.append(
             f"Decision needed: {basis} cost still moves by {last - 1:+.1%} at the oldest age, and "
-            "nothing is assumed after it. Pass tail=, such as 1.01, if it goes on."
+            f'nothing is assumed after it. If it goes on, pass tail= as a number, or "{DECAY}".'
         )
     elif tail != 1:
         notes.append(f"The standard error and simulations take the tail of {tail:g} as certain.")
@@ -184,6 +204,7 @@ def EstimateReserves(
         notes=notes,
         options=options,
         expected=fitted.prior,
+        decay=decay,
     )
     announce(repr(reserves))
     return reserves
@@ -202,8 +223,8 @@ class Reserves:
       right. ``plot_past()`` draws it
     * ``simulated``: for "chain_ladder" and "bayesian", reserves by simulation and origin period.
       ``plot_outcomes()`` draws their totals
-    * ``factors``: average growth at each age. ``plot_factors()``, ``plot_growth()`` and
-      ``plot_residuals()`` test these
+    * ``factors``: average growth at each age. ``plot_factors()``, ``plot_growth()``,
+      ``plot_residuals()`` and ``plot_tail()`` test these
 
     ``explain()`` puts the results into words, and ``plot()`` and ``plot_development()`` draw them.
     ``provision()`` adds discounting, expenses and a margin, and ``sensitivity()`` changes one
@@ -224,6 +245,7 @@ class Reserves:
     notes: list[str] = field(default_factory=list)
     options: _Options | None = None
     expected: np.ndarray | None = None  # cost per unit of exposure, for Bornhuetter-Ferguson
+    decay: Decay | None = None  # the pattern that the tail continues, if it was fitted
 
     @property
     def factors(self) -> pl.DataFrame:
@@ -436,6 +458,15 @@ class Reserves:
 
         return plot_factors(self, options=options)
 
+    def plot_tail(self, **options: Unpack[ChartOptions]) -> Chart:
+        """Growth at each age, and what is assumed after the oldest: ``tail="exponential decay"``.
+
+        With another tail, it shows the pattern that this one would continue.
+        """
+        from modelling_toolkit.reserving.plot import plot_tail
+
+        return plot_tail(self, options=options)
+
     def plot_past(self, **options: Unpack[ChartOptions]) -> Chart:
         """What each method would have expected in the latest periods, and what happened."""
         from modelling_toolkit.reserving.plot import plot_past
@@ -553,6 +584,16 @@ def _fit(triangles: Triangles, options: _Options) -> _Fitted:
         count = triangles.values["count"]
         claims = chain_ladder(count, develop(count, options.recent)).ultimate
     return _Fitted(development, projections, prior, claims, averages, posterior)
+
+
+def _describe_decay(decay: Decay, basis: str) -> str:
+    size = f"{decay.tail - 1:.1%} after the oldest age, from growth that fades by "
+    text = f"The tail adds {size}{1 - np.exp(-decay.speed):.0%} with each age."
+    if decay.tail > _LARGE_TAIL:
+        text = f"Decision needed: {text} That is large. Check it with plot_tail()."
+    if basis == "incurred":
+        text += " On incurred cost, assuming no tail was closer in tests."
+    return text
 
 
 def _describe_speed(posterior: Posterior) -> str | None:
