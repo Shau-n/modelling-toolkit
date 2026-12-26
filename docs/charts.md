@@ -3,7 +3,8 @@
 > **Experimental, and mostly written by AI with limited human review.** Check anything you rely on. See the
 > [warning in the README](../README.md).
 
-Every result draws itself with `plot()` or a method that starts with `plot_`:
+Every result draws itself with `plot()` or a method that starts with `plot_`. To find the one that answers your
+question, see [every chart, by question](#every-chart-by-question).
 
 ```python
 chart = build.results.plot_ae("DrivAge")
@@ -16,6 +17,16 @@ chart.save("age.png")  # 300 dpi. Also .svg, .pdf and .html
 | The numbers behind the chart | `chart.table` |
 | A description for people who cannot see it | `chart.alt`, which is also saved inside the file |
 | The matplotlib figure, to change anything else | `chart.figure` |
+
+## Reading one
+
+- **Blue is usually what happened, and orange what the model expects.** In heatmaps, maps and waterfalls, orange is
+  higher and blue is lower. Grey is exposure, or context.
+- **Bars and shading are ranges,** and the subtitle gives their level. A pale one usually includes "no
+  difference", so what it shows could be chance.
+- **A title names a finding only if chance does not easily explain it,** allowing for how many points were looked at.
+  Otherwise it says what the chart shows. That is not proof that nothing is wrong.
+- **Ratios are on a log scale,** so half and double are equally far from 1.
 
 ## Options
 
@@ -52,7 +63,7 @@ order is actual, expected, second model, fourth series and exposure. To set only
 
 - **`.png`** for reports, slides and email.
 - **`.svg` or `.pdf`** for print, or to edit the chart in another program.
-- **`.html`** to look around. It is one file that opens without the internet. Point at the chart, or use
+- **`.html`** to look around, which helps most with maps, triangles, pairs and long lists of features. It is one file that opens without the internet. Point at the chart, or use
   the Tab and arrow keys, to see the numbers. The table is underneath, and there is a second version
   for phones, unless you changed the chart through `chart.figure`.
 
@@ -98,5 +109,131 @@ If choosing a chart changes nothing, the page is probably in a file preview that
 phones. Tick **Choose charts without scripts** near the top, or open the page in a browser.
 
 To print it or make a PDF, print from the browser. Every chart in a list is then shown.
+
+## Every chart, by question
+
+Pictures use made-up data or a published triangle. Click one to enlarge it.
+
+### Data
+
+`data` is from `LoadData` or `CleanData`. See [Data](data.md#looking-at-the-data).
+
+| Question | Chart | Picture |
+| --- | --- | --- |
+| What is in this file? | `data.plot()` | <img src="../tests/images/data_columns.png" width="260" alt="A small histogram for each column"> |
+| How is one column spread? | `data.plot_column("SumInsured")` | <img src="../tests/images/data_log.png" width="260" alt="Histogram on a log scale"> |
+| How does the target move with a factor, before any model? | `data.plot_target("Age")` | <img src="../tests/images/data_target_bands.png" width="260" alt="Dots with ranges, above exposure"> |
+| Where are values missing, and do gaps go together? | `data.plot_missing()` | <img src="../tests/images/data_missing.png" width="260" alt="Grid of columns by time"> |
+| Which columns say the same thing? | `data.plot_related()` | <img src="../tests/images/data_related.png" width="260" alt="Triangular heatmap"> |
+| Has the mix changed? | `data.plot_mix()` | <img src="../tests/images/data_mix.png" width="260" alt="Two dots joined by a line for each group"> |
+
+### Testing a model
+
+`results` is from `EvaluateModel`, or `build.results`. See [Models](models.md#testing).
+
+| Question | Chart | Picture |
+| --- | --- | --- |
+| Which features fit worst? | `results.plot()` | <img src="../tests/images/evaluation_worst_features.png" width="260" alt="Features ranked by gap, beside what chance gives"> |
+| Does it fit across a feature? | `results.plot_ae("DrivAge")` | <img src="../tests/images/ae_bands.png" width="260" alt="Actual dots with ranges around an expected line"> |
+| Do two features miss together? | `results.plot_ae_pair("DrivAge", "Body")` | <img src="../tests/images/evaluation_pair.png" width="260" alt="Heatmap of actual over expected"> |
+| Does it still hold? | `results.plot_over_time()` | <img src="../tests/images/evaluation_over_time.png" width="260" alt="Actual over expected by month"> |
+| Does it rank risks well? | `results.plot_lift()` | <img src="../tests/images/lift.png" width="260" alt="Actual and expected in ten bins, low to high"> |
+| Is it right at every level? | `results.plot_calibration()` | <img src="../tests/images/evaluation_calibrated.png" width="260" alt="Curve of actual against predicted"> |
+| How much does it separate risks? | `results.plot_gini()` | <img src="../tests/images/evaluation_gini.png" width="260" alt="Lorenz curve"> |
+| Is the distribution right? | `results.plot_residuals()` | <img src="../tests/images/evaluation_residuals.png" width="260" alt="Residuals against what the distribution gives"> |
+
+### Comparing models
+
+`comparison` is from `CompareModels`, or `build.comparison`. See [Models](models.md#charts-of-a-comparison).
+
+| Question | Chart | Picture |
+| --- | --- | --- |
+| Which is best, and is it clear? | `comparison.plot()` | <img src="../tests/images/compare_ranking.png" width="260" alt="Models ranked, with ranges"> |
+| Is the win consistent? | `comparison.plot_folds()` | <img src="../tests/images/compare_folds.png" width="260" alt="The gap between two models in each fold"> |
+| Which is right where two disagree? | `comparison.plot_double_lift()` | <img src="../tests/images/double_lift.png" width="260" alt="Two models and actual, by how far the models differ"> |
+| How many prices would change, and by how much? | `comparison.plot_differences()` | <img src="../tests/images/compare_differences.png" width="260" alt="Histogram of the ratio of two predictions"> |
+
+### What a model does
+
+`model` is from `FitModel`, or `build.model`. See [Models](models.md#seeing-what-a-model-does) for which engines each one suits.
+
+| Question | Chart | Picture |
+| --- | --- | --- |
+| Which features matter most? | `model.plot()` | <img src="../tests/images/effects_importance.png" width="260" alt="Ranked bars"> |
+| What does a feature do? | `model.plot_effect("DrivAge")` | <img src="../tests/images/effects_curve.png" width="260" alt="Relativity curve with its range, above exposure"> |
+| How do two features act together? | `model.plot_interaction("Cover", "Region")` | <img src="../tests/images/effects_pair.png" width="260" alt="Heatmap of extra multipliers"> |
+| What does the GLM miss? | `model.plot_corrections("Region")` | <img src="../tests/images/effects_corrections.png" width="260" alt="GLM and corrected relativities joined by lines"> |
+| Why did this row get its prediction? | `model.plot_prediction(row)` | <img src="../tests/images/effects_prediction.png" width="260" alt="Waterfall of multipliers"> |
+| Did tuning help? | `model.plot_tuning()` | <img src="../tests/images/tuning_trials.png" width="260" alt="Score of each trial, and the second check"> |
+
+### Location
+
+See [Location](spatial.md#on-a-map).
+
+| Question | Chart | Picture |
+| --- | --- | --- |
+| Where is risk higher? | `model.plot_places(data, by="postcode")` | <img src="../tests/images/places_effect.png" width="260" alt="Map with a coloured dot for each place"> |
+| Does the model miss a pattern? | `results.plot_places()` | <img src="../tests/images/places_ae.png" width="260" alt="Map of actual over expected"> |
+
+### Reserves
+
+`reserves` is from `EstimateReserves`. See [Reserving](reserving.md#charts-to-check-the-answer).
+
+| Question | Chart | Picture |
+| --- | --- | --- |
+| How much, by which method, and how sure? | `reserves.plot()` | <img src="../tests/images/reserves.png" width="260" alt="Total for each method with ranges, and by origin year"> |
+| Has development changed? | `reserves.plot_development()` | <img src="../tests/images/development.png" width="260" alt="A line for each origin year by age"> |
+| Where do the methods differ? | `reserves.plot_differences()` | <img src="../tests/images/reserving_differences.png" width="260" alt="Gap between methods by origin year"> |
+| How likely is this to be enough? | `reserves.plot_outcomes(75)` | <img src="../tests/images/reserving_outcomes.png" width="260" alt="Forty dots, each an equal chance"> |
+| Did something happen in one calendar year? | `reserves.plot_growth()` | <img src="../tests/images/reserving_calendar_effect.png" width="260" alt="Triangle with one diagonal outlined"> |
+| Does the chain ladder miss a pattern? | `reserves.plot_residuals()` | <img src="../tests/images/reserving_residuals.png" width="260" alt="Four panels of residuals"> |
+| Which growth factors matter most? | `reserves.plot_factors()` | <img src="../tests/images/reserving_factors.png" width="260" alt="Each year's factor as a dot, beside bars"> |
+| Did past estimates hold? | `reserves.plot_past()` | <img src="../tests/images/reserving_past.png" width="260" alt="Actual against expected, by method"> |
+| Why did the reserve move? | `reserves.plot_reconciliation(previous)` | <img src="../tests/images/reserving_reconciliation.png" width="260" alt="Waterfall between two valuations"> |
+
+### Claim sizes
+
+`severity` is from `FitSeverity`. See [Claim sizes](claim_sizes.md#charts).
+
+| Question | Chart | Picture |
+| --- | --- | --- |
+| How often is a claim above each amount? | `severity.plot()` | <img src="../tests/images/severity.png" width="260" alt="Share of claims above each amount, on log scales"> |
+| Does the curve fit? | `severity.plot_fit()` | <img src="../tests/images/severity_fit.png" width="260" alt="Actual against fitted amounts"> |
+| What does a higher limit cost? | `severity.plot_factors([10_000, 50_000, None])` | <img src="../tests/images/severity_factors.png" width="260" alt="Factors by limit, a line for each deductible"> |
+| Where should large claims start? | `severity.plot_large_from()` | <img src="../tests/images/severity_large_from.png" width="260" alt="Tail shape by starting amount"> |
+
+### Quantiles
+
+`results` is from `EvaluateModel` on a `FitQuantiles` model. See [Quantiles](quantiles.md#charts).
+
+| Question | Chart | Picture |
+| --- | --- | --- |
+| Do they hold? | `results.plot()` | <img src="../tests/images/quantiles_coverage.png" width="260" alt="Distance of each quantile from its target"> |
+| Do they hold in each group? | `results.plot_coverage_by("Region")` | <img src="../tests/images/quantiles_groups.png" width="260" alt="A panel for each quantile, a row for each group"> |
+
+### Causes and changes
+
+`causes` is from `SuggestCauses`, and `effect` from `MeasureChange`. See [Possible causes](causes.md#charts) and [Measure a change](change.md#charts).
+
+| Question | Chart | Picture |
+| --- | --- | --- |
+| What may drive the target? | `causes.plot()` | <img src="../tests/images/causes.png" width="260" alt="Graph of columns joined by arrows"> |
+| How strong and repeatable is each driver? | `causes.plot_drivers()` | <img src="../tests/images/causes_drivers.png" width="260" alt="Ranked dots, beside bars"> |
+| What did the change do? | `effect.plot()` | <img src="../tests/images/change_plot.png" width="260" alt="Actual and expected, with the time after shaded"> |
+| How did the effect build up? | `effect.plot_build_up()` | <img src="../tests/images/change_build_up.png" width="260" alt="Gap by period, and the running total"> |
+| Can I trust it? | `effect.plot_check()` | <img src="../tests/images/change_check.png" width="260" alt="The effect beside the check"> |
+| Who is it compared with? | `effect.plot_comparison()` | <img src="../tests/images/change_comparison.png" width="260" alt="Ranked bars of each group's share"> |
+
+### Forecasts
+
+`forecast` is from `ForecastSeries`. See [Forecasting](forecasting.md#charts).
+
+| Question | Chart | Picture |
+| --- | --- | --- |
+| What happens next, and how sure is it? | `forecast.plot()` | <img src="../tests/images/forecast.png" width="260" alt="History, then a forecast with its range"> |
+| How good were past forecasts? | `forecast.plot_past()` | <img src="../tests/images/forecast_past.png" width="260" alt="Past forecasts over what happened"> |
+| Which method did best? | `forecast.plot_methods()` | <img src="../tests/images/forecast_methods.png" width="260" alt="Methods ranked by average miss"> |
+| What is the pattern in the year? | `forecast.plot_season()` | <img src="../tests/images/forecast_season.png" width="260" alt="A line for each year, the latest in colour"> |
+| How do many series compare? | `forecast.plot_series()` | <img src="../tests/images/forecast_series.png" width="260" alt="Small panels on one scale"> |
 
 How charts are designed, and how to add one, is in [design/charts.md](design/charts.md).

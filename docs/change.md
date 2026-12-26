@@ -11,7 +11,7 @@ from modelling_toolkit import LoadData, MeasureChange
 
 data = LoadData("motor.csv", target="Claims", exposure="Exposure", time="StartDate")
 effect = MeasureChange(data, "2023-01-15", affected={"Region": "R24"})  # do not split the data
-effect.plot().savefig("effect.png")
+effect.plot().save("effect.png")
 ```
 
 This is real motor data with invented dates, and a 10% cut in claims made in one region:

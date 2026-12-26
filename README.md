@@ -36,12 +36,12 @@ tests it on data it has not seen. It prints what it decided at each step. The pa
 from 678,013 French motor policies:
 
 ```
-  xgboost: explains 6.5%, A/E 1.001
+  xgboost: explains 6.5%, A/E 1.000
   glm: explains 4.9%, A/E 1.000, 1.6 points behind (1.4 to 1.8)
   mean: explains 0.0%, A/E 1.000, 6.5 points behind (6.1 to 6.8)
   xgboost is clearly the best of these.
 ...
-Tested xgboost on motor (test): explains 6.7%, A/E 1.004, normalised Gini 0.346
+Tested xgboost on motor (test): explains 6.7%, A/E 1.003, normalised Gini 0.346
 ```
 
 It ends with a summary in plain words: how good the model is, where it is weak, and what to do next.
@@ -58,14 +58,19 @@ It ends with a summary in plain words: how good the model is, where it is weak, 
 3. **Look at the results,** and use the model:
 
 ```python
-build.results.plot_ae("DrivAge").savefig("age.png")  # actual vs expected by any column
-build.results.plot_lift().savefig("lift.png")  # by predicted level
+build.report("motor.html")  # the whole result on one web page
+build.results.plot_ae("DrivAge").save("age.png")  # one chart: actual vs expected by any column
 show(build.model.terms)  # GLM relativities, or importance. show prints every row and column
 build.save_tables("motor.xlsx")  # the summary and every table, for Excel
 
 build.model.predict(new_policies)  # raw data is fine
 build.model.save("motor.model")  # LoadModel reads it on any machine
 ```
+
+<img src="docs/images/motor_age.png" width="600" alt="Actual and expected claims by driver age, with a range for each band">
+
+On its own, this chart picks out ages 47 to 50. The summary judges all features together, and puts that gap down to
+chance. For the other charts, see [every chart, by question](docs/charts.md#every-chart-by-question).
 
 Running it again is quick, because each step is reloaded unless its data, options or code changed.
 
@@ -120,9 +125,9 @@ Every decision can be overridden. `help(LoadData)` lists the options for a step.
 | [Measure a change](docs/change.md) | See how much a new price or rule moved the target |
 | [Forecasting](docs/forecasting.md) | Forecast claims, premium or a rate by month, quarter or year |
 
-| Examples and development | Read it to |
+| Charts, examples and development | Read it to |
 | --- | --- |
-| [Charts](docs/charts.md) | Label, highlight, resize, recolour and save any chart |
+| [Charts](docs/charts.md) | Find the chart that answers your question, then label, resize or save it |
 | [Worked examples](examples/README.md) | Follow a full analysis on public data, for each area and for several together |
 | [Australian guidance](docs/professional_guidance.md) | See which professional standards and laws may apply, and what is left to you |
 | [Developing](docs/developing.md) | Change or extend the toolkit |

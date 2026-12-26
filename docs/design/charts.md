@@ -9,6 +9,7 @@
    by name, and return a `Chart`.
 2. **Add a method to the result.** Import the function inside the method, because matplotlib is slow to load.
 3. **Add a picture to the tests**, in the area's own test file, such as `tests/test_reserving_charts.py`.
+4. **Add a row to [the gallery](../charts.md#every-chart-by-question)**, which shows that picture. A test fails without it.
 
 ```python
 # reserving/plot.py

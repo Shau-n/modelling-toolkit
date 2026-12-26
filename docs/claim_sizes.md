@@ -14,7 +14,7 @@ severity = FitSeverity(claims, limit="PolicyLimit", deductible="Deductible")
 
 severity.large_claims()  # what 1 claim in 20, 100, 200, 1,000 and 10,000 is above
 severity.factors([100_000, 250_000, 1_000_000, None], deductibles=[0, 10_000])  # None is unlimited
-severity.plot().savefig("claims.png")
+severity.plot().save("claims.png")
 ```
 
 This is 22,036 Australian injury claims, which take about 3 seconds:

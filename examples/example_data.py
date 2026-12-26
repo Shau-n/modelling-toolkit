@@ -92,9 +92,8 @@ def miami_houses() -> pl.DataFrame:
     return frame.rename({name: name.lower() for name in frame.columns})
 
 
-def save_chart(figure, name: str) -> None:
-    OUTPUT.mkdir(exist_ok=True)
-    figure.savefig(OUTPUT / f"{name}.png", dpi=150)
+def save_chart(chart, name: str) -> None:
+    chart.save(OUTPUT / f"{name}.png")
 
 
 def _read_r(name: str) -> pl.DataFrame:
