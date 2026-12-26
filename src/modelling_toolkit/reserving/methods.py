@@ -9,6 +9,10 @@ from scipy.stats import t
 
 from modelling_toolkit.reserving.triangles import increments, latest_values
 
+_LEAST_GROWTH = 1e-6  # from one age to the next, to have a log worth fitting
+_LEAST_FADE = 0.05  # slower than this and the tail rests on growth far beyond any triangle
+_FURTHEST = 1000  # ages past the oldest, by when nothing is left
+
 
 @dataclass(frozen=True)
 class Development:
@@ -66,6 +70,37 @@ def develop(values: np.ndarray, recent: int | None = None, tail: float = 1.0) ->
         else:
             variances[j] = variances[j - 1] if j else 0.0
     return Development(factors, variances, weights, tail, used)
+
+
+@dataclass(frozen=True)
+class Decay:
+    """Growth of ``exp(start - speed * age)`` from each age to the next, which fades to nothing."""
+
+    start: float
+    speed: float
+    ages: np.ndarray  # the ages it was fitted to
+    tail: float  # all growth after the oldest age
+
+    def growth(self, ages: np.ndarray) -> np.ndarray:
+        return np.exp(self.start - self.speed * np.asarray(ages, dtype=float))
+
+
+def fit_decay(factors: np.ndarray) -> Decay | None:
+    """Continue the pattern of growth past the oldest age (Sherman, 1984).
+
+    The log of growth is close to a straight line over age, once cost has started to settle. None
+    if growth does not fade, or fewer than three ages have any.
+    """
+    ages = np.arange(1, len(factors) + 1)
+    grew = factors > 1 + _LEAST_GROWTH
+    if grew.sum() < 3:
+        return None
+    slope, start = np.polyfit(ages[grew], np.log(factors[grew] - 1), 1)
+    if slope >= -_LEAST_FADE:
+        return None
+    after = np.arange(len(factors) + 1, len(factors) + 1 + _FURTHEST)
+    tail = float(np.exp(np.log1p(np.exp(start + slope * after)).sum()))
+    return Decay(float(start), float(-slope), ages[grew], tail)
 
 
 def next_period_range(running: np.ndarray, ages: np.ndarray, development: Development) -> float:

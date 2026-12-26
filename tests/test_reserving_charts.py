@@ -34,6 +34,7 @@ CHARTS = {
     "growth": lambda reserves, **options: reserves.plot_growth(**options),
     "residuals": lambda reserves, **options: reserves.plot_residuals(**options),
     "factors": lambda reserves, **options: reserves.plot_factors(**options),
+    "tail": lambda reserves, **options: reserves.plot_tail(**options),
     "past": lambda reserves, **options: reserves.plot_past(**options),
 }
 
@@ -310,6 +311,18 @@ def test_outcomes_take_an_amount():
     assert "enough in 100%" in chart.title
     with pytest.raises(ValueError, match="between 0 and 100"):
         usual().plot_outcomes(100)
+
+
+def test_tail_draws_the_pattern_that_it_continues():
+    chart = estimate(made_up(), methods="chain_ladder", tail="exponential decay").plot_tail()
+    assert "This estimate assumes +" in chart.subtitle and "more after age 10" in chart.title
+    ahead = chart.table.filter(pl.col("growth").is_null())
+    assert ahead["age"].min() == 10 and ahead["fitted"].is_sorted(descending=True)
+    growing = np.full((8, 8), np.nan)
+    for i in range(8):
+        growing[i, : 8 - i] = 1000 * 1.1 ** np.arange(8 - i)
+    steady = estimate(growing, methods="chain_ladder").plot_tail()
+    assert "no pattern to continue" in steady.title and "no growth" in steady.subtitle
 
 
 def test_past_names_a_clear_miss():
