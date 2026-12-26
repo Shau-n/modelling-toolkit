@@ -340,3 +340,61 @@ def test_web_pages_have_numbers(name, tmp_path):
     page = chart.save(tmp_path / "chart.html").read_text(encoding="utf-8")
     assert chart.tips and "Show the numbers" in page
     assert isinstance(chart.table, pl.DataFrame) and chart.alt
+
+
+# --- Why the reserve moved ------------------------------------------------------------------------
+
+
+@cache
+def last_year():
+    methods = ["chain_ladder", "bornhuetter_ferguson"]
+    return EstimateReserves(usual().triangles.before(1), methods=methods, seed=1)
+
+
+def test_reconciliation_looks_as_approved(request):
+    chart = usual().plot_reconciliation(last_year(), yields=0.045, previous_yields=0.04)
+    check_image(chart, "reserving_reconciliation", request.config)
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_reconciliation_has_room(size):
+    labels = {"chain_ladder": LONG}
+    check_layout(usual().plot_reconciliation(last_year(), size=size))
+    rates = {"yields": 0.045, "previous_yields": 0.04}
+    check_layout(usual().plot_reconciliation(last_year(), size=size, labels=labels, **rates))
+
+
+def test_reconciliation_adds_up():
+    for method in ("chain_ladder", "bornhuetter_ferguson"):
+        chart = usual().plot_reconciliation(last_year(), method)
+        amounts = chart.table["amount"].to_list()
+        assert sum(amounts[:-1]) == pytest.approx(amounts[-1])
+        assert "Interest" not in chart.table["step"].to_list()
+        row = (
+            usual().reconcile(last_year()).row(by_predicate=pl.col("method") == method, named=True)
+        )
+        assert ("too low" if row["shortfall"] > 0 else "too high") in chart.subtitle
+        assert ("rose" if row["current"] > row["previous"] else "fell") in chart.title
+    with pytest.raises(ValueError, match="not in both"):
+        usual().plot_reconciliation(last_year(), "bayesian")
+
+
+def test_reconciliation_copes_with_other_reserves():
+    nothing_new = made_up(6, noise=0)
+    falling = made_up(8)
+    falling[:, 1:] = falling[:, :1] * 0.9 ** np.arange(1, 8) + 0 * falling[:, 1:]
+    for values in (nothing_new, falling, made_up(24), made_up(10) * 1e-6, made_up(12, 5)):
+        now = estimate(values, methods="chain_ladder")
+        for back in (1, 2):
+            before = EstimateReserves(now.triangles.before(back), methods="chain_ladder", seed=1,
+                                      simulations=0)  # fmt: skip
+            for size in ("page", "phone"):
+                check_layout(now.plot_reconciliation(before, size=size))
+
+
+def test_reconciliation_takes_the_bayesian_model():
+    now = estimate(made_up(10), methods="bayesian")
+    before = now.triangles.before(1)
+    chart = now.plot_reconciliation(EstimateReserves(before, methods="bayesian", seed=1))
+    check_layout(chart)
+    assert "Experience and assumptions" in chart.table["step"].to_list()

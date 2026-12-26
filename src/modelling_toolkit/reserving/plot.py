@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import polars as pl
@@ -31,6 +31,7 @@ from modelling_toolkit.charts.marks import (
     line_look,
     mark,
     outcome_dots,
+    steps,
 )
 from modelling_toolkit.charts.options import Options
 from modelling_toolkit.charts.style import BODY, DOT, INK, LINE, RANGE, REST
@@ -770,3 +771,67 @@ def _past_title(
                 f"{number(abs(gap[worst]))} {way} what {names['chain_ladder']} expected"
             )
     return f"Actual and expected {basis} cost in the {span}"
+
+
+# --- Why the reserve moved ------------------------------------------------------------------------
+
+
+@draws
+def plot_reconciliation(
+    reserves: Reserves, previous: Reserves, row: dict[str, Any], *, options: Options
+) -> Chart:
+    """A waterfall from the last valuation's reserve to this one's."""
+    period = reserves.triangles.period
+    then, now = previous.triangles.origins[-1], reserves.triangles.origins[-1]
+    new = len(reserves.triangles.origins) - len(previous.triangles.origins)
+    causes = {
+        "interest": "Interest",
+        "expected_payments": "Expected payments",
+        "experience": "Claims experience",
+        "basis": "New assumptions",
+        "experience_and_basis": "Experience and assumptions",
+        "discount_rates": "Discount rates",
+        "new_periods": f"New origin {period if new == 1 else PLURAL[period]}",
+    }
+    # Without yields, interest and discount rates are zero but for rounding.
+    least = 1e-9 * max(abs(row["previous"]), abs(row["current"]), abs(row["expected_payments"]))
+    changes = {causes[name]: row[name] for name in causes if abs(row[name] or 0) > least}
+    before, after, short = row["previous"], row["current"], row["shortfall"]
+    names = [f"Reserve at {then}", *changes, f"Reserve at {now}"]
+    levels = np.cumsum([before, *changes.values()])
+    amounts = [before, *changes.values(), after]
+    moved = after - before
+    title = f"The reserve {'rose' if moved > 0 else 'fell'} by {number(abs(moved))}"
+    title += f" ({percent(abs(moved) / before)}), to {number(after)}" if before > 0 else ""
+    if abs(moved) <= least:
+        title = f"The reserve is still {number(after)}"
+    subtitle = f"{_method_name(options, row['method'])}, from {reserves.basis} cost"
+    subtitle += ", discounted" if {"Interest", "Discount rates"} & set(changes) else ""
+    if abs(short) > least:
+        way = "low" if short > 0 else "high"
+        subtitle += f". The reserve at {then} now looks {number(abs(short))} too {way}"
+    subtitle += ". Orange adds to the reserve, and blue takes from it"
+    chart = Chart(
+        options,
+        title=title,
+        subtitle=subtitle,
+        source=f"Data: {reserves.triangles.name}",
+        reads=f"A waterfall of {len(changes)} changes between two reserves",
+        table=pl.DataFrame({"step": names, "amount": amounts, "running_total": [*levels, after]}),
+        height=options.rows_height(len(names)),
+    )
+    panel = chart.panels[0]
+    y = row_positions(names)
+    steps(chart, panel, y, levels)
+    mark(chart, panel, 0)
+    starts = [0, *levels[:-1], 0]
+    ends = [*levels, after]
+    texts = [number(before), *(signed(number(v)) for v in changes.values()), number(after)]
+    beyond(chart, panel, np.maximum(starts, ends), y, texts)
+    if levels.min() < 0:
+        panel.set_xlim(left=1.05 * levels.min())
+    for place, start, end, name, text in zip(y, starts, ends, names, texts, strict=True):
+        chart.tip(panel, (start + end) / 2, place, [name, text], width=abs(end - start), height=0.6)
+    number_axis(panel, "x", ticks=5)
+    name_rows(chart, panel, y, names)
+    return chart

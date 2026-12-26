@@ -68,6 +68,9 @@ previous = EstimateReserves(
 reserves.reconcile(previous, yields=0.045, previous_yields=0.040)
 ```
 
+`reserves.plot_reconciliation(previous)` draws one method's change as a waterfall. It calls
+`basis` "New assumptions".
+
 For each method this splits the change into interest, expected payments, experience, basis, discount rates and
 new periods. `shortfall` is how far the last estimate now looks too low.
 
@@ -128,6 +131,7 @@ reserves.plot_development()  # cost by age for each year, to see what has change
 | Does the chain ladder miss a pattern? | `reserves.plot_residuals()` |
 | Which growth factors matter most? | `reserves.plot_factors()` |
 | Did past estimates hold? | `reserves.plot_past()` |
+| Why did the reserve move? | `reserves.plot_reconciliation(previous)` |
 
 - **In `plot_growth()`, a diagonal is a calendar year.** Faster payments, inflation or a new way of handling
   claims shows up as a stripe along it. Unusual ones are outlined. If you see one, ask what happened
