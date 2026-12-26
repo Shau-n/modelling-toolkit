@@ -33,6 +33,7 @@ class Iblm(Engine):
     libraries = ("xgboost", "glum")
     quick = Boosting.quick
     trees = True
+    keeps_directions = True  # the GLM does, and so does what the trees add
     tunable = XGBoost.tunable  # its GLM keeps its own settings
 
     def settings(self) -> set[str]:

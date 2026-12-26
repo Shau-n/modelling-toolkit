@@ -15,6 +15,7 @@ from modelling_toolkit.models.objectives import Objective
 @engine("mean")
 class Mean(Engine):
     suits = "No factors, the score to beat"
+    keeps_directions = True  # as nothing moves it
 
     def settings(self) -> tuple[str, ...]:
         return ()

@@ -5,7 +5,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import platform
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from functools import partial
 from typing import Any
@@ -21,6 +21,7 @@ from modelling_toolkit.data.split import at_random, by_group, latest
 from modelling_toolkit.models.encoding import encode, learn_encoding
 from modelling_toolkit.models.engines import (
     COLUMN_CHOICES,
+    SHARED,
     Task,
     find_engine,
     libraries_for,
@@ -30,6 +31,14 @@ from modelling_toolkit.models.feature_search import find_features
 from modelling_toolkit.models.features import Feature, as_column, parse
 from modelling_toolkit.models.metrics import summarise
 from modelling_toolkit.models.model import CODE, Model
+from modelling_toolkit.models.monotone import (
+    check,
+    check_directions,
+    check_parts,
+    check_types,
+    read_directions,
+    words,
+)
 from modelling_toolkit.models.objectives import (
     Objective,
     as_numbers,
@@ -58,6 +67,7 @@ def FitModel(
     objective: str = "auto",
     tweedie_power: float = 1.5,
     params: dict[str, Any] | None = None,
+    monotone: Mapping[str, str] | None = None,
     seed: int | None = None,
     force: bool = False,
 ) -> Model:
@@ -87,6 +97,10 @@ def FitModel(
             ``interactions``: "auto", or a list of pairs of features. ``spatial`` is "auto",
             "thin plate", "kriging", or a dictionary (docs/spatial.md). ``tuning`` is "auto", a
             number of trials, or a dictionary (docs/tuning.md). See docs/models.md.
+        monotone: features whose effect may only go one way, such as ``{"BonusMalus":
+            "increasing"}``. No row's prediction then falls when that feature rises and the others
+            stay the same. "decreasing" is the opposite. It works with every engine
+            (docs/monotone.md).
         seed: the default is ``settings.seed``.
         force: ignore the cache.
     """
@@ -99,7 +113,7 @@ def FitModel(
         raise ValueError("This is the holdout set. Fit on the training set.")
     if train.stage == "test":
         announce("Fitting on the test set, so it can no longer be used to compare this model.")
-    choose_columns(train, params)  # stop now if one is misspelt
+    params = with_directions(train, params, monotone)
     seed = settings.seed if seed is None else seed
 
     libraries = libraries_for(engine, params)
@@ -126,6 +140,16 @@ def FitModel(
     model.meta["record"]["data"] = f"{train.name} ({train.stage})"
     announce(f"{'Reloaded from cache' if artefact.hit else 'Fitted'}: {model!r}")
     return model
+
+
+def with_directions(train: Dataset, params: dict[str, Any], monotone: Any) -> dict[str, Any]:
+    """Put ``monotone`` among the params, and stop now if a name or a direction is wrong."""
+    if monotone is not None:
+        if "monotone" in params:
+            raise ValueError("Pass monotone by itself or in params, not both.")
+        params = {**params, "monotone": monotone}
+    check_directions(params, train.columns, choose_columns(train, params))
+    return params
 
 
 def _describe_fit(
@@ -210,6 +234,8 @@ def fit_dataset(
 
     params = dict(params)
     columns = choose_columns(train, params)
+    directions = read_directions(params.get("monotone"))
+    check_types(directions, frame)
     tuned = None
     if (search := params.pop("tuning", None)) not in (None, False):
         from modelling_toolkit.models.tuning import tune  # it fits models with this function
@@ -217,7 +243,7 @@ def fit_dataset(
         tuned = tune(search, train, frame, engine, objective, params, rate, weight, seed)
         params = {**tuned.params, **params}
         notes.append(tuned.note)
-    for name in COLUMN_CHOICES:
+    for name in (*COLUMN_CHOICES, *SHARED):
         params.pop(name, None)
     wanted = params.pop("features", [])
     over_map = params.pop("spatial", None)
@@ -235,11 +261,13 @@ def fit_dataset(
         validation=lambda fold=0: validation_rows(train, frame, seed, fold),
         params=params,
         seed=seed,
+        monotone=directions,
     )
     added: list[Feature] = []
     if wanted:
         folds = partial(_feature_folds, train, frame, seed)
         added, wider = _add_features(wanted, engine, task, frame, columns, rate, folds)
+        check_parts(directions, {feature.name: feature.columns for feature in added})
         names = [feature.name for feature in added]
         encoding, extra = learn_encoding(wider, [*columns, *names])
         task = replace(task, encoding=encoding, inputs=encode(wider, encoding)[0])
@@ -274,6 +302,11 @@ def fit_dataset(
     if surface and objective.link != "log":
         surface = match_total(surface, task, expected)
         expected = predict(surface)
+    if directions:
+        extra += check(
+            lambda rows: objective.link_of(predict(surface, inputs=rows)),
+            task.inputs, encoding, directions, seed=seed, slow=wrapper.checked_rows is not None,
+        )  # fmt: skip
     expected = expected * scale
     # Make total expected equal total actual on the training data.
     balance = 1.0
@@ -293,6 +326,7 @@ def fit_dataset(
         "added": [feature.to_dict() for feature in added],
         "spatial": surface,
         "tuning": tuned.to_dict() if tuned else None,
+        "monotone": words(directions),
         "scale": scale,
         "balance": balance,
         "mean": mean,

@@ -22,6 +22,7 @@ from modelling_toolkit.models.engines import find_engine, libraries_for, read_sp
 from modelling_toolkit.models.fit import FitModel, choose_columns, resolve_objective, usable_rows
 from modelling_toolkit.models.metrics import summarise
 from modelling_toolkit.models.model import CODE, Model
+from modelling_toolkit.models.monotone import check_directions, share_directions
 from modelling_toolkit.models.objectives import Objective, as_numbers
 
 if TYPE_CHECKING:
@@ -42,6 +43,7 @@ def CompareModels(
     method: str = "auto",
     objective: str = "auto",
     tweedie_power: float = 1.5,
+    monotone: Mapping[str, str] | None = None,
     seed: int | None = None,
     force: bool = False,
 ) -> Comparison:
@@ -64,6 +66,9 @@ def CompareModels(
         method: "auto", "time", "group" or "random", as in ``SplitData``.
         objective: shared by all models. The default is inferred from the target.
         tweedie_power: the variance power of a tweedie objective.
+        monotone: features that may only move predictions one way, such as ``{"BonusMalus":
+            "increasing"}``, in every model that uses them. A model's own ``"monotone"`` in its
+            params replaces this, and ``False`` there leaves that model free.
         seed: the default is ``settings.seed``.
         force: ignore the cache.
     """
@@ -73,8 +78,12 @@ def CompareModels(
         raise ValueError("The data has no target. Pass target= to LoadData.")
     if train.stage in ("test", "holdout"):
         raise ValueError(f"This is the {train.stage} set. Compare models on the training set.")
-    for _, params in specifications.values():
-        choose_columns(train, params)  # stop now if one is misspelt
+    for name, (engine, params) in specifications.items():  # stop now if a name is misspelt
+        used = choose_columns(train, params)
+        if name != BASELINE:
+            params = share_directions(monotone, params, train.features, used)
+        check_directions(params, train.columns, used)
+        specifications[name] = engine, params
     if not 2 <= folds <= _MOST_FOLDS:
         raise ValueError(f"folds must be between 2 and {_MOST_FOLDS}.")
     seed = settings.seed if seed is None else seed

@@ -25,7 +25,7 @@ from modelling_toolkit.models.encoding import Encoding, Inputs
 from modelling_toolkit.models.engines import Engine, Fitted, Task, engine
 from modelling_toolkit.models.interactions import MISSING
 from modelling_toolkit.models.objectives import Objective
-from modelling_toolkit.models.ridge import Fitting, glum_settings, one_blas_thread
+from modelling_toolkit.models.ridge import Fitting, Rules, glum_settings, one_blas_thread
 
 # Evenly spaced, with two more so that thin ends, such as the youngest drivers, are followed
 # closely. More are slower and hardly help, because the penalties decide how much a curve bends.
@@ -49,6 +49,18 @@ class _Term:
     effects: np.ndarray  # one row for each level, one column for each coefficient
     groups: list[int]  # how many coefficients share each penalty, in order
     curve: _Curve | None = None
+
+    def rules(self, way: int) -> tuple[np.ndarray, np.ndarray]:
+        """What keeps the curve to a direction, and coefficients that do so by 1 or more.
+
+        The slope of a cubic is a parabola between knots. In Bernstein's form, it cannot be negative
+        if three numbers are not: the slope at each end, and three times the average less both.
+        """
+        slopes, average, size = self.curve.slopes(self.effects[: len(self.curve.knots)])
+        rules = size * way * np.concatenate([slopes, 3 * average - slopes[:-1] - slopes[1:]])
+        inward = np.zeros(self.effects.shape[1])
+        inward[0] = 1 / rules[0, 0]  # the first column is a straight line
+        return rules, inward
 
 
 @dataclass
@@ -76,6 +88,12 @@ class _Curve:
         middle = left + right
         return ((gaps * left).T @ left + (gaps * right).T @ right + (gaps * middle).T @ middle) / 6
 
+    def slopes(self, effects: np.ndarray) -> tuple[np.ndarray, np.ndarray, float]:
+        """The slope at each knot, the average between them, and the distance between the ends."""
+        at = self._scaled(self.knots)
+        average = np.diff(effects, axis=0) / np.diff(at)[:, None]
+        return self._spline(effects)(at, 1), average, float(at[-1] - at[0])
+
     def _spline(self, effects: np.ndarray):
         from scipy.interpolate import CubicSpline
 
@@ -90,6 +108,7 @@ class _Curve:
 class Gam(Engine):
     suits = "A GLM with smoother curves"
     readable = True
+    keeps_directions = True
     libraries = ("glum", "scipy")
 
     def settings(self) -> set[str]:
@@ -292,6 +311,9 @@ def _estimate(terms: list[_Term], task: Task, params: dict[str, Any]) -> _Estima
         by_group = np.maximum(np.bincount(group, freedom), 1e-10)
         spread = _dispersion(task, mean, 1 + freedom.sum())
         if np.abs(by_group - before).max() < SETTLED or step == MAX_STEPS:
+            if rules := _rules(terms, task):
+                # The penalties and standard errors are those of curves that are free
+                model = fitting.fit(blocks, start=start, penalty=penalty / total, rules=rules)
             return _Estimate(
                 float(model.intercept_), model.coef_, spread * inverse, freedom, spread, step
             )
@@ -300,6 +322,22 @@ def _estimate(terms: list[_Term], task: Task, params: dict[str, Any]) -> _Estima
         wanted = spread * by_group / np.maximum(squares, 1e-300)
         # At the upper end, an effect is already as good as removed
         strength = np.clip(wanted, spread / MAX_SD**2, 1e3 * total)
+
+
+def _rules(terms: list[_Term], task: Task) -> Rules | None:
+    """What keeps every held feature to its direction, for the coefficients of all terms."""
+    ends = np.cumsum([term.effects.shape[1] for term in terms])
+    rows, inward = [], np.zeros(ends[-1])
+    for term, end in zip(terms, ends, strict=True):
+        way = task.monotone.get(term.feature)
+        if way is None or term.curve is None or len(term.curve.knots) < 2:
+            continue
+        own = slice(end - term.effects.shape[1], end)
+        rules, inward[own] = term.rules(way)
+        wide = np.zeros((len(rules), ends[-1]))
+        wide[:, own] = rules
+        rows.append(wide)
+    return Rules(np.concatenate(rows), inward) if rows else None
 
 
 def _dispersion(task: Task, mean: np.ndarray, freedom: float) -> float:

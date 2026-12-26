@@ -24,6 +24,7 @@ from modelling_toolkit.models.boosting import (
 )
 from modelling_toolkit.models.encoding import Encoding, Inputs
 from modelling_toolkit.models.engines import Fitted, Task, arguments_of, engine
+from modelling_toolkit.models.monotone import OWN_NAME, held, signs
 from modelling_toolkit.models.objectives import Objective
 
 DEFAULTS = {
@@ -40,6 +41,7 @@ class XGBoost(Boosting):
     suits = "Accuracy on most data"
     libraries = ("xgboost",)
     trees = True
+    keeps_directions = True
     tunable = {
         "learning_rate": (0.03, 0.3),
         "max_depth": (2, 9),
@@ -77,7 +79,7 @@ def unused_by_xgboost(params: dict[str, Any]) -> list[str]:
     """
     import xgboost as xgb
 
-    by_feature = ("monotone_constraints", "interaction_constraints")  # they need the real features
+    by_feature = (OWN_NAME, "interaction_constraints")  # they need the real features
     tried = {name: value for name, value in params.items() if name not in by_feature}
     if not tried:
         return []
@@ -107,6 +109,8 @@ def boost(task: Task, start: np.ndarray | None = None) -> tuple[Any, dict[str, A
         "seed": task.seed,
         **task.params,
     }
+    if held(task):
+        params[OWN_NAME] = tuple(signs(task))
     trees = params.pop("n_estimators", None)
     info = {}
     if trees is None:

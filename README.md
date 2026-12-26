@@ -109,6 +109,7 @@ Every decision can be overridden. `help(LoadData)` lists the options for a step.
 | [Features](docs/features.md) | Find ratios, group comparisons and target averages that improve a model |
 | [Interactions](docs/interactions.md) | Find pairs of features that matter together, with any engine |
 | [Tuning](docs/tuning.md) | Search for better settings than the defaults, with any engine |
+| [One-way effects](docs/monotone.md) | Make sure that raising a feature never lowers the prediction, or never raises it |
 | [Location](docs/spatial.md) | Smooth over latitude and longitude, and get a relativity for each postcode |
 | [Quantiles](docs/quantiles.md) | Predict how large a claim could be, such as its 90th percentile |
 

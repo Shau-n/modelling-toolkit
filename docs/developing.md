@@ -92,6 +92,8 @@ Imports go one way. The last column says which folders each one uses, besides `c
 | `models/private.py` | Engines kept outside the toolkit, and noticing when they are edited | |
 | `models/interactions.py` | What `+ interactions` does: the search for pairs, and their effects | |
 | `models/corrections.py` | Adds interactions to every engine that does not handle them itself | |
+| `models/monotone.py` | Holding features to one direction: reading the option, and trying the finished model | |
+| `models/projection.py` | Corrects engines that cannot keep a direction themselves | |
 | `models/spatial.py` | What `+ spatial` does: a surface over latitude and longitude, for any engine | |
 | `models/tuning.py` | What `+ tuning` does: the search for settings, for any engine | |
 | `models/ridge.py` | The penalised regression that fits the GLM and interactions | |

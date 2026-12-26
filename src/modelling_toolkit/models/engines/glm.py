@@ -29,6 +29,7 @@ from modelling_toolkit.models.interactions import (
     cells,
     describe,
     describe_search,
+    direction_rules,
     divide,
     find_pairs,
     fit_surfaces,
@@ -40,7 +41,7 @@ from modelling_toolkit.models.interactions import (
     shares,
 )
 from modelling_toolkit.models.objectives import Objective
-from modelling_toolkit.models.ridge import Fitting, glum_settings
+from modelling_toolkit.models.ridge import Fitting, Rules, glum_settings
 
 PRIOR_SD = 1.0
 
@@ -49,6 +50,7 @@ PRIOR_SD = 1.0
 class Glm(Engine):
     suits = "A rating table you can explain"
     readable = True
+    keeps_directions = True
     libraries = ("glum",)
     tunable = {"prior_sd": (0.03, 3.0)}
     own_interactions = True
@@ -64,17 +66,19 @@ class Glm(Engine):
 
         blocks, owners, curves = _main_effects(task, quantiles)
         fitting = Fitting(task, prior_sd, params)
-        model = fitting.fit(blocks)
+        places = {name: (owners.tolist().index(name), len(knots)) for name, knots in curves.items()}
+        rules = direction_rules(task.monotone, places, [], len(owners))
+        model = fitting.fit(blocks, rules=rules)
         found: list[Found] = []
         notes, tables = [], []
         if wanted:
             axes = make_axes(task.encoding, curves)
             pairs = named_pairs(wanted, axes)
-            found = _find(task, fitting, blocks, model, axes, pairs)
+            found = _find(task, fitting, blocks, model, axes, pairs, rules)
             notes.append(describe_search(found, chosen=pairs is not None))
         if found:
             sides = [(axes[pair.first], axes[pair.second]) for pair in found]
-            model, surfaces = fit_surfaces(fitting, blocks, sides)
+            model, surfaces = fit_surfaces(fitting, blocks, sides, curves=places)
             tables = [(*pair, effects) for pair, effects in zip(sides, surfaces, strict=True)]
         main = model.coef_[: len(owners)].copy()
         for i, (first, second, effects) in enumerate(tables):
@@ -153,6 +157,7 @@ def _find(
     main,
     axes: dict[str, Axis],
     pairs: list[tuple[str, str]] | None,
+    rules: Rules | None,
 ) -> list[Found]:
     """Search for pairs, starting from main effects fitted without the rows being predicted.
 
@@ -170,7 +175,7 @@ def _find(
         held = folds == fold
         if held.all() or np.ptp(task.target[~held]) == 0:
             return []
-        model = fitting.fit(blocks, held, start=start)
+        model = fitting.fit(blocks, held, start=start, rules=rules)
         rows = np.ones_like(held) if by_time else held
         eta[rows] = (model.intercept_ + x.matvec(model.coef_))[rows]
     return find_pairs(

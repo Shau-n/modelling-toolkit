@@ -24,7 +24,7 @@ import polars as pl
 from modelling_toolkit.core.checks import did_you_mean
 from modelling_toolkit.models.encoding import Encoding, Inputs
 from modelling_toolkit.models.engines import Task
-from modelling_toolkit.models.ridge import Fitting, dispersion
+from modelling_toolkit.models.ridge import Fitting, Rules, dispersion, working
 
 KNOT_QUANTILES = (0.01, 0.1, 0.25, 0.5, 0.75, 0.9, 0.99)
 MAX_PAIRS = 5
@@ -138,24 +138,80 @@ def fit_surfaces(
     sides: list[tuple[Axis, Axis]],
     without: np.ndarray | None = None,
     offset: np.ndarray | None = None,
+    curves: dict[str, tuple[int, int]] | None = None,
 ) -> tuple[Any, list[np.ndarray]]:
-    """Fit pairs together with ``blocks``. Returns the model and a table of effects for each."""
+    """Fit pairs together with ``blocks``. Returns the model and a table of effects for each.
+
+    ``curves`` says where the coefficients of each number's own curve start in ``blocks``, and how
+    many there are, so that a direction is kept by the curve and the pairs together. Without it, the
+    pairs must keep it by themselves.
+    """
     import tabmat
 
     surfaces = [surface(first, second, fitting.task.inputs) for first, second in sides]
     start = sum(block.shape[1] for block in blocks)
+    rules = direction_rules(fitting.task.monotone, curves or {}, sides, start)
     ends = start + np.cumsum([columns.shape[1] for columns in surfaces])
     penalty = np.ones(ends[-1])
     penalty[start:] = (fitting.prior_sd / INTERACTION_SD) ** 2
     model = fitting.fit(
-        [*blocks, *map(tabmat.SparseMatrix, surfaces)], without, penalty=penalty, offset=offset
-    )
+        [*blocks, *map(tabmat.SparseMatrix, surfaces)], without, penalty=penalty, offset=offset,
+        rules=rules,
+    )  # fmt: skip
     tables = []
     for (first, second), end in zip(sides, ends, strict=True):
         effects = model.coef_[start:end].reshape(first.size + 1, second.size + 1)
         tables.append(effects[:-1, :-1])
         start = end
     return model, tables
+
+
+def direction_rules(
+    directions: dict[str, int],
+    curves: dict[str, tuple[int, int]],
+    sides: list[tuple[Axis, Axis]],
+    width: int,
+) -> Rules | None:
+    """What keeps each feature to its direction: from any knot to the next, no step the wrong way.
+
+    That is enough between knots too, because effects are straight there. A feature's step is that
+    of its own curve plus that of every pair it is in, wherever the other feature of the pair is. If
+    it is in several pairs, each must make up for its share of the curve's step. That rules nothing
+    out, because the curve's effect can be moved into the pairs.
+    """
+    sizes = [(first.size + 1) * (second.size + 1) for first, second in sides]
+    total = width + sum(sizes)
+    rows, inward = [], np.zeros(total)
+    for name, way in directions.items():
+        start, count = curves.get(name, (0, 0))
+        steps = np.zeros((max(count - 1, 0), total))
+        steps[np.arange(len(steps)), start + np.arange(len(steps))] = -way
+        steps[np.arange(len(steps)), start + 1 + np.arange(len(steps))] = way
+        shared = [i for i, pair in enumerate(sides) if name in (pair[0].feature, pair[1].feature)]
+        if not shared:
+            rows.append(steps)
+        # Each share of the curve's step has to be at least 1
+        inward[start : start + count] += way * np.arange(count) * max(len(shared), 1)
+        for i in shared:
+            first, second = sides[i]
+            cells = width + sum(sizes[:i]) + np.arange(sizes[i])
+            cells = cells.reshape(first.size + 1, second.size + 1)
+            axis, other = (first, second) if first.feature == name else (second, first)
+            if axis is second:
+                cells = cells.T
+            if axis.knots is None:
+                continue
+            for place in range(len(axis.knots) - 1):
+                if not count:
+                    inward[cells[place + 1]] += way * (place + 1)
+                for column in range(other.size):
+                    row = steps[place] / len(shared) if count else np.zeros(total)
+                    row[cells[place, column]] -= way
+                    row[cells[place + 1, column]] += way
+                    rows.append(row[None])
+    if not any(map(len, rows)):
+        return None
+    return Rules(np.concatenate(rows), inward)
 
 
 def _corners(
@@ -285,18 +341,6 @@ def _is_clear(pair: Found, clear: float) -> bool:
 
 def is_worthwhile(explained: float, error: float, clear: float = CLEAR) -> bool:
     return explained > max(clear * error, WORTHWHILE)
-
-
-def working(task: Task, eta: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """First derivative of the log likelihood for each row, and its information."""
-    target, weight, objective = task.target, task.weight, task.objective
-    mean = objective.inverse_link(eta)
-    if objective.link == "identity":
-        steep = np.ones_like(mean)
-    else:
-        steep = mean if objective.link == "log" else mean * (1 - mean)
-    variance = np.maximum(objective.variance(mean), 1e-12)
-    return weight * (target - mean) * steep / variance, weight * steep**2 / variance
 
 
 def _score(

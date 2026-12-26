@@ -126,6 +126,8 @@ settings, distribution and seed that were compared.
   curves. `iblm` takes the settings of both of its models.
 - **Columns** for one model are chosen with `only` or `without`. To leave a column out of everything, use `exclude` in
   `LoadData`.
+- **Directions** are set with `monotone`, as in `{"BonusMalus": "increasing"}`, so that raising a feature never lowers
+  the prediction. See [One-way effects](monotone.md).
 - **The distribution** is inferred from the target. Set it with `objective`: `poisson`, `gamma`, `tweedie`,
   `gaussian` or `binary`. A target with a few whole numbers, such as 1 to 5, stops and asks for it, because
   it could be classes, ratings or counts.

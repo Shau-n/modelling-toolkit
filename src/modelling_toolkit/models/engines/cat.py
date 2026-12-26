@@ -21,6 +21,7 @@ from modelling_toolkit.models.boosting import (
 )
 from modelling_toolkit.models.encoding import Encoding, Inputs
 from modelling_toolkit.models.engines import Fitted, Task, arguments_of, engine, require
+from modelling_toolkit.models.monotone import OWN_NAME, held
 from modelling_toolkit.models.objectives import Objective
 
 # Tuned on many datasets in "Better by default" (arXiv 2407.04491), except that its tiny penalty on
@@ -45,6 +46,7 @@ class CatBoost(Boosting):
     libraries = ("catboost",)
     extra = "boosting"
     trees = True
+    keeps_directions = True
     tunable = {
         "learning_rate": (0.03, 0.3),
         "max_depth": (3, 9),
@@ -64,6 +66,8 @@ class CatBoost(Boosting):
             "random_seed": task.seed,
             **given,
         }
+        if ways := held(task):
+            params |= {OWN_NAME: ways, "model_shrink_rate": 0}  # or it warns that it did so itself
         trees = params.pop("n_estimators", None)
         quiet = {"allow_writing_files": False, "verbose": False}
         start = _start(task)

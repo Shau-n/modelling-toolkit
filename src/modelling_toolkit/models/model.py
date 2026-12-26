@@ -62,6 +62,11 @@ class Model:
         """Settings chosen by ``+ tuning``, to pass back as ``params``. Empty if none were."""
         return (self.meta.get("tuning") or {}).get("params", {})
 
+    @property
+    def monotone(self) -> dict[str, str]:
+        """The features held to one direction, to pass back as ``monotone``."""
+        return self.meta.get("monotone") or {}
+
     def plot_tuning(self, **options: Unpack[ChartOptions]) -> Chart:
         """Whether ``+ tuning`` helped: every trial against the defaults, and the second check.
 

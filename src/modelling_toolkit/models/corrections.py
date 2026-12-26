@@ -132,11 +132,17 @@ def _learn(
 ) -> list[tuple[Axis, Axis, np.ndarray]]:
     """The effects of all pairs together, given what the engine predicts."""
     _, surfaces = fit_surfaces(Fitting(task, PRIOR_SD, {}), [], sides, without, offset=eta)
-    # What a feature explains by itself is the engine's to find, and it chose not to.
-    return [
-        (first, second, separate(effects, shares(first, second, task))[2])
-        for (first, second), effects in zip(sides, surfaces, strict=True)
-    ]
+    tables = []
+    for (first, second), effects in zip(sides, surfaces, strict=True):
+        ours, theirs, joint = separate(effects, shares(first, second, task))
+        # What a feature explains by itself is the engine's to find, and it chose not to. But a held
+        # feature keeps its part, without which the rest would go both ways.
+        if first.feature in task.monotone:
+            joint = joint + ours[:, None]
+        if second.feature in task.monotone:
+            joint = joint + theirs
+        tables.append((first, second, joint))
+    return tables
 
 
 def _check(

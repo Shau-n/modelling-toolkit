@@ -1,0 +1,33 @@
+# One-way effects: design choices
+
+> **Experimental, and mostly written by AI with limited human review.** Check anything you rely on. See the
+> [warning in the README](../../README.md).
+
+- **Off by default, and set for each feature.** The direction is knowledge that the data cannot supply. Guessing it from
+  the data would hold a model to its own mistakes.
+- **One option for every engine,** in words. The libraries each have their own name and order for it, and
+  a list of 0s and 1s in the wrong order holds the wrong feature without a word.
+- **Every finished model is tried,** because libraries can be wrong. LightGBM's `advanced` method broke its own
+  constraint in 171 of 259 small trials, by up to 0.11 on the log scale. `basic` broke none of 334 and `intermediate`
+  none of 337. `intermediate` was as accurate as `basic` or better on all three datasets, so it is the one used.
+- **The GLM and GAM are solved exactly.** Newton's method with the rules kept in each step, by non-negative least
+  squares. glum's own method adds a large penalty for broken rules instead, and did not settle for the GAM. The answer
+  matches a general solver (SLSQP). The curves have few coefficients, so the rules cost little beside a pass of the
+  data, and a free fit that breaks no rule is returned as it is.
+- **A GAM curve is cubic between knots,** so its slope is held at both ends of each piece and in the middle. The
+  condition is sufficient and slightly stricter than necessary.
+- **EBM is corrected after fitting,** by isotonic regression of the curve. The library can hold it while fitting, but
+  explained 92.4% on Miami house prices against 93.7% this way and 93.9% when free. On workers' compensation it was
+  0.6 points better, and on motor claims there was no clear difference.
+- **IBLM holds both of its parts.** Only the total has to go one way, but trees cannot be told what the GLM
+  already does. So the correction can make the GLM's curve steeper, never flatter. This cost 0.8 points on motor claims.
+- **Networks keep held features out of the layers** and use them only to add up steps, whose size the other features
+  set. So a held feature can still interact with the free ones.
+- **Other engines are corrected when they predict.** This holds for any model at all, which is why it is what your own
+  engines get. Boosting does better with the library's constraint: with three features held on 120,000 motor policies,
+  XGBoost explained 5.2% with its own and 5.0% corrected. On Miami the correction won by 0.7 points, and on workers'
+  compensation it lost by 3.4.
+- **Half of the points for that are quantiles, and half evenly spaced.** With quantiles alone, a feature such as
+  bonus-malus, where most rows share one value, was left with few points, and the same test gave 4.5%.
+- **The boosting defaults do not change.** Deeper trees helped held models on Miami and hurt them on motor claims. Use
+  `+ tuning`, which searches with the directions in place.
