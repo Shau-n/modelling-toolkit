@@ -137,6 +137,9 @@ class Engine:
         known = self.settings()
         return [] if known is None else [name for name in params if name not in set(known)]
 
+    def check_params(self, params: dict[str, Any]) -> None:
+        """Raise ``ValueError`` if the engine cannot be used with these settings at all."""
+
     def fit(self, task: Task) -> Fitted:
         raise NotImplementedError
 
@@ -269,6 +272,7 @@ def check_settings(name: str, params: dict[str, Any]) -> None:
         hint = f" Did you mean {' or '.join(map(repr, owned))}?" if owned else ""
         hint = hint or did_you_mean(unknown, known)
         raise ValueError(f"{name} has no setting called {', '.join(map(repr, unknown))}.{hint}")
+    wrapper.check_params(params)
 
 
 def list_engines() -> pl.DataFrame:

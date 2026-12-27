@@ -92,8 +92,8 @@ def FitModel(
     Args:
         train: the training set from ``SplitData``.
         engine: "xgboost", "lightgbm", "catboost", "glm", "gam", "iblm", "ebm", "kumo",
-            "tabm", "neural_network", "bayesian_network", "mean" for a model with no factors, or
-            one of your own (docs/engines.md).
+            "tabicl", "tabfm", "tabm", "neural_network", "bayesian_network", "mean" for a model with
+            no factors, or one of your own (docs/engines.md).
             Add " + features", as in "glm + features", to find features that improve it, and
             " + interactions" to find pairs of features that matter together, and " + spatial" to
             map what is left by latitude and longitude. " + tails" corrects the ends of features and
