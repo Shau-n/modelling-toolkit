@@ -24,6 +24,10 @@ if TYPE_CHECKING:
 
 _STEPS = 200  # times to work out chances of several endings, and averages, from
 _AT_ONCE = 5_000_000
+_NO_RATIOS = (
+    "{} has no ratio for each level. Use rate_model(), whose plot() and plot_effect(feature, data) "
+    "show what it learned."
+)
 
 
 class SurvivalModel:
@@ -44,6 +48,15 @@ class SurvivalModel:
         self.causes: list[str] = meta["causes"]
         self._state = state
         self._train = train
+
+    @classmethod
+    def of(
+        cls, terms: pl.DataFrame, meta: dict[str, Any], hazards: list[Hazard], train: Dataset
+    ) -> SurvivalModel:
+        """A model that has just been fitted, and is not kept."""
+        model = cls("", meta, terms, b"", train)
+        model.__dict__["hazards"] = hazards
+        return model
 
     @cached_property
     def hazards(self) -> list[Hazard]:
@@ -132,23 +145,25 @@ class SurvivalModel:
             {"mean": np.concatenate(means), "half_by": np.concatenate(halves)}
         ).with_columns(pl.col("half_by").fill_nan(None))
 
-    def expected_endings(
-        self, frame: pl.DataFrame, start: np.ndarray, stop: np.ndarray, cause: int
+    def total_hazard(
+        self, frame: pl.DataFrame, times: np.ndarray, causes: Sequence[int], counting: bool = True
     ) -> np.ndarray:
-        """How many times each row would be expected to end between two times, if it could repeat.
+        """The hazard from the start to each time, for some endings together. For testing.
 
-        This is the cumulative hazard. Its total matches the actual number of endings if the model
-        is right, whatever is still going, which is what makes actual vs expected work.
+        ``times`` is rows by times. What builds up between two times is how often a row would be
+        expected to end if it could repeat. Its total matches the actual number of endings if the
+        model is right, whatever is still going, which is what makes actual vs expected work.
         """
-        hazard = self.hazards[cause - 1]
-        between = np.column_stack([start, stop])
-        parts = []
-        step = max(1, _AT_ONCE // 50)
-        for low in range(0, max(frame.height, 1), step):
-            scored = hazard.score(frame[low : low + step])
-            total = hazard.cumulative(scored, between[low : low + step])
-            parts.append(total[:, 1] - total[:, 0])
-        return np.concatenate(parts)
+        total = np.zeros((frame.height, times.shape[1]))
+        step = max(1, _AT_ONCE // times.shape[1])
+        for low in range(0, frame.height, step):
+            rows = slice(low, low + step)
+            for cause in causes:
+                hazard = self.hazards[cause - 1]
+                total[rows] += hazard.cumulative(
+                    hazard.score(frame[rows]), times[rows], counting=counting
+                )
+        return total
 
     def rate_model(self, cause: str | None = None) -> Model:
         """The engine's own model of the rate of ending, for its importance and effects.
@@ -163,6 +178,19 @@ class SurvivalModel:
         if "cause" in terms.columns:
             terms = terms.filter(pl.col("cause") == cause).drop("cause")
         return Model(self.fingerprint, engine[0], terms, engine[1])
+
+    def effects(self, cause: str | None = None) -> pl.DataFrame:
+        """What each feature does, in terms that can be set side by side.
+
+        A category has each level against its most common one. A number has its 90th percentile
+        against its 10th. The ratios are those of ``terms``. A feature in ``varies`` has a row for
+        each period, ``from`` and ``to``.
+        """
+        rows = self.meta["details"][self.causes[cause_or_only(cause, self.causes) - 1]]
+        if "effects" not in rows:
+            raise ValueError(_NO_RATIOS.format(self.engine))
+        table = pl.DataFrame(rows["effects"], infer_schema_length=None)
+        return table.with_columns(pl.col("from", "to").cast(pl.Float64))
 
     def changes(self, cause: str | None = None) -> pl.DataFrame:
         """Whether each feature's effect changes over time, which a hazard ratio cannot show.
@@ -182,34 +210,53 @@ class SurvivalModel:
         """A feature's hazard ratio in each period of time, with the other effects held.
 
         A number is compared at its 90th percentile against its 10th. A category has its three
-        most common levels against the usual one. Only for "cox".
+        most common levels against the usual one. A feature in ``varies`` has the effects that the
+        model uses, and any other is fitted again to the endings of each period. Only for "cox".
         """
         from modelling_toolkit.survival.changes import effect_over_time
 
         number = cause_or_only(cause, self.causes)
-        self._check_cox(feature)
+        if self.engine != "cox":
+            raise ValueError('This is only for a "cox" model.')
+        expect_columns([feature], self.features)
+        varies = self.meta["params"].get("varies") or []
+        if feature in varies:
+            return (
+                self.effects(cause)
+                .filter(pl.col("feature") == feature)
+                .select(
+                    "from", "to", "compares", pl.col("ratio").alias("hazard_ratio"), "low", "high"
+                )
+            )
+        if varies or feature not in self.terms["feature"]:
+            raise ValueError(
+                f"{feature} is held steady while others vary, or has a baseline of its own. Use a "
+                "model without varies= to see how it changes."
+            )
         return effect_over_time(self, self._train, feature, number, periods)
 
     # --- Charts. The options are those of every chart: see docs/charts.md ---
 
     def plot(self, cause: str | None = None, **options: Unpack[ChartOptions]) -> Chart:
-        """What each feature does, with a range for each level. Only for "cox" and the curves."""
-        from modelling_toolkit.survival.plot import plot_terms
+        """Chart ``effects``: what each feature does, strongest first. Not for other engines."""
+        from modelling_toolkit.survival.plot import plot_effects
 
         number = cause_or_only(cause, self.causes)
-        return plot_terms(self, self._own_terms(number), self.causes[number - 1], options=options)
+        return plot_effects(self, self.effects(cause), self.causes[number - 1], options=options)
 
     def plot_effect(
         self, feature: str, cause: str | None = None, **options: Unpack[ChartOptions]
     ) -> Chart:
-        """What one feature does, level by level. Only for "cox" and the curves."""
-        from modelling_toolkit.survival.plot import plot_effect
+        """What one feature does at every level. Only for "cox" and the curves."""
+        from modelling_toolkit.survival.plot import draw_effect
 
         number = cause_or_only(cause, self.causes)
         terms = self._own_terms(number)
         expect_columns([feature], terms["feature"].unique().to_list())
+        if feature in (self.meta["params"].get("varies") or []):
+            raise ValueError(f"{feature} changes over time, so use plot_over_time({feature!r}).")
         terms = terms.filter(pl.col("feature") == feature)
-        return plot_effect(self, terms, feature, self.causes[number - 1], options=options)
+        return draw_effect(self, terms, feature, self.causes[number - 1], options)
 
     def plot_over_time(
         self, feature: str, cause: str | None = None, periods: int = 4,
@@ -252,22 +299,19 @@ class SurvivalModel:
         )
         return plot_rows(self, table, names, cause, options=options)
 
+    @cached_property
+    def baseline(self) -> list[Hazard]:
+        """What tests measure against: one hazard for each ending, the same for every row."""
+        return [read_hazard(saved) for saved in self.meta["baseline"]]
+
     # --- Inside ---
 
     def _own_terms(self, cause: int) -> pl.DataFrame:
         if "std_error" not in self.terms.columns:
-            raise ValueError(
-                f"{self.engine} has no ratio for each level. Use rate_model(), whose plot() and "
-                "plot_effect(feature, data) show what it learned."
-            )
+            raise ValueError(_NO_RATIOS.format(self.engine))
         if "cause" not in self.terms.columns:
             return self.terms
         return self.terms.filter(pl.col("cause") == self.causes[cause - 1]).drop("cause")
-
-    def _check_cox(self, feature: str) -> None:
-        if self.engine != "cox" or self.meta["params"].get("varies"):
-            raise ValueError('This is only for a "cox" model without varies=.')
-        expect_columns([feature], self.terms["feature"].unique().to_list())
 
     def _passed(self, frame: pl.DataFrame, passed: str | float | None) -> np.ndarray:
         if isinstance(passed, str):
@@ -314,7 +358,7 @@ class SurvivalModel:
         elif len(self.causes) == 1:
             found = -np.expm1(-totals[0])
         else:
-            found = _share_out(totals, cause)[:, np.searchsorted(grid, times)]
+            found = share_out(totals, cause)[:, np.searchsorted(grid, times)]
         return np.where(already[:, None] + times > self.last * (1 + 1e-9), np.nan, found)
 
     def __repr__(self) -> str:
@@ -345,7 +389,8 @@ class SurvivalModel:
         )
         best = sure.sort("z", descending=True).unique("feature", keep="first", maintain_order=True)
         return ", ".join(
-            f"{row['feature']} {row['level']} {row[ratio]:.2f} ({row['low']:.2f} to {row['high']:.2f})"
+            f"{row['feature']} {row['level']} {row[ratio]:.2f} "
+            f"({row['low']:.2f} to {row['high']:.2f})"
             for row in best.head(3).iter_rows(named=True)
         ) or None  # fmt: skip
 
@@ -367,7 +412,7 @@ def _describe(details: dict[str, Any], engine: str) -> str:
     return ""
 
 
-def _share_out(totals: list[np.ndarray], cause: int) -> np.ndarray:
+def share_out(totals: list[np.ndarray], cause: int) -> np.ndarray:
     """The chance of one ending by each time, when the others can come first."""
     everything = sum(totals)
     going = np.exp(-everything)

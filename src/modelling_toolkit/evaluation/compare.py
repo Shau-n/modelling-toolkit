@@ -68,7 +68,7 @@ def CompareModels(
         force: ignore the cache.
     """
     expect_dataset(train, "CompareModels")
-    specifications = _specify(models)
+    specifications = read_models(models)
     if train.roles.target is None:
         raise ValueError("The data has no target. Pass target= to LoadData.")
     if train.stage in ("test", "holdout"):
@@ -315,8 +315,12 @@ class Comparison:
             overall=overall, source=self._source(), options=options,
         )  # fmt: skip
 
+    @property
+    def _size(self) -> str:
+        return self.meta.get("size") or f"{self.frame.height:,} rows"
+
     def _source(self) -> str:
-        return f"Data: {self.meta['name']}, {self.frame.height:,} rows not used in fitting"
+        return f"Data: {self.meta['name']}, {self._size} not used in fitting"
 
     def _pair(self, first: str | None, second: str | None) -> tuple[str, str]:
         ranked = self.table["model"].to_list()
@@ -390,7 +394,7 @@ class Comparison:
         source = f" by {meta['column']}" if meta["column"] else " at random"
         lines = [
             f"Comparison on {meta['name']!r}: {self.objective.name} deviance, "
-            f"{self.frame.height:,} rows, {meta['folds']} folds{source}, "
+            f"{self._size}, {meta['folds']} folds{source}, "
             f"fitted on {meta['system']}"
         ]
         lines += [_line(row) for row in self.table.iter_rows(named=True)]
@@ -488,13 +492,16 @@ class _Prepared:
         return table, meta
 
 
-def _specify(models: Sequence[str] | Mapping[str, Specification]) -> dict[str, tuple[str, dict]]:
+def read_models(
+    models: Sequence[str] | Mapping[str, Specification], read: Callable = read_specification
+) -> dict[str, tuple[str, dict]]:
+    """The engine and params behind each name, checked by ``read``, with the baseline first."""
     if isinstance(models, str):
         models = [models]
     if not isinstance(models, Mapping):
         models = {name: name for name in models}
     chosen = {
-        name: read_specification(*((item, None) if isinstance(item, str) else item))
+        name: read(*((item, None) if isinstance(item, str) else item))
         for name, item in models.items()
     }
     if chosen.get(BASELINE, (BASELINE, {})) != (BASELINE, {}):

@@ -105,8 +105,8 @@ def MakeLifetimes(
     clash = [n for n in (TIME, ENDED, ENTRY_NAME) if n in frame.columns and n not in used]
     if clash:
         raise ValueError(
-            f"The data has other columns called {', '.join(clash)}. Rename them, because the result "
-            "uses those names."
+            f"The data has other columns called {', '.join(clash)}. Rename them, because the "
+            "result uses those names."
         )
     rest = frame.drop(set(used)).with_row_index("_row")
     table = measured.join(rest, on="_row", maintain_order="left").drop("_row")

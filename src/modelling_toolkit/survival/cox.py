@@ -30,8 +30,12 @@ class RiskSets:
     """
 
     def __init__(
-        self, entry: np.ndarray, stop: np.ndarray, ended: np.ndarray, strata: np.ndarray | None = None
-    ) -> None:  # fmt: skip
+        self,
+        entry: np.ndarray,
+        stop: np.ndarray,
+        ended: np.ndarray,
+        strata: np.ndarray | None = None,
+    ) -> None:
         self.ended = ended
         strata = np.zeros(len(stop), dtype=int) if strata is None else strata
         values, place = np.unique(np.concatenate([entry, stop]), return_inverse=True)
@@ -80,6 +84,14 @@ class RiskSets:
     def baseline(self, weight: np.ndarray) -> np.ndarray:
         """How much the cumulative hazard of a row with weight 1 rises at each time."""
         return np.bincount(self.order, 1 / self.denominators(weight), len(self))
+
+    def counted(self, weight: np.ndarray) -> np.ndarray:
+        """The rises for which all rows together are expected to end as often as they did.
+
+        ``baseline`` is higher where many end at one time, because it lets each of them leave
+        before the next. It is right for a chance, and this is right for a count.
+        """
+        return self.count / self.at_risk(weight)
 
     def passed(self, rises: np.ndarray) -> np.ndarray:
         """The total of ``rises`` over the times that each row is at risk."""
@@ -332,7 +344,7 @@ def fit_frailty(
     base = endings - hazard.sum()
     fit, log_variance, before = alone, np.log(0.5), -np.inf
     for _ in range(most):
-        found = minimize_scalar(lambda v: -marginal(v, hazard), bounds=(-12, 4), method="bounded",
+        found = minimize_scalar(lambda v, h=hazard: -marginal(v, h), bounds=(-12, 4), method="bounded",
                                 options={"xatol": 1e-6})  # fmt: skip
         log_variance = float(found.x)
         shape = np.exp(-log_variance)

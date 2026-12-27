@@ -69,13 +69,7 @@ def EvaluateModel(
         raise ValueError(f"The data has no {model.target} column to compare with.")
     if model.exposure is not None and model.exposure not in data.columns:
         raise ValueError(f"The data has no {model.exposure} column.")
-    if data.stage == "holdout":
-        if not final:
-            raise ValueError(
-                "This is the holdout set, meant for one last check. Compare models on the test "
-                "set, or pass final=True to go ahead."
-            )
-        _record_holdout_use(model, data)
+    check_holdout(model, data, final)
     quantiles = isinstance(model, QuantileModel)
     evaluation = QuantileEvaluation(model, data) if quantiles else Evaluation(model, data)
     announce(repr(evaluation))
@@ -616,7 +610,15 @@ def _calendar_groups(dates: pl.Series) -> pl.Series:
     return grouped
 
 
-def _record_holdout_use(model: Model, data: Dataset) -> None:
+def check_holdout(model: Any, data: Dataset, final: bool) -> None:
+    """Stop unless the holdout set is meant to be used, and record each use of it."""
+    if data.stage != "holdout":
+        return
+    if not final:
+        raise ValueError(
+            "This is the holdout set, meant for one last check. Compare models on the test set, or "
+            "pass final=True to go ahead."
+        )
     path = settings.cache_dir / HOLDOUT_LOG
     entry = {
         "at": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),

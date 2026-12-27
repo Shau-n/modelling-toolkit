@@ -162,6 +162,46 @@ class Design:
             pl.Series("high", np.exp(middle + Z * error)),
         )  # fmt: skip
 
+    def compare(
+        self, frame: pl.DataFrame, effects: np.ndarray, covariance: np.ndarray
+    ) -> pl.DataFrame:
+        """Each feature in terms that can be set side by side: feature, compares, ratio and range.
+
+        A category has each level against the most common one. A number has its 90th percentile
+        against its 10th, so that a scale in dollars does not look weaker than one in thousands.
+        """
+        rows, contrasts = [], []
+        for name in self.encoding.numeric:
+            values = frame[name].cast(pl.Float64)
+            low, high = ends_of(values)
+            if low == high:
+                continue
+            pair = pl.concat([frame[:1], frame[:1]]).with_columns(pl.Series(name, [low, high]))
+            low_row, high_row = self.columns(encode(pair, self.encoding)[0]).toarray()
+            rows.append((name, f"{high:.4g} against {low:.4g}", True))
+            contrasts.append(high_row - low_row)
+        start = sum(owner in self.encoding.numeric for owner in self.owners)
+        for name, learned in self.encoding.categorical.items():
+            levels = [*learned["levels"], *([MISSING] if learned["missing"] else [])]
+            base = self.base[name]
+            for i in np.argsort(-np.array(self.shares[name][: len(levels)]), kind="stable"):
+                if i != base:
+                    rows.append((name, f"{levels[i]} against {levels[base]}", False))
+                    contrasts.append(np.eye(1, len(effects), start + i)[0]
+                                     - np.eye(1, len(effects), start + base)[0])  # fmt: skip
+            start += len(levels)
+        table = pl.DataFrame(
+            rows,
+            {"feature": pl.String, "compares": pl.String, "is_number": pl.Boolean},
+            orient="row",
+        )
+        contrasts = np.array(contrasts).reshape(-1, len(effects))
+        middle = contrasts @ effects
+        error = np.sqrt(np.maximum(np.einsum("ij,jk,ik->i", contrasts, covariance, contrasts), 0))
+        return table.with_columns(
+            ratio=np.exp(middle), low=np.exp(middle - Z * error), high=np.exp(middle + Z * error)
+        )
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "numeric": self.encoding.numeric, "categorical": self.encoding.categorical,
@@ -175,6 +215,13 @@ class Design:
         encoding = Encoding(saved.pop("numeric"), saved.pop("categorical"))
         saved["straight"] = {name: tuple(pair) for name, pair in saved["straight"].items()}
         return cls(encoding, **saved)
+
+
+def ends_of(values: pl.Series) -> tuple[float, float]:
+    """The 10th and 90th percentiles, or the lowest and highest value if those are the same."""
+    known = values.drop_nulls().drop_nans().to_numpy()
+    low, high = np.quantile(known, (0.1, 0.9), method="nearest")
+    return (float(low), float(high)) if low < high else (float(known.min()), float(known.max()))
 
 
 def _shares(place: np.ndarray, weight: np.ndarray, size: int) -> list[float]:

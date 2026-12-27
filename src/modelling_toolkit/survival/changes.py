@@ -12,7 +12,7 @@ from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.models.encoding import encode
 from modelling_toolkit.models.interactions import MISSING
 from modelling_toolkit.survival.cox import RiskSets, fit_cox
-from modelling_toolkit.survival.design import Z
+from modelling_toolkit.survival.design import Z, ends_of
 from modelling_toolkit.survival.hazards import strata_names
 from modelling_toolkit.survival.lives import cut_evenly, read_lives
 
@@ -20,7 +20,6 @@ if TYPE_CHECKING:
     from modelling_toolkit.survival.model import SurvivalModel
 
 _LEVELS = 3
-_ENDS = (0.1, 0.9)
 
 
 def effect_over_time(
@@ -73,12 +72,10 @@ def effect_over_time(
 def _contrasts(design, inputs, feature: str) -> tuple[list[str], sparse.csr_matrix]:
     if feature in inputs.numeric:
         values = inputs.numeric[feature]
-        low, high = np.nanquantile(values, _ENDS)
-        if low == high:
-            low, high = np.nanmin(values), np.nanmax(values)
+        low, high = ends_of(pl.Series(values))
         filled = np.where(np.isnan(values), design.encoding.numeric[feature]["median"], values)
         column = (filled - low) / (high - low)
-        return [f"{high:g} against {low:g}"], sparse.csr_matrix(column[:, None])
+        return [f"{high:.4g} against {low:.4g}"], sparse.csr_matrix(column[:, None])
     learned = design.encoding.categorical[feature]
     names = [*learned["levels"], *([MISSING] if learned["missing"] else [])]
     base, shares = design.base[feature], design.shares[feature]

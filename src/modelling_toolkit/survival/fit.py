@@ -15,7 +15,7 @@ from modelling_toolkit.core.checks import did_you_mean, expect_columns, expect_d
 from modelling_toolkit.core.dataset import Dataset, Exclusion, Roles
 from modelling_toolkit.core.settings import announce, settings
 from modelling_toolkit.models.engines import libraries_for, read_specification
-from modelling_toolkit.models.fit import choose_columns, fit_dataset
+from modelling_toolkit.models.fit import choose_columns, describe_fit, fit_dataset
 from modelling_toolkit.models.model import Model
 from modelling_toolkit.survival.accelerated import CURVES, fit_accelerated
 from modelling_toolkit.survival.cox import (
@@ -26,7 +26,7 @@ from modelling_toolkit.survival.cox import (
     test_changes,
 )
 from modelling_toolkit.survival.design import Design
-from modelling_toolkit.survival.hazards import PASSED, Hazard, Smooth, Stepped, strata_names
+from modelling_toolkit.survival.hazards import PASSED, Hazard, Smooth, Stepped, Steps, strata_names
 from modelling_toolkit.survival.lives import Lives, cut_evenly, cut_lives, read_lives
 from modelling_toolkit.survival.model import SurvivalModel
 
@@ -45,6 +45,7 @@ _PERIODS = 4  # for effects that change with time
 _ENDS_IN_PERIOD = 20
 _FEWEST_ENDS = 10
 _NOTABLE = 0.05
+_LEAST_KEPT = 0.9  # of the effects, after the shrinkage that new rows will show
 
 
 def FitSurvival(
@@ -84,6 +85,7 @@ def FitSurvival(
     def compute() -> tuple[pl.DataFrame, dict[str, Any], bytes]:
         lives, frame = read_lives(train, "FitSurvival")
         terms, meta, hazards = fit_lives(train, lives, frame, engine, params, seed)
+        meta["record"] = describe_fit(train, params, seed, libraries)
         return terms, meta, json.dumps([hazard.to_dict() for hazard in hazards]).encode()
 
     libraries = LIBRARIES if engine in OWN else (*LIBRARIES, *libraries_for(engine, params))
@@ -94,6 +96,7 @@ def FitSurvival(
     )  # fmt: skip
     terms = artefact.frame if artefact.frame is not None else read_frame(artefact.path)
     model = SurvivalModel(artefact.key, artefact.meta, terms, artefact.blob, train)
+    model.meta["record"]["data"] = f"{train.name} ({train.stage})"
     announce(f"{'Reloaded from cache' if artefact.hit else 'Fitted'}: {model!r}")
     return model
 
@@ -210,7 +213,7 @@ def _fit_cox(
     if varies:
         if unknown := [name for name in varies if name not in design.owners]:
             raise ValueError(f"varies= names {', '.join(unknown)}, which the model does not use.")
-        return _fit_varying(lives, cause, design, x, layers, names, strata, varies, params)
+        return _fit_varying(lives, frame, cause, design, x, layers, names, strata, varies, params)
     sets = _risk_sets(lives, cause, layers)
     nothing = np.zeros(len(lives.stop))
     details: dict[str, Any] = {}
@@ -239,13 +242,18 @@ def _fit_cox(
         "log_likelihood": fit.log_likelihood, "without_factors": fit.without,
         "steps": fit.steps,
     }  # fmt: skip
+    # The prior makes each effect count as less than one.
+    size = len(design.owners) - prior * float(np.trace(fit.covariance))
+    _note_size(size, fit.log_likelihood - fit.without, notes)
     trend = _trend(sets)
     if np.ptp(trend) > 0:
         tests = test_changes(sets, x, fit, offset, design.owners, trend, prior)
         rows = [{"feature": name, "statistic": s, "freedom": k,
-                 "p_value": float(chi2.sf(s, k)) if k else None} for name, s, k in tests]  # fmt: skip
+                 "p_value": float(chi2.sf(s, k)) if k else None}
+                for name, s, k in tests]  # fmt: skip
         details["changes"] = rows
         _note_changes(rows[1:], varies, notes)
+    details["effects"] = _compare(design, frame, fit.effects, covariance)
     weight = np.exp(x @ fit.effects)
     steps = _steps(sets, weight * np.exp(offset))
     saved = None
@@ -269,6 +277,16 @@ def _trend(sets: RiskSets) -> np.ndarray:
     return trend - np.average(trend, weights=sets.count)
 
 
+def _note_size(size: float, gain: float, notes: list[str]) -> None:
+    """Say if there is too little data for the number of effects (Riley and others, 2019)."""
+    kept = 1 - size / (2 * gain) if gain > 0 else 0.0
+    if kept < _LEAST_KEPT:
+        notes.append(
+            f"There are few endings for {size:.0f} effects, so about {min(1 - kept, 1):.0%} of "
+            "what they explain may be noise. Use fewer features, or a smaller prior_sd."
+        )
+
+
 def _note_changes(rows: list[dict[str, Any]], varies: list[str], notes: list[str]) -> None:
     level = 1 - (1 - _NOTABLE) ** (1 / max(len(rows), 1))
     clear = [
@@ -276,15 +294,15 @@ def _note_changes(rows: list[dict[str, Any]], varies: list[str], notes: list[str
     ]
     if clear:
         notes.append(
-            f"The effect of {', '.join(clear[:4])}{' and others' if len(clear) > 4 else ''} changes "
-            f"over time, so its hazard ratio is only an average. See plot_over_time({clear[0]!r}). "
+            f"The effect of {', '.join(clear[:4])}{' and others' if len(clear) > 4 else ''} "
+            f"changes over time, so its hazard ratio is only an average. See plot_over_time({clear[0]!r}). "
             f'If it matters, pass params={{"varies": {clear[:4]}}}, or strata= to drop the ratio.'
         )
 
 
 def _fit_varying(
-    lives: Lives, cause: int, design: Design, x: sparse.csr_matrix, layers: np.ndarray | None,
-    names: list[str] | None, strata: list[str], varies: list[str], params: dict[str, Any],
+    lives: Lives, frame: pl.DataFrame, cause: int, design: Design, x: sparse.csr_matrix,
+    layers: np.ndarray | None, names: list[str] | None, strata: list[str], varies: list[str], params: dict[str, Any],
 ) -> tuple[pl.DataFrame, Hazard, dict[str, Any]]:  # fmt: skip
     """Give each feature in ``varies`` an effect of its own in each period."""
     times = lives.stop[lives.cause == cause]
@@ -308,14 +326,20 @@ def _fit_varying(
     if lives.subject is not None:
         covariance = robust_covariance(sets, columns, fit, np.zeros(len(pieces.row)), subject)
     effects = np.zeros((bands, size))
-    tables = []
+    tables, compared = [], []
     edges = [0.0, *cuts, float(lives.stop.max())]
     for b in range(bands):
         back = np.zeros((size, columns.shape[1]))
         back[np.arange(size), np.arange(size)] = ~moves
         back[np.flatnonzero(moves), size + b * moves.sum() + np.arange(moves.sum())] = 1
         effects[b] = back @ fit.effects
-        table = design.table(effects[b], back @ covariance @ back.T, "hazard_ratio")
+        spread = back @ covariance @ back.T
+        table = design.table(effects[b], spread, "hazard_ratio")
+        for row in _compare(design, frame, effects[b], spread):
+            if row["feature"] in varies:
+                compared.append(row | {"from": edges[b], "to": edges[b + 1]})
+            elif b == 0:
+                compared.append(row)
         period = f"{edges[b]:.4g} to {edges[b + 1]:.4g}"
         changes = pl.col("feature").is_in(varies)
         if b == 0:
@@ -325,12 +349,20 @@ def _fit_varying(
     hazard = Stepped(cuts, _steps(sets, weight), design, effects,
                      strata=(strata, names) if strata else None)  # fmt: skip
     details = {"log_likelihood": fit.log_likelihood, "without_factors": fit.without,
-               "steps": fit.steps}  # fmt: skip
+               "steps": fit.steps, "effects": compared}  # fmt: skip
     order = {name: i for i, name in enumerate(dict.fromkeys(design.owners))}
     terms = pl.concat(tables).sort(
         pl.col("feature").replace_strict(order, return_dtype=pl.Int64), maintain_order=True
     )
     return terms, hazard, details
+
+
+def _compare(
+    design: Design, frame: pl.DataFrame, effects: np.ndarray, covariance: np.ndarray
+) -> list[dict[str, Any]]:
+    """``Design.compare`` as rows, with the period that each holds for if it is not all of them."""
+    table = design.compare(frame, effects, covariance)
+    return [row | {"from": None, "to": None} for row in table.iter_rows(named=True)]
 
 
 def _design(
@@ -357,13 +389,15 @@ def _risk_sets(lives: Lives, cause: int, layers: np.ndarray | None = None) -> Ri
     return RiskSets(lives.entry, lives.stop, lives.cause == cause, layers)
 
 
-def _steps(sets: RiskSets, weight: np.ndarray | None) -> list[tuple[np.ndarray, np.ndarray]]:
-    """The baseline's running total in each stratum."""
-    rises = sets.baseline(np.ones(len(sets.ended)) if weight is None else weight)
+def _steps(sets: RiskSets, weight: np.ndarray | None) -> list[Steps]:
+    """The baseline in each stratum."""
+    weight = np.ones(len(sets.ended)) if weight is None else weight
+    rises, counted = sets.baseline(weight), sets.counted(weight)
     found = []
     for s in range(int(sets.strata.max(initial=0)) + 1):
         inside = sets.strata == s
-        found.append((sets.times[inside], np.cumsum(rises[inside])))
+        found.append(Steps(sets.times[inside], np.cumsum(rises[inside]),
+                           np.cumsum(counted[inside])))  # fmt: skip
     return found
 
 
@@ -380,8 +414,10 @@ def _fit_curve(
     )
     effects = fit.effects[1:]
     sigma = float(np.exp(fit.log_sigma))
+    size = np.linalg.matrix_rank(fit.covariance) + 2
     details = {"log_likelihood": fit.log_likelihood, "sigma": sigma,
-               "aic": 2 * (np.linalg.matrix_rank(fit.covariance) + 2) - 2 * fit.log_likelihood}  # fmt: skip
+               "aic": 2 * size - 2 * fit.log_likelihood}  # fmt: skip
+    details["effects"] = _compare(design, frame, effects, fit.covariance)
     hazard = Smooth(curve, design, fit.effects, sigma)
     return design.table(effects, fit.covariance, "time_ratio"), hazard, details
 

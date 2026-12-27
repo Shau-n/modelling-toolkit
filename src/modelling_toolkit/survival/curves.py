@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from contextlib import suppress
 from typing import TYPE_CHECKING, Any, Unpack
 
 import numpy as np
@@ -133,6 +134,22 @@ class SurvivalCurve:
         parts = [self._labelled(name, s.quantiles(shares)) for name, s in self._steps.items()]
         return pl.concat(parts)
 
+    def mean_time(self, within: float | None = None) -> pl.DataFrame:
+        """How long each group lasts on average, counting at most ``within``, with its range.
+
+        This is the area under the curve. Groups can be compared by it whatever the shape of their
+        curves, unlike with a hazard ratio. The default is the last time that every group was
+        watched.
+        """
+        reach = min(steps.last for steps in self._steps.values())
+        within = reach if within is None else float(within)
+        if not 0 < within <= reach:
+            raise ValueError(
+                f"within must be above zero, and at most {reach:.4g}, where a group ends."
+            )
+        parts = [self._labelled(name, s.mean_time(within)) for name, s in self._steps.items()]
+        return pl.concat(parts)
+
     def compare(self, cause: str | None = None) -> pl.DataFrame:
         """Whether groups end at different rates: actual endings against those if all were alike.
 
@@ -232,10 +249,8 @@ def _in_order(groups: list[str]) -> list[str]:
         return float(name.split(" to ")[0])
 
     named = [g for g in groups if g != MISSING]
-    try:
+    with suppress(ValueError):
         named = sorted(named, key=first)
-    except ValueError:
-        pass
     return [*named, *(g for g in groups if g == MISSING)]
 
 
@@ -299,8 +314,10 @@ class Steps:
         value, low, high = self.ranges(cause)
         ended = self.ended.sum(axis=0) if cause is None else self.ended[cause - 1]
         name = "going" if cause is None else "chance"
-        table = pl.DataFrame({"time": self.times, "at_risk": self.at_risk.astype(int),
-                              "ended": ended.astype(int), name: value, "low": low, "high": high})  # fmt: skip
+        table = pl.DataFrame({
+            "time": self.times, "at_risk": self.at_risk.astype(int), "ended": ended.astype(int),
+            name: value, "low": low, "high": high,
+        })  # fmt: skip
         return table if cause is None else table.filter(pl.col("ended") > 0)
 
     def at(self, times: np.ndarray, cause: int | None) -> pl.DataFrame:
@@ -313,6 +330,17 @@ class Steps:
         return pl.DataFrame({"time": times, name: value, "low": low, "high": high}).with_columns(
             pl.exclude("time").fill_nan(None)
         )
+
+    def mean_time(self, within: float) -> pl.DataFrame:
+        inside = self.times < within
+        edges = np.concatenate([[0.0], self.times[inside], [within]])
+        levels = np.concatenate([[1.0], self.going[inside]])
+        areas = levels * np.diff(edges)
+        mean = float(areas.sum())
+        ahead = np.cumsum(areas[::-1])[::-1][1:]  # the area after each time
+        margin = _Z * float(np.sqrt((ahead**2 * self._rise[inside]).sum()))
+        return pl.DataFrame({"within": [within], "mean": [mean], "low": [max(mean - margin, 0.0)],
+                             "high": [min(mean + margin, within)]})  # fmt: skip
 
     def quantiles(self, shares: np.ndarray) -> pl.DataFrame:
         value, low, high = self.ranges(None)

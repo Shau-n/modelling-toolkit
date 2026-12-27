@@ -24,7 +24,9 @@ from modelling_toolkit.models.quantiles import FitQuantiles, QuantileModel
 from modelling_toolkit.reserving.estimate import EstimateReserves, Reserves
 from modelling_toolkit.reserving.triangles import MakeTriangles, Triangles
 from modelling_toolkit.severity.fit import FitSeverity, Severity
+from modelling_toolkit.survival.compare import CompareSurvival
 from modelling_toolkit.survival.curves import EstimateSurvival, SurvivalCurve
+from modelling_toolkit.survival.evaluate import EvaluateSurvival, SurvivalEvaluation
 from modelling_toolkit.survival.fit import FitSurvival
 from modelling_toolkit.survival.lifetimes import MakeLifetimes
 from modelling_toolkit.survival.model import SurvivalModel
@@ -37,11 +39,13 @@ __all__ = [
     "ChangeEffect",
     "CleanData",
     "CompareModels",
+    "CompareSurvival",
     "Comparison",
     "Dataset",
     "EstimateReserves",
     "EstimateSurvival",
     "EvaluateModel",
+    "EvaluateSurvival",
     "Evaluation",
     "FitModel",
     "FitQuantiles",
@@ -62,6 +66,7 @@ __all__ = [
     "SplitData",
     "SuggestCauses",
     "SurvivalCurve",
+    "SurvivalEvaluation",
     "SurvivalModel",
     "Triangles",
     "cache_info",

@@ -57,8 +57,8 @@ def read_lives(
     roles = data.roles
     if roles.target is None or roles.exposure is None:
         raise ValueError(
-            f"{step} needs to know how each row ended and how long it lasted. Use MakeLifetimes, or "
-            'LoadData(source, target="<ended>", exposure="<time>").'
+            f"{step} needs to know how each row ended and how long it lasted. Use MakeLifetimes, "
+            'or LoadData(source, target="<ended>", exposure="<time>").'
         )
     frame = data.frame
     frame = frame.filter(
@@ -93,8 +93,8 @@ def _read_causes(target: pl.Series, known: list[str] | None) -> tuple[np.ndarray
     if target.dtype.is_numeric():
         if not target.is_in([0, 1]).all():
             raise ValueError(
-                f"{name} must be 1 for a row that ended and 0 for one still going, or name how each "
-                f'one ended, with "{ONGOING}" for the rest. It has {target.unique()[:5].to_list()}.'
+                f"{name} must be 1 for a row that ended and 0 for one still going, or name how "
+                f'each one ended, with "{ONGOING}" for the rest. It has {target.unique()[:5].to_list()}.'
             )
         found = target.to_numpy().astype(int)
         if known is not None and known != [name]:
