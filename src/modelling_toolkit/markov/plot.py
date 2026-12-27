@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from functools import partial
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -37,6 +38,9 @@ from modelling_toolkit.markov.matrices import average_stay
 from modelling_toolkit.markov.transitions import lasting, plural
 
 if TYPE_CHECKING:
+    from matplotlib.axes import Axes
+    from matplotlib.text import Text
+
     from modelling_toolkit.markov.fit import MarkovChain
 
 _SHADE = 0.18
@@ -44,7 +48,9 @@ _FEW = 30  # chances to move, below which a cell is pale
 _MOST_PANELS = 6
 _MOST_BOXES = 12
 _BOX, _ENDING = "#e4eefb", "#f4f4f4"
-_LEAST_ARROW = 0.005  # of the moves from a state, below which an arrow is left out
+_LEAST_ARROWS = (0.005, 0.05)  # of the moves from a state, to draw one: with few, and with many
+_MANY = 16  # arrows
+_ALONG = (0.42, 0.35, 0.5, 0.28, 0.58, 0.66, 0.74)  # an arrow, where its share could go
 
 
 def _source(chain: MarkovChain) -> str:
@@ -101,8 +107,10 @@ def plot_matrix(chain: MarkovChain, periods: float, start: float, *, options: Op
     )
     panel = chart.panels[0]
     scale = colour_scale(chart, values, limits=(0, 1))
-    cells(chart, panel, values, scale, rows=rows, columns=chain.states, show=_share, faded=faded,
-          ordered=False)  # fmt: skip
+    most = 16 if options.is_narrow else 40  # letters
+    names = [shorten(options.name(name), most) for name in chain.states]
+    cells(chart, panel, values, scale, rows=[names[chain.states.index(name)] for name in rows],
+          columns=names, show=_share, faded=faded, ordered=False)  # fmt: skip
     panel.set_xlabel(f"State after {later}")
     panel.set_ylabel("State now")
     for y, name in enumerate(rows):
@@ -143,11 +151,14 @@ def plot_moves(chain: MarkovChain, *, options: Options) -> Chart:
     total = values.sum(axis=1, keepdims=True)
     share = np.divide(values, total, out=np.zeros_like(values), where=total > 0)
     stay = average_stay(chain.steps)
-    moves = [(i, j) for i, j in np.argwhere(share >= _LEAST_ARROW)]
+    least = _LEAST_ARROWS[int((share >= _LEAST_ARROWS[0]).sum() > _MANY)]
+    moves = [(i, j) for i, j in np.argwhere(share >= least)]
     subtitle = "Of those who leave a state, the share who go to each other. Boxes give the average "
     subtitle += "time in the state"
     if (share > 0).sum() > len(moves):
-        subtitle += f". Moves under {_LEAST_ARROW:.1%} are left out"
+        subtitle += f". Moves under {least:.1%} are left out"
+    if len(moves) > _MANY:
+        subtitle += ". Shares are left out where there is no room"
     if chain.steps.cuts:
         subtitle += f". Chances are those up to {lasting(chain.steps.cuts[0], chain.unit)}"
     live = [i for i in range(size) if np.isfinite(stay[i])]
@@ -172,7 +183,7 @@ def plot_moves(chain: MarkovChain, *, options: Options) -> Chart:
     if size == 2:
         angle = np.array([np.pi, 0])
     places = np.stack([np.cos(angle), 0.8 * np.sin(angle)], axis=1)
-    boxes = []
+    boxes, shares = [], []
     for i, name in enumerate(states):
         words = chart.wrap(shorten(options.name(name), 30), 1.1)
         words += f"\n{lasting(stay[i], chain.unit)}" if np.isfinite(stay[i]) else "\nnever left"
@@ -184,34 +195,50 @@ def plot_moves(chain: MarkovChain, *, options: Options) -> Chart:
         ))  # fmt: skip
         chart.tip(panel, *places[i], [options.name(name), words.split("\n")[-1]],
                   width=0.4, height=0.25)  # fmt: skip
-    bend = 0.22
     for i, j in moves:
         lit = chart.is_lit(states[i])
+        bend = 0.2 if (j, i) in moves else 0  # apart from the one that comes back
         panel.add_patch(FancyArrowPatch(
             places[i], places[j], patchA=boxes[i].get_bbox_patch(),
             patchB=boxes[j].get_bbox_patch(), connectionstyle=f"arc3,rad={bend}", shrinkA=2,
             shrinkB=3, mutation_scale=13, arrowstyle="-|>", color=blue if lit else REST,
             linewidth=0.8 + 3 * share[i, j], zorder=2, alpha=0.75,
         ))  # fmt: skip
-        # On the curve, nearer to where the move starts, so that crossings stay readable
-        t = 0.42
-        across = places[j] - places[i]
-        control = (places[i] + places[j]) / 2 + bend * np.array([across[1], -across[0]])
-        at = (1 - t) ** 2 * places[i] + 2 * t * (1 - t) * control + t**2 * places[j]
-        panel.text(*at, _share(share[i, j]), ha="center", va="center", fontsize=SMALL, zorder=3,
-                   color=INK if lit else MUTED,
-                   bbox={"boxstyle": "round,pad=0.12", "facecolor": "white",
-                         "edgecolor": "none"})  # fmt: skip
-        value = values[i, j]
-        chart.tip(panel, *at, [
+        written = panel.text(
+            *places[i], _share(share[i, j]), ha="center", va="center", fontsize=SMALL, zorder=3,
+            color=INK if lit else MUTED,
+            bbox={"boxstyle": "round,pad=0.12", "facecolor": "white", "edgecolor": "none"},
+        )  # fmt: skip
+        shares.append((written, places[i], places[j], bend))
+        middle = (places[i] + places[j]) / 2
+        middle = middle + bend / 2 * (places[j] - places[i])[::-1] * [1, -1]
+        chart.tip(panel, *middle, [
             f"{options.name(states[i])} to {options.name(states[j])}",
-            f"{_share(share[i, j])} of moves", f"{chain.measure.capitalize()} {number(value)} "
-            f"each {chain.unit}",
+            f"{_share(share[i, j])} of moves",
+            f"{chain.measure.capitalize()} {number(values[i, j])} each {chain.unit}",
         ])  # fmt: skip
+    chart.after_layout(partial(_place_shares, panel, boxes, shares))
     panel.set_xlim(-1.35, 1.35)
     panel.set_ylim(-1.05, 1.05) if size > 2 else panel.set_ylim(-0.6, 0.6)
     bare(panel)
     return chart
+
+
+def _place_shares(panel: Axes, boxes: list[Text], shares: list[tuple]) -> None:
+    """Put each share on its arrow, nearer to where the move starts, if there is room for it."""
+    taken = [box.get_window_extent().padded(3) for box in boxes]
+    for written, start, stop, bend in shares:
+        a, b = panel.transData.transform([start, stop])
+        control = (a + b) / 2 + bend * np.array([b[1] - a[1], a[0] - b[0]])
+        for t in _ALONG:
+            at = (1 - t) ** 2 * a + 2 * t * (1 - t) * control + t**2 * b
+            written.set_position(panel.transData.inverted().transform(at))
+            here = written.get_window_extent()
+            if not any(here.overlaps(other) for other in taken):
+                taken.append(here)
+                break
+        else:
+            written.set_visible(False)
 
 
 # --- Each chance or rate, and how sure it is ------------------------------------------------------
@@ -413,15 +440,18 @@ def _busiest(table: pl.DataFrame, column: str, states: list[str]) -> list[str]:
 
 
 @draws
-def plot_past(chain: MarkovChain, *, options: Options) -> Chart:
-    table = chain.past
+def plot_past(
+    chain: MarkovChain, table: pl.DataFrame, start: str | None, at: float, *, options: Options
+) -> Chart:
     states = _busiest(table, "actual", chain.states)
     visits = chain.transitions.observed == "visits"
     ranged = "low_95" in table.columns
-    subtitle = (
-        "Share found in each state at a visit, against what the visit before made likely"
-        if visits else "Share in each state by time since the origin, from the same start"
-    )  # fmt: skip
+    subtitle = "Share in each state by time since the origin, from the same start"
+    if visits:
+        subtitle = "Share found in each state at a visit, against what the visit before made likely"
+    elif start is not None:
+        subtitle = f"Of those in {options.name(start)} at {lasting(at, chain.unit)}, the share in "
+        subtitle += "each state since"
     if ranged:
         subtitle += ". Bars are 95% ranges. By chance alone, about 1 in 20 would miss the line"
     if len(states) < len(chain.states):
@@ -473,7 +503,7 @@ def _past_title(chain: MarkovChain, table: pl.DataFrame, options: Options) -> st
         return f"{plain}: no clear miss"
     row = table.row(max(clear, key=lambda i: abs(gap[i])), named=True)
     return (
-        f"{options.name(row['state'])}: {_share(row['actual'])} after "
+        f"{options.name(row['state'])}: {_share(row['actual'])} at "
         f"{lasting(row['elapsed'], chain.unit)}, and the chain expects {_share(row['expected'])}"
     )
 

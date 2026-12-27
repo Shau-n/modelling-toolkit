@@ -446,6 +446,17 @@ class MarkovChain:
 
         return compare_past(self._need_data())
 
+    def past_from(self, state: str, at: float = 0) -> pl.DataFrame:
+        """As ``past``, for those who were in a state at one time since the origin.
+
+        ``actual`` does not need the chances to depend only on the present state. If ``checks`` says
+        that they do not, trust it over ``matrix`` and ``forecast``.
+        """
+        from modelling_toolkit.markov.checks import compare_past
+
+        self._check_periods(0, at)
+        return compare_past(self._need_data(), state, at)
+
     def look_back(self, periods: float = 1) -> pl.DataFrame:
         """Fit on data up to some periods ago, and compare the moves since with those expected.
 
@@ -500,11 +511,17 @@ class MarkovChain:
 
         return plot_forecast(self, self.forecast(periods, start), start, options=options)
 
-    def plot_past(self, **options: Unpack[ChartOptions]) -> Chart:
-        """The share in each state over time, against what the chain expects."""
+    def plot_past(
+        self, start: str | None = None, at: float = 0, **options: Unpack[ChartOptions]
+    ) -> Chart:
+        """The share in each state over time, against what the chain expects.
+
+        ``start`` and ``at`` follow only those who were in a state at one time, as ``past_from``.
+        """
         from modelling_toolkit.markov.plot import plot_past
 
-        return plot_past(self, options=options)
+        table = self.past if start is None else self.past_from(start, at)
+        return plot_past(self, table, start, at, options=options)
 
     def plot_time_to(
         self, state: str, periods: int | None = None, **options: Unpack[ChartOptions]

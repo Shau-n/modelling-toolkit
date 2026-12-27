@@ -28,7 +28,7 @@ _PARTS = 4  # to split a time into
 _SURE = 0.001  # p-value, below which a check is mentioned
 _LARGE = 1.25  # times as likely, or as unlikely, to be worth mentioning
 _ENOUGH = 20  # moves expected in a part, before it is named as the one that differs
-_STEPS = 30  # of time, to compare the past at
+_STEPS, _MOST_PERIODS = 12, 24  # of time, to compare the past at
 _FEWEST = 30  # subjects still watched, to compare the past
 _VISIT_GROUPS = 8
 _MOST_GROUPS = 12  # of a column's values, before numbers are cut into quarters
@@ -50,12 +50,14 @@ def check_assumptions(chain: MarkovChain) -> pl.DataFrame:
     clocks = {ELAPSED: "_start", STAYED: "_stayed", CALENDAR: "_calendar"}
     found = []
     for name, column in clocks.items():
-        if data.rows[column].null_count() or data.rows[column].n_unique() < 2:
+        clock = data.rows[column]
+        # With exact times, a clock runs on within each row.
+        if clock.null_count() or (data.observed == "periods" and clock.n_unique() < 2):
             continue
         # A split state already holds how long it has lasted.
         if name == STAYED and data.split:
             continue
-        found.append(_check_clock(chain, name, data.rows[column].to_numpy()))
+        found.append(_check_clock(chain, name, clock.to_numpy()))
     before = data.rows["_previous"]
     known = before.is_not_null().to_numpy()
     if known.sum() > _ENOUGH:
@@ -296,38 +298,44 @@ def _check_visits(chain: MarkovChain) -> pl.DataFrame:
 # --- The past against the chain -------------------------------------------------------------------
 
 
-def compare_past(chain: MarkovChain) -> pl.DataFrame:
-    if chain.transitions.observed == "visits":
-        return _compare_visits(chain)
-    return _compare_shares(chain)
+def compare_past(chain: MarkovChain, state: str | None = None, at: float = 0) -> pl.DataFrame:
+    if chain.transitions.observed != "visits":
+        return _compare_shares(chain, state, at)
+    if state is not None:
+        raise ValueError("Visits are compared with the visit before, so they take no state.")
+    return _compare_visits(chain)
 
 
-def _compare_shares(chain: MarkovChain) -> pl.DataFrame:
+def _compare_shares(chain: MarkovChain, state: str | None, at: float) -> pl.DataFrame:
     """The share in each state, worked out from moves at each time (the Aalen-Johansen estimate).
 
     It holds whether or not the data is a Markov chain, if those who stop being watched are like the
-    rest. Both sides start from the same mix of states.
+    rest. Both sides start from the same mix of states. With ``state``, only those who were in it at
+    a time are followed, from then on (landmarking), which the chain gets wrong if how long they had
+    been there matters.
     """
     data = chain.transitions
     rows = data.arrays()
     if rows.subject is None:
         raise ValueError("Finished counts do not say what happened over time.")
     timed = data.observed == "changes"
+    if state is not None:
+        rows = _follow(chain, rows, state, at)
     # As far as enough subjects can still be seen
     ends = np.sort(rows.stop)[::-1]
     furthest = float(ends[min(_FEWEST, len(ends)) - 1])
     if timed:
-        times = np.linspace(0, furthest, _STEPS + 1)
+        times = np.linspace(at, max(furthest, at), _STEPS + 1)
     else:
-        step = max(1, int(np.ceil(furthest / _STEPS)))
-        times = np.arange(0, furthest + 1e-9, step)
-    if len(times) < 2:
+        step = max(1, int(np.ceil((furthest - at) / _MOST_PERIODS)))
+        times = np.arange(at, furthest + 1e-9, step)
+    if len(times) < 2 or furthest <= at:
         raise ValueError("Nobody was watched for long enough to compare.")
     kept = rows.pick(rows.start < times[-1])
-    cuts = tuple(times[1:-1]) if timed else tuple(np.arange(1, times[-1]))
+    cuts = tuple(times[1:-1]) if timed else tuple(np.arange(at + 1, times[-1]))
     rng = np.random.default_rng(chain.options.seed)
     actual = fit_counts(kept, cuts, timed, draws=min(chain.options.simulations, 400), rng=rng)
-    early = rows.start < (times[1] if timed else 1)
+    early = rows.start <= max(at, float(rows.start.min())) + 1e-9
     mix = np.bincount(rows.first[early], rows.weight[early], minlength=rows.size)
     if not mix.sum():
         raise ValueError("Nobody was seen at the start.")
@@ -350,6 +358,19 @@ def _compare_shares(chain: MarkovChain) -> pl.DataFrame:
         low, high = np.percentile(shares(actual.draws), [2.5, 97.5], axis=1)
         columns |= {"low_95": low.ravel(), "high_95": high.ravel()}
     return pl.DataFrame(columns)
+
+
+def _follow(chain: MarkovChain, rows: Rows, state: str, at: float) -> Rows:
+    """What happened next to those who were in a state at one time."""
+    there = np.isin(rows.first, chain._match(state)) & (rows.start <= at) & (rows.stop > at)
+    if there.sum() < _FEWEST:
+        raise ValueError(
+            f"Only {there.sum():,} were in {state} at {lasting(at, chain.unit)}, which is too few "
+            f"to compare. It takes {_FEWEST}."
+        )
+    kept = rows.pick(np.isin(rows.subject, rows.subject[there]) & (rows.stop > at))
+    return Rows(kept.first, kept.then, np.maximum(kept.start, at), kept.stop, kept.weight,
+                kept.subject, kept.size)  # fmt: skip
 
 
 def _compare_visits(chain: MarkovChain) -> pl.DataFrame:
@@ -419,13 +440,16 @@ def compare_latest(chain: MarkovChain, periods: float) -> pl.DataFrame:
     here = np.eye(len(data.states), dtype=bool)
     values = np.where(here, 0, values)
     expected = values * at_risk[..., None]
-    variance = (expected if timed else expected * (1 - values)).sum(axis=0)
+    # Luck since then, and in the data before then
+    unsure = 1 + at_risk / np.maximum(fit.at_risk, 1e-9)
+    variance = expected if timed else expected * (1 - values)
+    variance = (variance * unsure[..., None]).sum(axis=0)
     expected, actual = expected.sum(axis=0), np.where(here, 0, moves.sum(axis=0))
     for i, j in np.argwhere((expected > 0) | (actual > 0)):
         mean, spread = expected[i, j], np.sqrt(variance[i, j])
         low, high = max(mean - 1.96 * spread, 0), mean + 1.96 * spread
-        if mean < _ENOUGH:  # too few for a normal range
-            low, high = poisson.ppf([0.025, 0.975], mean) if mean > 0 else (0, 0)
+        if 0 < mean < _ENOUGH and 0.85 < spread**2 / mean < 1.5:  # too few for a normal range
+            low, high = poisson.ppf([0.025, 0.975], mean)
         found.append({
             "from": data.states[i], "to": data.states[j], "actual": actual[i, j],
             "expected": mean, "ae": actual[i, j] / mean if mean > 0 else None,

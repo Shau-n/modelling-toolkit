@@ -74,7 +74,8 @@ def MakeTransitions(
         source: a file, a frame or a ``Dataset``.
         state: the column with the state.
         subject: the column that says who or what it is, such as a claim or policy number.
-        time: when the state was seen, or began: dates, whole periods, or time already elapsed.
+        time: when the state was seen, or began: dates, whole periods, or the time already elapsed,
+            in units of ``period``.
         stop: when a stretch ended. Leave it empty if it had not.
         next: the state that followed. Leave it empty if none was seen.
         count: how many moves a row stands for, in finished counts.
@@ -526,6 +527,8 @@ def _judge(
         }[observed]  # fmt: skip
         others = " or ".join(f'"{kind}"' for kind in KINDS if kind != observed)
         notes.append(f"{why[0].upper()}{why[1:]}. Pass observed={others} if that is wrong.")
+    if not dated and not years and observed != "periods" and options.period is not None:
+        notes.append(f"{options.time} holds numbers, which were taken as {plural(unit)}.")
     return observed, _Clock(dated, dated or years, scale, unit), repeats
 
 
@@ -775,10 +778,12 @@ def _pair_changes(
     )
     rows = log.with_columns(
         _stayed=pl.col("_start") - pl.col("_start").first().over("_run"),
-        _previous=pl.col("_state").shift().over("_subject").first().over("_run"),
+        _previous=pl.when(pl.col("_next").shift().over("_subject") == pl.col("_state")).then(
+            pl.col("_state").shift()
+        ),
         _calendar=pl.col("_t") / clock.scale if clock.calendar else pl.lit(None, pl.Float64),
         _weight=pl.lit(1.0),
-    )
+    ).with_columns(pl.col("_previous").first().over("_run"))
     if instant := rows.filter((pl.col("_stop") <= pl.col("_start"))
                               & pl.col("_next").is_not_null()).height:  # fmt: skip
         notes.append(f"{instant:,} moves came at the same time as the one before.")

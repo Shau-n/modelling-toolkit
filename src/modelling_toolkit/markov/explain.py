@@ -31,8 +31,9 @@ def explain_chain(chain: MarkovChain) -> str:
         parts += ["", settled]
     if chain.fit is not None:
         parts += ["", *_describe_trust(chain)]
-    if chain.notes:
-        parts += ["", "Also:", *(f"- {note}" for note in chain.notes)]
+    others = [note for note in chain.notes if not note.startswith("Chances depend on")]
+    if others:
+        parts += ["", "Also:", *(f"- {note}" for note in others)]
     return "\n".join(parts)
 
 
@@ -47,9 +48,8 @@ def _describe_states(chain: MarkovChain) -> str:
         into = [f"{chain.states[j]} {rest[j] / rest.sum():.0%}" for j in order[:_MOST]]
         if len(order) > _MOST:
             into.append(f"{len(order) - _MOST} others")
-        first = f", in the first {lasting(chain.steps.cuts[0], chain.unit)}" * bool(
-            chain.steps.cuts
-        )
+        cuts = chain.steps.cuts
+        first = f" before {lasting(cuts[0], chain.unit)}" if cuts else ""
         text = f"- {name} lasts {lasting(stay[i], chain.unit)} on average"
         lines.append(f"{text}. Moves from it{first}: {', '.join(into)}" if into else text)
     return "\n".join(lines)
@@ -86,7 +86,11 @@ def _describe_trust(chain: MarkovChain) -> list[str]:
         tried = ", ".join(chain.checks["depends_on"])
         lines.append(f"- There is no clear sign that the {plural(chain.measure)} depend on the "
                      f"{tried}. With little data, this says little.")  # fmt: skip
+    told = [note for note in chain.notes if note.startswith("Chances depend on")]
+    lines += [f"- {note}" for note in told]
     for row in checks.iter_rows(named=True):
+        if any(row["depends_on"] in note for note in told):
+            continue
         text = f"- The {plural(chain.measure)} depend on the {row['depends_on']}."
         if row["overall"]:
             text += (f" The clearest case: {row['from']} to {row['to']} is {row['there']:.3g} "

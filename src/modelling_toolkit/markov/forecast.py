@@ -11,7 +11,7 @@ from scipy.linalg import expm
 
 from modelling_toolkit.core.settings import announce
 from modelling_toolkit.markov.matrices import Steps, average_stay, can_reach
-from modelling_toolkit.markov.transitions import DAYS, plural
+from modelling_toolkit.markov.transitions import DAYS, lasting, plural
 from modelling_toolkit.reserving.provision import discount
 
 if TYPE_CHECKING:
@@ -177,7 +177,7 @@ def value_payments(
             "value": [total.sum()], **{name: [value] for name, value in ranges.items()},
         }, schema_overrides={"standard_deviation": pl.Float64, **schema})  # fmt: skip
         rows = pl.concat([rows, whole])
-    lines = [f"Value for {chain.name!r}, {furthest} periods ahead: {total.sum():,.0f}"]
+    lines = [f"Value for {chain.name!r}, {lasting(furthest, chain.unit)} ahead: {total.sum():,.0f}"]
     announce("\n".join([*lines, *(f"  note: {note}" for note in notes)]))
     return rows
 
