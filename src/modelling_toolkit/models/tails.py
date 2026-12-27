@@ -594,7 +594,9 @@ class _Search:
             found = found + step * min(1.0, _LONGEST_STEP / max(largest, _CLOSE))
             if largest < _CLOSE:
                 break
-        return found
+        # Where the rules allow nothing, only rounding is left. That often all goes one way, which
+        # would pass for evidence however small it is.
+        return found if np.abs(found).max() >= _CLOSE else np.zeros(len(found))
 
 
 def _one_way(tail: Tail, size: int, directions: dict[str, int]) -> np.ndarray | None:
