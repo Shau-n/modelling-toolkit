@@ -23,6 +23,7 @@ from modelling_toolkit.models.model import LoadModel, Model
 from modelling_toolkit.models.quantiles import FitQuantiles, QuantileModel
 from modelling_toolkit.reserving.estimate import EstimateReserves, Reserves
 from modelling_toolkit.reserving.triangles import MakeTriangles, Triangles
+from modelling_toolkit.ruin.estimate import EstimateRuin, Ruin
 from modelling_toolkit.severity.fit import FitSeverity, Severity
 from modelling_toolkit.survival.compare import CompareSurvival
 from modelling_toolkit.survival.curves import EstimateSurvival, SurvivalCurve
@@ -43,6 +44,7 @@ __all__ = [
     "Comparison",
     "Dataset",
     "EstimateReserves",
+    "EstimateRuin",
     "EstimateSurvival",
     "EvaluateModel",
     "EvaluateSurvival",
@@ -62,6 +64,7 @@ __all__ = [
     "QuantileModel",
     "Reserves",
     "Roles",
+    "Ruin",
     "Severity",
     "SplitData",
     "SuggestCauses",

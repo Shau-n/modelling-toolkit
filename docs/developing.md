@@ -139,6 +139,9 @@ Imports go one way. The last column says which folders each one uses, besides `c
 | `severity/estimate.py` | Fitting them with limits and deductibles, and the draws behind each range | |
 | `severity/checks.py` | How well the curve fits, and where large claims start, for the charts | |
 | `severity/fit.py`, `plot.py` | `FitSeverity`, the `Severity` it returns, and the charts | |
+| **`ruin/`** | **Capital and the chance of ruin** | `core`, `severity` |
+| `ruin/methods.py` | The calculation on a grid, by a date and for ever | |
+| `ruin/estimate.py`, `plot.py` | `EstimateRuin`, the `Ruin` it returns, and the charts | |
 | **`survival/`** | **How long things last** | `core`, `data`, `models`, `evaluation`, `reserving` |
 | `survival/lifetimes.py` | `MakeLifetimes`: dates or lengths as a dataset | |
 | `survival/lives.py` | When each row starts and stops, and how it ended, as every method needs them | |

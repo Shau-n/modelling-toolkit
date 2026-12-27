@@ -19,7 +19,8 @@ RESULTS = {
     "build": "Build", "causes": "Causes", "comparison": "Comparison", "data": "Dataset",
     "effect": "ChangeEffect", "forecast": "Forecast", "model": "Model", "reserves": "Reserves",
     "severity": "Severity", "curve": "SurvivalCurve", "lasting": "SurvivalModel",
-    "tested": "SurvivalEvaluation", "test": "Dataset", "train": "Dataset", "triangles": "Triangles",
+    "tested": "SurvivalEvaluation", "ruin": "Ruin", "test": "Dataset",
+    "train": "Dataset", "triangles": "Triangles",
 }  # fmt: skip
 CODE_BLOCK = re.compile(r"^( *)```(\w*)\n(.*?)^\1```", re.MULTILINE | re.DOTALL)
 

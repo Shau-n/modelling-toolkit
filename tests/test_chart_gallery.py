@@ -12,7 +12,7 @@ GUIDE = ROOT / "docs" / "charts.md"
 NAMES = {
     "Causes": "causes", "ChangeEffect": "effect", "Comparison": "comparison", "Dataset": "data",
     "Evaluation": "results", "Forecast": "forecast", "Model": "model",
-    "QuantileEvaluation": "results", "Reserves": "reserves", "Severity": "severity",
+    "QuantileEvaluation": "results", "Reserves": "reserves", "Ruin": "ruin", "Severity": "severity",
     "SurvivalCurve": "curve", "SurvivalEvaluation": "tested", "SurvivalModel": "lasting",
 }  # fmt: skip
 SAME_AS_PLOT = {"plot_ae_by_feature", "plot_importance"}

@@ -115,6 +115,7 @@ Every decision can be overridden. `help(LoadData)` lists the options for a step.
 | Claims | Read it to |
 | --- | --- |
 | [Claim sizes](docs/claim_sizes.md) | Price limits and deductibles, and see how large a claim could be |
+| [Capital and ruin](docs/ruin.md) | See how much capital a book of claims needs, and what reinsurance would save |
 | [Reserving](docs/reserving.md) | Estimate what is still to be paid on claims that have already happened |
 | [Provisions](docs/provisions.md) | Discount a reserve, add a margin, and explain what moved since the last valuation |
 

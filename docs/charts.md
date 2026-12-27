@@ -7,7 +7,7 @@ Every result draws itself with `plot()` or a method that starts with `plot_`.
 
 **Find a chart by question:** [data](#data) · [testing a model](#testing-a-model) ·
 [comparing models](#comparing-models) · [how long things last](#how-long-things-last) · [what a model does](#what-a-model-does) · [location](#location) ·
-[reserves](#reserves) · [claim sizes](#claim-sizes) · [quantiles](#quantiles) ·
+[reserves](#reserves) · [claim sizes](#claim-sizes) · [capital and ruin](#capital-and-ruin) · [quantiles](#quantiles) ·
 [causes and changes](#causes-and-changes) · [forecasts](#forecasts)
 
 **Or see** [how to read one](#reading-one), [options](#options), [formats](#which-format-to-use) and
@@ -227,6 +227,16 @@ For how to read them, see [Location](spatial.md#reading-the-maps).
 | Does the curve fit? | `severity.plot_fit()` | <img src="../tests/images/severity_fit.png" width="260" alt="Actual against fitted amounts"> |
 | What does a higher limit cost? | `severity.plot_factors([10_000, 50_000, None])` | <img src="../tests/images/severity_factors.png" width="260" alt="Factors by limit, a line for each deductible"> |
 | Where should large claims start? | `severity.plot_large_from()` | <img src="../tests/images/severity_large_from.png" width="260" alt="Tail shape by starting amount"> |
+
+### Capital and ruin
+
+`ruin` is from `EstimateRuin`. For how to read them, see [Capital and the chance of ruin](ruin.md).
+
+| Question | Chart | Picture |
+| --- | --- | --- |
+| How much capital is enough? | `ruin.plot()` | <img src="../tests/images/ruin_capital.png" width="260" alt="Chance of ruin falling as capital rises, by number of years"> |
+| What would ruin look like? | `ruin.plot_paths(10_000)` | <img src="../tests/images/ruin_paths.png" width="260" alt="A hundred imagined futures, with those that end in ruin picked out"> |
+| Which reinsurance is worth it? | `ruin.plot_retentions([None, 50_000, 10_000])` | <img src="../tests/images/ruin_retentions.png" width="260" alt="Capital needed against profit left for each retention"> |
 
 ### Quantiles
 
