@@ -48,6 +48,29 @@ def test_finds_the_true_quantiles(splits):
     assert terms["Region"]["q95"] > terms["Region"]["q50"]
 
 
+@pytest.mark.parametrize("engine", ["kumo", "tabicl"])
+def test_pretrained_networks_give_their_own_quantiles(engine, tmp_path):
+    rng = np.random.default_rng(0)
+    x = rng.uniform(0, 2, 4000)
+    data = LoadData(pl.DataFrame({"x": x, "cost": np.exp(rng.normal(5 + x, 0.5))}), "cost")
+    model = FitQuantiles(data, [0.0015, *LEVELS], engine=engine)
+    new = pl.DataFrame({"x": np.linspace(0.1, 1.9, 50)})
+    found = model.predict(new)
+    assert found.columns == ["q0.15", "q50", "q90", "q95"]
+    truth = np.exp(5 + new["x"].to_numpy()[:, None] + 0.5 * NORMAL)
+    assert found.to_numpy()[:, 1:] == pytest.approx(truth, rel=0.25)
+    assert (np.diff(found.to_numpy(), axis=1) > 0).all()
+    assert model.terms.columns == ["feature", "q0.15", "q50", "q90", "q95"]
+    assert LoadModel(model.save(tmp_path / "cost.model")).predict(new).equals(found)
+    assert model.predict(new.head(0)).shape == (0, 4)
+    with pytest.raises(ValueError, match="from 0.001 to 0.999"):
+        FitQuantiles(data, 0.9995, engine=engine)
+    with pytest.raises(ValueError, match="Did you mean 'kumo'"):
+        FitQuantiles(data, engine="kumu")
+    with pytest.raises(ValueError, match="cannot keep to monotone"):
+        FitQuantiles(data, engine=engine, monotone={"x": "increasing"})
+
+
 def test_evaluation_on_unseen_rows(splits):
     train, test, holdout = splits
     model = FitQuantiles(train, LEVELS, params=QUICK)

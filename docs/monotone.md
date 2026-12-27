@@ -64,11 +64,11 @@ Deviance explained, over three folds with one fit each:
 | `iblm` | Both the GLM and its correction go one way. This is stricter than it needs to be, so it costs the most |
 | `ebm` | The curve is corrected after fitting, and held features are left out of pairs |
 | `neural_network`, `tabm` | A held feature adds steps that cannot be negative, and their size depends on the others |
-| `kumo`, `bayesian_network`, your own | Corrected when it predicts, at up to three features |
+| `kumo`, `tabicl`, `tabfm`, `bayesian_network`, your own | Corrected when it predicts, at up to three features |
 | [Joined engines](combining.md) | Every part keeps it, so the whole does, within a plain `limit` too |
 
-- **`kumo`, `bayesian_network` and your own are slower to score,** because each row is predicted at 15 values of one
-  held feature, or at 49 or 64 combinations of two or three.
+- **Those corrected when they predict are slower to score,** because each row is predicted at 15 values of one held
+  feature, or at 49 or 64 combinations of two or three.
 - **Every finished model is tried.** Each held feature is moved through its range on up to 200 training rows, and the
   fit stops if a direction is broken. A note says if a held feature has almost no effect left, which often means that
   the data points the other way.

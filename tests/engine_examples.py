@@ -1,6 +1,6 @@
 """What the tests need to know about each engine. A new engine needs one entry here."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 
@@ -23,6 +23,10 @@ class Example:
 
 TREES = {"n_estimators": 60, "learning_rate": 0.1}
 FEW_TREES = {"n_estimators": 20}
+LICENCE = {"accept_license": True}  # only the stand-in is used
+PRETRAINED = Example(
+    {"rows": 4000}, accuracy=0.8, library_calls=None, repeatable=False, saved=False
+)
 
 EXAMPLES = {
     "mean": Example(accuracy=0, repeatable=False, saved=False),
@@ -66,8 +70,8 @@ EXAMPLES = {
         repeatable=False,
         saved=False,
     ),
-    # Its stand-in is rough, and sees a sample. See no_downloads in conftest.py.
-    "kumo": Example(
-        {"rows": 4000}, accuracy=0.8, library_calls=None, repeatable=False, saved=False
-    ),
+    # Their stand-in is rough, and sees a sample. See no_downloads in conftest.py.
+    "kumo": PRETRAINED,
+    "tabicl": PRETRAINED,
+    "tabfm": replace(PRETRAINED, quick={"rows": 4000, **LICENCE}, tiny=LICENCE),
 }

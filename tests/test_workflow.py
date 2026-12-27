@@ -120,7 +120,9 @@ def test_saves_every_table_to_a_workbook(costs, tmp_path):
     assert sheets["Lift"]["actual"].sum() == pytest.approx(build.results.frame["actual"].sum())
 
 
-@pytest.mark.parametrize("engine", [name for name in ENGINES if name not in ("mean", "kumo")])
+@pytest.mark.parametrize(
+    "engine", [name for name in ENGINES if name != "mean" and not ENGINES[name].matches_total]
+)
 def test_ranks_features_the_same_way_for_every_engine(engine, costs):
     train = LoadData(costs.with_columns(noise=pl.Series(np.arange(3000) % 2)), "y")
     model = FitModel(train, engine, objective="tweedie", params=EXAMPLES[engine].quick)
