@@ -587,9 +587,12 @@ class Evaluation:
         model = self.model
         columns = [self.frame[n].to_numpy() for n in ("actual", "expected", "weight")]
         found, corrected = quantile_residuals(model.objective, *columns), None
-        if (saved := model.meta.get("distribution")) and saved["points"]:
+        if saved := model.meta.get("distribution"):
             spread = Distribution.from_dict(model.objective, saved)
-            corrected = quantile_residuals(model.objective, *columns, spread)
+            if spread.is_corrected:  # both take the size of the spread from the training data
+                usual = Distribution(model.objective, saved["usual_size"])
+                found = quantile_residuals(model.objective, *columns, usual)
+                corrected = quantile_residuals(model.objective, *columns, spread)
         return plot_residuals(
             found, distribution=model.objective.name, about=self._about(options),
             corrected=corrected, options=options,

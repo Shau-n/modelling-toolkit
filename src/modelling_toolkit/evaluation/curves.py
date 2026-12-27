@@ -17,6 +17,8 @@ from modelling_toolkit.models.distribution import Distribution
 from modelling_toolkit.models.objectives import Objective
 
 _TIMES = 1000
+_MOST_COMPARED = 20_000  # rows that say how much is left to chance
+_LEAST_LEFT = 0.01
 _TAIL = (1 - LEVEL) / 2
 _FURTHEST = 8.0  # standard normal values beyond this cannot be told apart
 _MOST_POINTS = 120
@@ -136,12 +138,15 @@ def quantile_residuals(
         )
     rate, mean = actual / weight, expected / weight
     distribution = distribution or Distribution.usual(objective, rate, mean, weight)
-    return place_residuals(residuals_of(distribution, rate, mean, weight))
+    return place_residuals(distribution.chances(rate, mean, weight))
 
 
-def place_residuals(residuals: np.ndarray) -> Residuals:
-    """Where each residual should be, and the range by chance."""
-    residuals = np.sort(residuals)
+def place_residuals(chances: tuple[np.ndarray, np.ndarray, np.ndarray]) -> Residuals:
+    """Where each residual should be, and the range by chance.
+
+    ``chances`` are those of less than each result, of exactly that, and of more.
+    """
+    residuals = np.sort(residuals_of(chances))
     count = len(residuals)
     # Every result in the tails, and evenly spaced ones between them.
     ranks = np.arange(1, count + 1)
@@ -150,30 +155,58 @@ def place_residuals(residuals: np.ndarray) -> Residuals:
         ends = 6
         chosen = [ranks[:ends], np.ceil(middle).astype(int), ranks[-ends:]]
         ranks = np.unique(np.clip(np.concatenate(chosen), 1, count))
+    left = _left_to_chance(chances, (ranks - 0.5) / count)
+    among = [ranks / left, (count + 1 - ranks) / left]
     table = pl.DataFrame({
         "expected": norm.ppf((ranks - 0.5) / count), "residual": residuals[ranks - 1],
-        "low_by_chance": norm.ppf(beta.ppf(_TAIL, ranks, count + 1 - ranks)),
-        "high_by_chance": norm.ppf(beta.ppf(1 - _TAIL, ranks, count + 1 - ranks)),
+        "low_by_chance": norm.ppf(beta.ppf(_TAIL, *among)),
+        "high_by_chance": norm.ppf(beta.ppf(1 - _TAIL, *among)),
     })  # fmt: skip
     one_in = 1000 if count >= 1000 * _FEWEST_IN_TAIL else 100
     tails = pl.DataFrame()
     if count >= one_in * _FEWEST_IN_TAIL:
         cut, usual = norm.isf(1 / one_in), np.full(2, count / one_in)
         seen = np.array([(residuals < -cut).sum(), (residuals > cut).sum()], dtype=float)
-        low, high = likely_totals(seen, usual, usual)
+        left = _left_to_chance(chances, np.array([1 / one_in, 1 - 1 / one_in]))
+        low, high = likely_totals(seen, usual, usual * left)
         tails = pl.DataFrame({"tail": ["low", "high"], "times": seen / usual,
                               "low": low / usual, "high": high / usual})  # fmt: skip
     return Residuals(table, tails, one_in)
 
 
-def residuals_of(
-    distribution: Distribution, rate: np.ndarray, mean: np.ndarray, weight: np.ndarray
+def _left_to_chance(
+    chances: tuple[np.ndarray, np.ndarray, np.ndarray], levels: np.ndarray
 ) -> np.ndarray:
-    below, at, above = distribution.chances(rate, mean, weight)
+    """How much the number of results below each level varies, as a share of what is usual.
+
+    It is 1 for amounts. A result that covers a range of the distribution, such as no claims, has
+    evenly spaced places in it, so less is left to chance: 1 - p at the low end if all have a chance
+    p of no claims. In general, the variance is that of an average of ``level - min(a, b)``, where
+    ``a`` and ``b`` are how much of any two results is below the level.
+    """
+    count = len(chances[0])
+    some = slice(None)
+    if count > _MOST_COMPARED:
+        some = np.random.default_rng(SEED).choice(count, _MOST_COMPARED, replace=False)
+    below, at, above = (part[some] for part in chances)
+    ranks, found = 2 * np.arange(len(at))[::-1] + 1, []
+    for level in levels:
+        tail = min(level, 1 - level)  # the two ends mirror each other
+        start = below if level <= 0.5 else above
+        inside = np.divide(tail - start, at, out=(start < tail) * 1.0, where=at > 0)
+        inside = np.sort(np.clip(inside, 0, 1))
+        shared = inside @ ranks / len(at) ** 2
+        found.append((tail - shared) / (tail * (1 - tail)))
+    return np.clip(found, _LEAST_LEFT, 1)
+
+
+def residuals_of(chances: tuple[np.ndarray, np.ndarray, np.ndarray]) -> np.ndarray:
+    """A place on the scale of a standard normal for each result."""
+    below, at, above = chances
     # A whole number, or nothing, covers a range of the distribution, so each needs a place in it.
     # Deal out evenly spaced places at random. Independent ones would add noise of their own, which
     # is all there is to see at the low end if most results are 0.
-    inside = (np.random.default_rng(SEED).permutation(len(rate)) + 0.5) / len(rate)
+    inside = (np.random.default_rng(SEED).permutation(len(at)) + 0.5) / len(at)
     return _normal(below + inside * at, above + (1 - inside) * at)
 
 

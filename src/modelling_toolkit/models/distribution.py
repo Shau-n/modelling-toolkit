@@ -4,10 +4,16 @@ An objective such as Poisson says how far results stray from what is expected. R
 further, most of all in the tails: some policies are far worse than anything in the data can say.
 Others stray less, so that very low results are rarer than the objective gives.
 
-The correction lets each row have a hidden multiplier of its own. How multipliers are spread is
-learned from the data as a list of points with a share each, so no shape is assumed for it (Laird,
-1978). They average 1, so what is expected does not change, only the chance of straying from it. If
-the target can be negative, they are amounts to add, and average 0.
+The correction has two parts, each kept only if it suits rows left out clearly better.
+
+**The middle.** Averages can be out where the least or the most is expected. For counts, that is
+often because claims do not grow in proportion to exposure. Left alone, it looks like spread and
+gives a wrong one. So the average that results are spread around may move, along a line with a few
+bends. The model's predictions do not.
+
+**The spread.** Each row has a hidden multiplier of its own. How multipliers are spread is learned
+from the data as a list of points with a share each, so no shape is assumed for it (Laird, 1978).
+They average 1. If the target can be negative, they are amounts to add, and average 0.
 
 Multipliers can only spread results out. So they go around a narrower version of the objective, if
 that suits the data better: a smaller dispersion or, for counts, a binomial.
@@ -16,8 +22,7 @@ that suits the data better: a smaller dispersion or, for counts, a binomial.
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
-from functools import partial
+from dataclasses import dataclass, replace
 from typing import Any
 
 import numpy as np
@@ -26,13 +31,16 @@ from scipy.stats import binom, gamma, norm, poisson
 
 from modelling_toolkit.models.objectives import Objective
 
-LEVELS = (0.05, 0.35, 0.65, 0.95)  # quantiles of the prediction
-NARROWER = (1.0, 0.5, 0.25)  # sizes to try for what is left around each hidden multiplier
+LEVELS = (0.05, 0.35, 0.65, 0.95)  # quantiles of the prediction, where the spread may differ
+KNOTS = (0.01, 0.05, 0.25, 0.5, 0.75, 0.95, 0.99)  # and where the line for the average bends
+SHIFT_SD = 1.0  # the prior for how far the average moves, on a log scale
+NARROWER = (1.0, 0.5, 0.25, 0.1, 0.03)  # sizes to try for what is left around each multiplier
 LEAST_ROWS = 500
-_POINTS, _LEAST_POINT, _MOST_POINT = 60, 0.02, 1000.0
-_LEAST_SHARE = 1e-6  # a point with less is dropped
-_STEPS, _FOLDS = 300, 5
-_CLEAR = 2.0  # standard errors of the gain on rows left out
+_POINTS, _LEAST_POINT, _MOST_POINT = 40, 0.02, 1000.0
+_LEAST_SHARE = 1e-9  # a point with less is dropped
+_MOST_DISTINCT, _STEPS = 5000, (0.02, 0.05, 0.1, 0.2)  # rows to learn from, and how to get there
+_FOLDS = 5
+_CLEAR = 2.45  # standard errors of the gain on rows left out: a 5% chance over seven tests
 
 
 @dataclass(frozen=True)
@@ -43,6 +51,8 @@ class Distribution:
 
     ``points`` are the hidden multipliers. ``shares`` has a row for each size of prediction in
     ``levels``, and predictions in between take some of both. The default is none.
+
+    ``shifts`` move the average, at each size of prediction in ``knots``.
     """
 
     objective: Objective
@@ -50,6 +60,12 @@ class Distribution:
     points: tuple[float, ...] = ()
     shares: tuple[tuple[float, ...], ...] = ()
     levels: tuple[float, ...] = ()
+    knots: tuple[float, ...] = ()
+    shifts: tuple[float, ...] = ()
+
+    @property
+    def is_corrected(self) -> bool:
+        return bool(self.points or self.knots)
 
     @classmethod
     def usual(
@@ -64,12 +80,16 @@ class Distribution:
     @classmethod
     def from_dict(cls, objective: Objective, saved: dict[str, Any]) -> Distribution:
         shares = tuple(tuple(row) for row in saved["shares"])
-        return cls(objective, saved["size"], tuple(saved["points"]), shares, tuple(saved["levels"]))
+        return cls(
+            objective, saved["size"], tuple(saved["points"]), shares, tuple(saved["levels"]),
+            tuple(saved["knots"]), tuple(saved["shifts"]),
+        )  # fmt: skip
 
     def to_dict(self) -> dict[str, Any]:
         return {"size": self.size, "points": list(self.points),
                 "shares": [list(row) for row in self.shares],
-                "levels": list(self.levels)}  # fmt: skip
+                "levels": list(self.levels), "knots": list(self.knots),
+                "shifts": list(self.shifts)}  # fmt: skip
 
     def size_of(self, mean: np.ndarray, weight: np.ndarray) -> np.ndarray:
         """What ``levels`` measures: the prediction, on a log scale if it is always positive."""
@@ -78,6 +98,15 @@ class Distribution:
         return np.log(
             np.maximum(mean * weight if self.objective.name == "poisson" else mean, 1e-300)
         )
+
+    def centre(self, mean: np.ndarray, weight: np.ndarray) -> np.ndarray:
+        """The average that results are spread around."""
+        if not self.knots:
+            return mean
+        return self._shift(mean, np.interp(self.size_of(mean, weight), self.knots, self.shifts))
+
+    def _shift(self, mean: np.ndarray, shift: np.ndarray) -> np.ndarray:
+        return mean + shift if self.objective.name == "gaussian" else mean * np.exp(shift)
 
     def _weights(self, mean: np.ndarray, weight: np.ndarray) -> np.ndarray:
         """The share of each point, for each row."""
@@ -88,18 +117,20 @@ class Distribution:
         self, rate: np.ndarray, mean: np.ndarray, weight: np.ndarray
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """The chances of less than ``rate``, of exactly that, and of more."""
+        middle = self.centre(mean, weight)
         if not self.points:
-            return self._chances(rate, mean, weight)
+            return self._chances(rate, middle, weight)
         total = np.zeros((3, len(rate)))
         for point, share in zip(self.points, self._weights(mean, weight), strict=True):
-            total += share * np.array(self._chances(rate, self._move(mean, point), weight))
+            total += share * np.array(self._chances(rate, self._move(middle, point), weight))
         return tuple(total)
 
     def likelihood(self, rate: np.ndarray, mean: np.ndarray, weight: np.ndarray) -> np.ndarray:
         """The chance of each result, or its density if it is an amount."""
+        middle = self.centre(mean, weight)
         if not self.points:
-            return self._likelihood(rate, mean, weight)
-        found = (self._likelihood(rate, self._move(mean, p), weight) for p in self.points)
+            return self._likelihood(rate, middle, weight)
+        found = (self._likelihood(rate, self._move(middle, p), weight) for p in self.points)
         shares = self._weights(mean, weight)
         return sum(share * each for share, each in zip(shares, found, strict=True))
 
@@ -181,11 +212,18 @@ def _numbers(claims: np.ndarray):
 
 
 def learn_distribution(
-    objective: Objective, rate: np.ndarray, mean: np.ndarray, weight: np.ndarray, seed: int
+    objective: Objective,
+    rate: np.ndarray,
+    mean: np.ndarray,
+    weight: np.ndarray,
+    folds: np.ndarray,
+    cluster: np.ndarray | None = None,
 ) -> tuple[Distribution, str]:
     """A corrected distribution if it suits rows left out clearly better, else the usual one.
 
     Also returns a note. ``mean`` is what is expected of rows that the model was not fitted on.
+    ``folds`` has the part that each row is left out with, and ``cluster`` a number for each
+    customer, if some have several rows.
     """
     name = objective.name.capitalize() if objective.name != "gamma" else "gamma"
     usual = Distribution.usual(objective, rate, mean, weight)
@@ -193,45 +231,88 @@ def learn_distribution(
         return usual, f"The {name} distribution was not checked, because there are too few rows."
     size = usual.size_of(mean, weight)
     rows = _merge(objective, rate, mean, weight, size)
-    folds = np.random.default_rng(seed).integers(0, _FOLDS, len(rate))
-    counts = np.array([np.bincount(rows.place, folds == k, len(rows.rate)) for k in range(_FOLDS)])
+    folds = np.unique(folds, return_inverse=True)[1]
+    count = len(rows.rate)
+    counts = np.array([np.bincount(rows.place, folds == k, count) for k in range(folds.max() + 1)])
     whole = counts.sum(axis=0)
-    before = _log(usual.likelihood(rows.rate, rows.mean, rows.weight))
-    several = _choose_levels(size)
+
+    def compare(after: list[np.ndarray], before: np.ndarray) -> tuple[float, float]:
+        """The gain in log likelihood on rows left out, and how many standard errors it is."""
+        gains = (np.array([_log(each) for each in after]) - _log(before))[folds, rows.place]
+        if cluster is not None:
+            gains = np.bincount(cluster, gains)
+        spare = gains @ gains - gains.sum() ** 2 / len(gains)
+        return float(gains.sum()), float(gains.sum() / np.sqrt(max(spare, 1e-300)))
+
+    # The average, before the spread: one that is out would look like spread.
+    base, before = usual, usual._likelihood(rows.rate, rows.mean, rows.weight)
+    knots = np.unique(np.quantile(size, KNOTS))
+    if len(knots) > 1:
+        near = _nearness(rows.size, knots)
+        moved = [
+            usual._shift(rows.mean, near @ _learn_shifts(usual, rows, near, whole - left_out))
+            for left_out in counts
+        ]
+        after = [usual._likelihood(rows.rate, each, rows.weight) for each in moved]
+        if compare(after, before)[1] > _CLEAR:
+            shifts = _learn_shifts(usual, rows, near, whole)
+            middle = np.interp(size, knots, shifts)
+            base = Distribution.usual(objective, rate, usual._shift(mean, middle), weight)
+            base = replace(base, knots=tuple(knots.tolist()), shifts=tuple(shifts.tolist()))
+            rows = replace(rows, mean=usual._shift(rows.mean, near @ shifts))
+            before = base._likelihood(rows.rate, rows.mean, rows.weight)
 
     def attempt(narrower: float, levels: np.ndarray) -> _Attempt:
-        base = Distribution(objective, usual.size * narrower)
-        points = _choose_points(base, rows)
+        inner = replace(base, size=base.size * narrower)
+        points = _choose_points(inner, rows)
         table = np.column_stack([
-            base._likelihood(rows.rate, base._move(rows.mean, p), rows.weight) for p in points
+            inner._likelihood(rows.rate, inner._move(rows.mean, p), rows.weight) for p in points
         ])  # fmt: skip
         near = _nearness(rows.size, levels)
-        learn = partial(_learn_shares, table, near=near, points=points, objective=objective)
-        gains = np.array([
-            _log((table * (near @ learn(count=whole - left_out))).sum(axis=1)) - before
-            for left_out in counts
-        ])  # fmt: skip
-        total = float((counts * gains).sum())
-        spare = (counts * gains**2).sum() - total**2 / len(rate)
-        z = total / np.sqrt(max(spare, 1e-300))
-        return _Attempt(total, z, narrower, base, points, levels, learn)
+        away = points if objective.name == "gaussian" else points - 1
 
-    best = max((attempt(each, several[:1]) for each in NARROWER), key=lambda one: one.gain)
+        def learn(count: np.ndarray) -> np.ndarray:
+            return _learn_shares(table, count, near, away)
+
+        after = [(table * (near @ learn(whole - left_out))).sum(axis=1) for left_out in counts]
+        return _Attempt(*compare(after, before), narrower, inner, points, levels, learn)
+
+    several = _choose_levels(size)
+    best = attempt(NARROWER[0], several[:1])
+    for narrower in NARROWER[1:]:
+        found = attempt(narrower, several[:1])
+        if found.gain <= best.gain:
+            break
+        best = found
     if len(several) > 1:
         best = max(best, attempt(best.narrower, several), key=lambda one: one.gain)
-    if not best.z > _CLEAR:
-        return usual, f"Results are spread as the {name} distribution gives, as far as can be told."
-    points, shares = best.points, best.learn(count=whole)
-    kept = shares.max(axis=0) > _LEAST_SHARE
-    chosen = Distribution(
-        objective, best.base.size, tuple(points[kept].tolist()),
-        tuple(tuple(row) for row in _balance(shares[:, kept], points[kept], objective).tolist()),
-        tuple(best.levels.tolist()),
-    )  # fmt: skip
-    return chosen, (
-        f"Results are not spread as the {name} distribution gives, so the chance of each is "
-        "corrected. Predictions do not change."
-    )
+    chosen = base
+    if best.z > _CLEAR:
+        shares = best.learn(whole)
+        kept = shares.max(axis=0) > _LEAST_SHARE
+        shares = shares[:, kept] / shares[:, kept].sum(axis=1, keepdims=True)
+        chosen = replace(
+            best.base, points=tuple(best.points[kept].tolist()),
+            shares=tuple(map(tuple, shares.tolist())), levels=tuple(best.levels.tolist()),
+        )  # fmt: skip
+    return chosen, _describe(chosen, name)
+
+
+def _describe(found: Distribution, name: str) -> str:
+    if not found.is_corrected:
+        return f"Results are spread as the {name} distribution gives, as far as can be told."
+    notes = []
+    if found.points:
+        notes.append(f"Results are not spread as the {name} distribution gives.")
+    if found.knots:
+        low, high = found.shifts[0], found.shifts[-1]
+        if found.objective.name == "gaussian":
+            sizes = f"{low:+.3g} from expected where least is expected, and {high:+.3g}"
+        else:
+            sizes = f"{np.exp(low):.2g} times expected where least is expected, and "
+            sizes += f"{np.exp(high):.2g} times"
+        notes.append(f"They average {sizes} where most is.")
+    return " ".join([*notes, "The chance of each result is corrected. Predictions do not change."])
 
 
 @dataclass(frozen=True)
@@ -244,7 +325,7 @@ class _Attempt:
     base: Distribution
     points: np.ndarray
     levels: np.ndarray
-    learn: Callable[..., np.ndarray]
+    learn: Callable[[np.ndarray], np.ndarray]
 
 
 @dataclass(frozen=True)
@@ -264,27 +345,31 @@ class _Rows:
 def _merge(
     objective: Objective, rate: np.ndarray, mean: np.ndarray, weight: np.ndarray, size: np.ndarray
 ) -> _Rows:
-    """Within about 2%, which makes a large file as quick as a small one."""
+    """Within about 2%, or more if that leaves many, so a large file is as quick as a small one."""
     if objective.name == "gaussian":  # only the gap matters
         rate, mean = rate - mean, np.zeros(len(mean))
-        step = 0.01 * max(rate.std(), 1e-300)
-        near = np.rint(rate / step) * step
     elif objective.name == "gamma":  # only the ratio
         rate, mean = rate / mean, np.ones(len(mean))
-        near = _round_log(rate)
     elif objective.name == "poisson":  # only the totals
         rate, mean, weight = rate * weight, mean * weight, np.ones(len(weight))
-        near = np.rint(rate)
-    else:
-        near = _round_log(rate)
-    step = max(np.ptp(size) / 15, 1e-300)
-    size = np.rint(size / step) * step
-    rows = np.column_stack([near, _round_log(mean), _round_log(weight), size])
-    distinct, place = np.unique(rows, axis=0, return_inverse=True)
+    apart = max(np.ptp(size) / 30, 1e-300)
+    size = np.rint(size / apart) * apart
+    for step in _STEPS:
+        if objective.name == "gaussian":
+            unit = max(rate.std(), 1e-300) * step / 2
+            near = np.rint(rate / unit) * unit
+        elif objective.name == "poisson":
+            near = np.rint(rate)
+        else:
+            near = _round_log(rate, step)
+        table = np.column_stack([near, _round_log(mean, step), _round_log(weight, step), size])
+        distinct, place = np.unique(table, axis=0, return_inverse=True)
+        if len(distinct) <= _MOST_DISTINCT:
+            break
     return _Rows(*distinct.T, place.ravel())
 
 
-def _round_log(values: np.ndarray, step: float = 0.02) -> np.ndarray:
+def _round_log(values: np.ndarray, step: float) -> np.ndarray:
     some = values > 0
     found = np.zeros(len(values))
     found[some] = np.exp(np.rint(np.log(values[some]) / step) * step)
@@ -315,40 +400,70 @@ def _nearness(size: np.ndarray, levels: np.ndarray) -> np.ndarray:
     return np.maximum(1 - np.abs(place[:, None] - np.arange(len(levels))), 0)
 
 
-def _learn_shares(
-    table: np.ndarray, count: np.ndarray, near: np.ndarray, points: np.ndarray, objective: Objective
+def _learn_shifts(
+    usual: Distribution, rows: _Rows, near: np.ndarray, count: np.ndarray
 ) -> np.ndarray:
-    """Shares that make the results most likely, by the EM algorithm. A row for each level.
+    """How far the average moves at each knot, by a penalised regression."""
+    objective, found = usual.objective, np.zeros(near.shape[1])
+    additive = objective.name == "gaussian"
+    prior = (SHIFT_SD * (np.sqrt(usual.size) if additive else 1)) ** -2
+    for _ in range(50):
+        mean = usual._shift(rows.mean, near @ found)
+        # The slope and information of a quasi-likelihood, whose link is the scale of the shifts
+        change = np.ones(len(mean)) if additive else mean
+        each = count * rows.weight * change / (objective.variance(mean) * usual.size)
+        slope = near.T @ (each * (rows.rate - mean)) - prior * found
+        curve = (near.T * (each * change)) @ near + prior * np.eye(len(found))
+        step = np.linalg.solve(curve, slope)
+        if not additive:
+            step = np.clip(step, -1, 1)
+        found = found + step
+        if np.abs(step).max() < 1e-8 / np.sqrt(prior):
+            break
+    return found
 
-    It starts with most rows near "no difference", and stops early, so the result stays smooth.
+
+def _learn_shares(
+    table: np.ndarray, count: np.ndarray, near: np.ndarray, away: np.ndarray
+) -> np.ndarray:
+    """The most likely shares. A row for each level, each adding up to 1 and averaging nothing.
+
+    There is one best answer, because the log likelihood is concave. An interior point method gets
+    there in about 30 steps. The usual EM algorithm needs thousands, and until then it gives too
+    much to distant points.
     """
     some = count > 0
-    table, count, near = table[some], count[some], near[some]
-    if objective.name == "gaussian":
-        far = np.abs(points) / np.median(np.abs(points))
-    else:
-        far = np.abs(np.log(np.maximum(points, _LEAST_POINT)))
-    shares = _balance(np.tile(np.exp(-far), (near.shape[1], 1)), points, objective)
-    for _ in range(_STEPS):
-        likely = np.maximum((table * (near @ shares)).sum(axis=1), 1e-300)
-        shares = _balance(
-            shares * ((near * (count / likely)[:, None]).T @ table), points, objective
-        )
-    return shares
+    table, count, near = table[some], count[some] / count.sum(), near[some]
+    levels, points = near.shape[1], len(away)
+    number = levels * points
+    table = table / np.maximum(table.max(axis=1, keepdims=True), 1e-300)
+    columns = (near[:, :, None] * table[:, None, :]).reshape(len(table), number)
+    each = np.kron(np.eye(levels), np.ones(points))
+    limits = np.vstack([each, each * np.tile(away / np.abs(away).max(), levels)])
+    wanted = np.repeat([1.0, 0.0], levels)
+    share, bound, pull = np.full(number, 1 / points), np.ones(number), np.zeros(2 * levels)
 
+    def longest(values: np.ndarray, step: np.ndarray) -> float:
+        falls = step < 0
+        return min(1.0, 0.95 * np.min(-values[falls] / step[falls], initial=np.inf))
 
-def _balance(shares: np.ndarray, points: np.ndarray, objective: Objective) -> np.ndarray:
-    """The most likely shares that add up to 1 and leave the average alone (Owen, 1988)."""
-    shares = shares / shares.sum(axis=1, keepdims=True)
-    away = points if objective.name == "gaussian" else points - 1
-    low = np.full(len(shares), -1 / away.max() * (1 - 1e-9))
-    high = np.full(len(shares), -1 / away.min() * (1 - 1e-9))
-    for _ in range(50):  # the average falls as ``pull`` rises
-        pull = (low + high) / 2
-        above = (shares * away / (1 + pull[:, None] * away)).sum(axis=1) > 0
-        low, high = np.where(above, pull, low), np.where(above, high, pull)
-    shares = shares / (1 + ((low + high) / 2)[:, None] * away)
-    return shares / shares.sum(axis=1, keepdims=True)
+    for _ in range(100):
+        fit = np.maximum(columns @ share, 1e-300)
+        slope = -columns.T @ (count / fit) + limits.T @ pull
+        missed, gap = limits @ share - wanted, share @ bound
+        if gap < 1e-7 and np.abs(missed).max() < 1e-9 and np.abs(slope - bound).max() < 1e-6:
+            break
+        scaled = columns * (np.sqrt(count) / fit)[:, None]
+        target = 0.1 * gap / number
+        curve = scaled.T @ scaled + np.diag(bound / share)
+        whole = np.block([[curve, limits.T], [limits, -1e-13 * np.eye(2 * levels)]])
+        step = np.linalg.solve(whole, -np.append(slope - target / share, missed))
+        moved, turned = step[:number], step[number:]
+        tighter = target / share - bound - bound / share * moved
+        length = min(longest(share, moved), longest(bound, tighter))
+        share, bound = share + length * moved, bound + length * tighter
+        pull = pull + length * turned
+    return share.reshape(levels, points)
 
 
 def _log(chance: np.ndarray) -> np.ndarray:

@@ -18,7 +18,7 @@ from modelling_toolkit.core.checks import expect_columns, expect_dataset
 from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.core.settings import announce, settings
 from modelling_toolkit.data.split import at_random, by_group, latest
-from modelling_toolkit.models.distribution import learn_distribution
+from modelling_toolkit.models.distribution import Distribution, learn_distribution
 from modelling_toolkit.models.encoding import encode, learn_encoding
 from modelling_toolkit.models.engines import (
     COLUMN_CHOICES,
@@ -55,6 +55,7 @@ from modelling_toolkit.models.tails import (
 )
 
 VALIDATION_FOLDS = 5
+SPREAD_FOLDS = 5
 LATEST_SHARE = 0.15
 FEATURE_FOLDS = 5
 _FEATURE_SEED_OFFSET = 3  # the splits, early stopping and CompareModels use 0 to 2
@@ -281,16 +282,22 @@ def fit_dataset(
     fitted = wrapper.fit(seen)
     tails = distribution = None
     if options:
+        cluster = None
+        if train.roles.group is not None:
+            cluster = frame[train.roles.group].rank("dense").fill_null(0).to_numpy().astype(int)
         tails, unseen, part, found = learn_tails(
-            options, wrapper, seen, surface, task.inputs, cap, folds
+            options, wrapper, seen, surface, task.inputs, cap, folds, cluster
         )
         extra += found
         if options.distribution:
+            shown = (rate[part], unseen * scale, weight[part])
             with one_blas_thread():
                 found, note = learn_distribution(
-                    objective, rate[part], unseen * scale, weight[part], seed
-                )
-            distribution = found.to_dict()
+                    objective, *shown, folds(SPREAD_FOLDS)[part],
+                    None if cluster is None else cluster[part],
+                )  # fmt: skip
+            usual = Distribution.usual(objective, *shown)
+            distribution = {**found.to_dict(), "usual_size": usual.size}
             extra.append(note)
     # Slow engines are checked on a sample of the training rows.
     most = wrapper.checked_rows

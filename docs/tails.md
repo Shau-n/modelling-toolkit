@@ -38,6 +38,9 @@ others by credibility. By default both methods are tried, and one is kept only i
 back as a loading. The loading differs by group only if large losses are clearly more common there. This applies to amounts,
 and only if it helps on rows left out.
 
+**If customers have several rows,** name the column in `LoadData(group=...)`. Their rows then count as one result. Otherwise luck that
+one customer's rows share can look like a tail that needs correcting.
+
 The total predicted for the training data does not change. `model.terms` lists every correction, and the notes say
 what was tried.
 
@@ -46,26 +49,42 @@ what was tried.
 An objective such as Poisson also says how far results stray from the average. Real ones often stray further, so points leave
 the line at the right of `plot_residuals()`. Others stray less, so the lowest results sit above the line. `+ tails` corrects both, and then the chart shows before and after:
 
-![Before, very high results are 3.9 times as common as they should be. After, 1.0 times](../tests/images/evaluation_residuals_corrected.png)
+![Before, very high results are 3.9 times as common as they should be. After, 1.2 times](../tests/images/evaluation_residuals_corrected.png)
 
-Each policy gets a hidden multiplier, for whatever the features do not say about it. How those are spread is learned
-from the data, with no assumed shape, and may differ between small and large predictions. For
-results that stray less, they go around a narrower distribution. They average 1, so **predictions do
-not change, only the chance of results far from them**:
+It corrects two things, in this order:
+
+1. **The average behind the chances,** where the least or the most is expected. Claims often do not grow in proportion to
+   exposure, so policies with a few weeks of it have more claims than expected. Unless that is allowed for, it looks like spread.
+2. **The spread.** Each policy gets a hidden multiplier, for whatever the features do not say about it. How those are spread is
+   learned from the data, with no assumed shape, and may differ between small and large predictions. They average 1. For
+   results that stray less, they go around a narrower distribution.
+
+**Predictions do not change, only the chance of each result:**
 
 ```python
 model.chance_above(test, 1)  # the chance that each policy has more than 1 claim
 ```
 
-It is kept only if it suits rows left out better than chance would. It works for every objective but binary. On French motor
-claims, 274 test policies had two or more claims. Poisson gives 183 and the correction gives 273.
+Each is kept only if it suits rows left out better than chance would. It works for every objective but binary. On French motor
+test policies, very high results went from 2.0 times as common as they should be to 1.0 times:
+
+| Policies with | Happened | Poisson | Corrected |
+| --- | --- | --- | --- |
+| Any claim | 4,987 | 5,078 | 5,006 |
+| 2 or more | 274 | 186 | 272 |
+| 3 or more | 15 | 8 | 17 |
 
 **Low claim counts say little at the low end.** If most policies have no claims, no claims is a normal result, so the points
 there follow the line whatever the model. To see if low risks are overstated, use `plot_tails()` and `plot_calibration()`.
 
-**It cannot fix a wrong average.** On the same data, very high results were still 1.4 times as common as they should be (1.9
-before). Policies with the smallest predictions had twice the claims expected. If points stay off the line, look at
-`plot_calibration()`.
+**Read the note about averages.** If the model's notes say that results average several times what is expected where least is
+expected, the chances allow for it but predictions do not. On French motor claims that comes from exposure: policies with under
+a month had about 3 times the claims expected, and full years 0.8 times. Predicted rates were right at both
+ends. Check how exposure is recorded before you rate on short policies.
+
+**It is less exact for amounts.** Many claims of exactly the same size, such as fixed payments, are not something a smooth
+distribution can give. On French claim sizes, 53 test claims were above 16,375. Gamma gives 104 and the correction 53, but nearer
+the middle it is up to 23% out.
 
 Other ranges, such as those on charts, do not use this correction.
 
@@ -95,7 +114,11 @@ Share of deviance explained on rows left out, in five folds:
 - **It did not help XGBoost,** which already bends at the ends and finds segments for itself.
 - **It overlaps with `+ interactions`.** With both, the French gain fell to 0.02 points. `+ tails` is easier to explain, as it only
   touches the extremes.
-- **Capping losses steadies a model more than it improves it.** It never gave a clear gain for a GLM.
+- **Capping losses helps most when they are very heavy.** It never gave a clear gain on these datasets, which are too noisy to
+  show one. On simulated losses with a known answer, it cut the squared error of a GLM by a quarter to three quarters when losses had a
+  Pareto tail, and did no harm when they did not.
+- **A single correction can still be wrong.** On 40 random splits of French motor claims, 149 of 156 corrections helped on policies
+  left out. Look at the chart below before you rate on one.
 
 ## Changing it
 
