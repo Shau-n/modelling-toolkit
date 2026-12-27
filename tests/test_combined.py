@@ -17,6 +17,7 @@ from modelling_toolkit import (
     SplitData,
     settings,
 )
+from modelling_toolkit.models import private
 from modelling_toolkit.models.boosting import missed
 from modelling_toolkit.models.combined import _best_weights, read
 from modelling_toolkit.models.encoding import Encoding, Inputs
@@ -499,7 +500,14 @@ def test_a_slow_engine_only_scores_a_sample(monkeypatch):
     assert sum(size > 500 for size in asked) <= 8  # one for each fit
 
 
-def test_an_edited_private_engine_refits_the_combination(tmp_path, monkeypatch):
+@pytest.fixture
+def engines_folder(tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "engines_dir", tmp_path)
+    yield tmp_path
+    private._forget(ENGINES)  # or tests that list every engine would find these
+
+
+def test_an_edited_private_engine_refits_the_combination(engines_folder):
     code = (
         "import json\nimport numpy as np\nimport polars as pl\n"
         "from modelling_toolkit.models.engines import Engine, Fitted, engine\n"
@@ -509,8 +517,7 @@ def test_an_edited_private_engine_refits_the_combination(tmp_path, monkeypatch):
         "    def predict(self, state, inputs, encoding, objective):\n"
         "        return np.full(inputs.n_rows, float(state))\n"
     )
-    monkeypatch.setattr(settings, "engines_dir", tmp_path)
-    file = tmp_path / "flat.py"
+    file = engines_folder / "flat.py"
     file.write_text(code.format(value="1.0"), encoding="utf-8")
     data = load(n=300)
     first = FitModel(data, "glm and flat").fingerprint
