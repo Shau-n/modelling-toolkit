@@ -64,7 +64,7 @@ The last column is for the exact start described below, on the 13 datasets where
   | `lightgbm` | 6.39% |
   | `glm and xgboost and lightgbm`, `xgboost and lightgbm` | 6.40% |
 
-  LightGBM's gap to the averages was within chance. The averages took 2 to 10 times as long as XGBoost.
+  LightGBM's gap to the averages was within chance. The averages took 131 to 287 seconds, against 42 for XGBoost.
 
 ## Averages
 
