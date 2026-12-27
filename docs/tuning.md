@@ -35,7 +35,7 @@ it made XGBoost over 1% better on 18 of 56 random splits and worse on 2, and the
 2. The best one then meets the defaults again, on new folds unless the data has dates. If it is not clearly better, the
    defaults stay, because the best of 25 is partly luck.
 
-Any [features](features.md), [interactions](interactions.md) and [location](spatial.md) you ask for are searched
+Any [features](features.md), [interactions](interactions.md), [location](spatial.md) and [tails](tails.md) you ask for are searched
 for afterwards, with the settings that won.
 
 ## Did it help?
@@ -69,7 +69,8 @@ spread evenly on a log scale.
 | `glm` | `prior_sd`, over 10 trials |
 | `neural_network`, `tabm` | `n_blocks`, `d_block`, `dropout`, `learning_rate`, `weight_decay` |
 | `bayesian_network` | `bins`, `prior_rows` |
-| `gam`, `kumo`, `mean` | Nothing. The GAM sets its own penalties, and Kumo is not fitted |
+| [`glm then xgboost`](combining.md) and other combinations | What each part would search, together |
+| `gam`, `kumo`, `tabicl`, `tabfm`, `mean` | Nothing. The GAM sets its own penalties, and pretrained networks are not fitted |
 
 For [your own engine](engines.md), give the class a dictionary called `tunable`, such as
 `tunable = {"prior": (10.0, 1000.0)}`, or pass `ranges`.

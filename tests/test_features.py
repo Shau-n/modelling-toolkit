@@ -4,6 +4,7 @@ import numpy as np
 import polars as pl
 import pytest
 
+from engine_examples import LICENCE
 from modelling_toolkit import CleanData, CompareModels, FitModel, LoadData, LoadModel, SplitData
 from modelling_toolkit.models import feature_search
 from modelling_toolkit.models.engines import ENGINES
@@ -44,7 +45,8 @@ def test_finds_the_features_that_matter_and_improves_the_glm(loans):
 @pytest.mark.parametrize("engine", sorted(set(ENGINES) - {"mean"}))
 def test_every_engine_can_have_features(loans, engine, tmp_path):
     train, test, _ = split(loans[:1000])
-    model = FitModel(train, f"{engine} + features")
+    accepted = LICENCE if engine == "tabfm" else None
+    model = FitModel(train, f"{engine} + features", params=accepted)
     # An engine that finds the pattern itself may have no use for any.
     assert any(note.startswith("Features added") for note in model.meta["notes"])
     loaded = LoadModel(model.save(tmp_path / "loans.model"))

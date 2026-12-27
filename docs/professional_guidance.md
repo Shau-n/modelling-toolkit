@@ -105,5 +105,5 @@ check by someone who did not build the model. It covers one model from `FitModel
 | [Large losses](claim_sizes.md) | Its ranges cover the fit only. It is not a catastrophe model, and knows nothing of events that hit many policies |
 | [Forecasting](forecasting.md) | It continues the past. State what you assume about price, mix and inflation |
 | [Possible causes](causes.md) and [changes](change.md) | Suggestions are not evidence of a cause. Do not use them alone to justify a rating factor |
-| [Private engines](engines.md) and `kumo` | You are responsible for understanding a model someone else trained, and its limits |
+| [Private engines](engines.md), `kumo`, `tabicl` and `tabfm` | You are responsible for understanding a model someone else trained, and its limits. The licence of `tabfm` rules out commercial decisions and client work |
 | Monitoring | Run `EvaluateModel` on each new period. Nothing runs by itself or raises an alert |

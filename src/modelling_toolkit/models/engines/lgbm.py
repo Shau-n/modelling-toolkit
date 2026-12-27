@@ -18,6 +18,7 @@ from modelling_toolkit.models.boosting import (
 )
 from modelling_toolkit.models.encoding import Encoding, Inputs
 from modelling_toolkit.models.engines import Fitted, Task, engine, require
+from modelling_toolkit.models.monotone import OWN_NAME, held, signs
 from modelling_toolkit.models.objectives import Objective
 
 DEFAULTS = {
@@ -31,6 +32,8 @@ DEFAULTS = {
     "force_row_wise": True,
     "verbosity": -1,
 }
+# How a constraint is kept. "basic" is less accurate, and "advanced" broke it in 171 of 259 trials.
+METHOD = "intermediate"
 
 
 @engine("lightgbm")
@@ -39,6 +42,7 @@ class LightGBM(Boosting):
     libraries = ("lightgbm",)
     extra = "boosting"
     trees = True
+    keeps_directions = True
     tunable = {
         "learning_rate": (0.03, 0.3),
         "num_leaves": (4, 128),
@@ -65,6 +69,8 @@ class LightGBM(Boosting):
             "seed": task.seed,
             **task.params,
         }
+        if held(task):
+            params = {"monotone_constraints_method": METHOD, **params, OWN_NAME: signs(task)}
         trees = params.pop("n_estimators", None)
         info = {}
         if trees is None:

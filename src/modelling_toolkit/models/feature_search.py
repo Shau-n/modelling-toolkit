@@ -65,6 +65,8 @@ def find_features(
     if wrapper.trees:
         # Trees find these for themselves. On public data, adding them did more harm than good.
         options = [option for option in options if option.kind != AVERAGE]
+    # Such a feature would also move with the held one, and so could turn its effect around.
+    options = [option for option in options if not set(option.columns) & set(task.monotone)]
     ranked = []
     for candidate in options:
         column = values(candidate)

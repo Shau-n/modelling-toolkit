@@ -22,12 +22,14 @@ from modelling_toolkit.charts.words import number
 from modelling_toolkit.core.cache import read_frame, run_stage
 from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.data.clean import as_text, tidy_values
-from modelling_toolkit.models.corrections import _separate
+from modelling_toolkit.models.corrections import separate_pairs
 from modelling_toolkit.models.encoding import Encoding, Inputs, as_float, encode
 from modelling_toolkit.models.engines import find_engine
 from modelling_toolkit.models.features import Feature, add_features
 from modelling_toolkit.models.interactions import MISSING, OTHER, interaction_effect, label
+from modelling_toolkit.models.parts import part_shares
 from modelling_toolkit.models.spatial import leave_out, surface_effect
+from modelling_toolkit.models.tails import tail_parts
 
 if TYPE_CHECKING:
     from modelling_toolkit.models.model import Model
@@ -102,7 +104,7 @@ class Factors:
         if model.engine not in FACTORS:
             raise ValueError(f"{model.engine} is not made of factors.")
         self.model = model
-        self.pairs, state = _separate(model._state)
+        self.pairs, state = separate_pairs(model._state)
         self.trees = b""
         if model.engine == "iblm":
             state, self.trees = state.split(b"\n", 1)
@@ -169,6 +171,9 @@ class Factors:
                 self.surface, whole.numeric
             )
             start += self.surface["level"]
+        if tails := model.meta.get("tails"):
+            parts |= tail_parts(tails, whole)
+            start += tails["level"]
         for name in encoding.features:  # start from the average, not from each feature's base
             average = self._average(name)
             parts[name] = parts[name] - average
@@ -521,7 +526,7 @@ def pair_effect(model: Model, first: str | None = None, second: str | None = Non
     if model.engine == "ebm":
         sides, effects, share = _ebm_pair(Factors(model), first, second)
     else:
-        saved = Factors(model).pairs if model.engine in FACTORS else _separate(model._state)[0]
+        saved = Factors(model).pairs if model.engine in FACTORS else separate_pairs(model._state)[0]
         (pair,) = (p for p in saved if {p["axes"][0][0], p["axes"][1][0]} == {first, second})
         (one, rows, _), (two, columns, _) = pair["axes"]
         listed = model.terms.filter(pl.col("feature") == label(one, two))
@@ -607,6 +612,8 @@ def importance(model: Model) -> tuple[pl.DataFrame, list[str]]:
     Models made of factors are measured by the average size of each effect, so that they can be
     compared with one another. For the rest it is the engine's own measure.
     """
+    if parts := model.parts:
+        return _importance_of_parts(model, parts)
     terms = model.terms
     if model.objective.name == "quantile":
         columns = [name for name in terms.columns if name != "feature"]
@@ -631,6 +638,23 @@ def importance(model: Model) -> tuple[pl.DataFrame, list[str]]:
     total = table["size"].sum() or 1.0
     table = table.select("feature", importance=pl.col("size") / total)
     return table.sort("importance", descending=True, maintain_order=True), []
+
+
+def _importance_of_parts(model: Model, parts: list[Model]) -> tuple[pl.DataFrame, list[str]]:
+    """The importance in each part, weighted by how much of the prediction comes from it."""
+    tables, left_out = [], []
+    for part, share in zip(parts, part_shares(model), strict=True):
+        if part.engine == "mean":
+            continue  # it has no features
+        table, others = importance(part)
+        tables.append(table.with_columns(pl.col("importance") * share))
+        left_out += others
+    if not tables:
+        raise ValueError(f"The {model.engine} model does not say how much each feature matters.")
+    table = pl.concat(tables).group_by("feature", maintain_order=True).agg(pl.sum("importance"))
+    table = table.with_columns(pl.col("importance") / (table["importance"].sum() or 1.0))
+    table = table.sort("importance", descending=True, maintain_order=True)
+    return table, list(dict.fromkeys(left_out))
 
 
 def _with_ebm_pairs(terms: pl.DataFrame, table: pl.DataFrame) -> pl.DataFrame:

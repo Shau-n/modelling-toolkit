@@ -1,6 +1,7 @@
 """The charts of one model's test results, and the ranges behind them."""
 
 import datetime as dt
+from functools import cache
 
 import numpy as np
 import polars as pl
@@ -17,6 +18,7 @@ from modelling_toolkit.evaluation.curve_plots import (
 from modelling_toolkit.evaluation.curves import (
     calibration,
     lorenz,
+    place_residuals,
     quantile_residuals,
 )
 from modelling_toolkit.evaluation.evaluate import _clear_misses
@@ -29,6 +31,7 @@ from modelling_toolkit.evaluation.plots import (
     plot_worst_features,
 )
 from modelling_toolkit.evaluation.ranges import likely_totals, simulate_totals, typical_gap
+from modelling_toolkit.models.distribution import learn_distribution
 from modelling_toolkit.models.metrics import gini_index
 from modelling_toolkit.models.objectives import Objective
 
@@ -126,16 +129,42 @@ def gini(**options):
     return plot_gini(found, about=ABOUT, options=options)
 
 
-def residuals(clustered=True, **options):
+def clustered_claims(clustered=True):
     rng = np.random.default_rng(0)
     mean = 0.1 * np.exp(rng.normal(0, 0.5, 30_000))
     actual = rng.poisson(mean * (rng.gamma(0.5, 2, len(mean)) if clustered else 1)) * 1.0
-    found = quantile_residuals(Objective.named("poisson"), actual, mean, np.ones(len(mean)))
+    return actual, mean, np.ones(len(mean))
+
+
+def residuals(clustered=True, **options):
+    found = quantile_residuals(Objective.named("poisson"), *clustered_claims(clustered))
     return plot_residuals(found, distribution="poisson", about=ABOUT, options=options)
 
 
+@cache
+def corrected():
+    """Each fifth of the results by a distribution learned from the others."""
+    actual, mean, weight = clustered_claims()
+    poisson, folds = Objective.named("poisson"), np.arange(len(mean)) % 5
+    found = np.zeros((3, len(mean)))
+    for fold in range(5):
+        held = folds == fold
+        parts = (each[~held] for each in (actual, mean, weight, folds))
+        learned = learn_distribution(poisson, *parts)[0]
+        found[:, held] = learned.chances(actual[held], mean[held], weight[held])
+    return place_residuals(found)
+
+
+def residuals_corrected(**options):
+    found = quantile_residuals(Objective.named("poisson"), *clustered_claims())
+    return plot_residuals(
+        found, distribution="poisson", about=ABOUT, corrected=corrected(), options=options
+    )
+
+
 CHARTS = {function.__name__: function for function in
-          (groups, over_time, pair, worst_features, calibrated, gini, residuals)}  # fmt: skip
+          (groups, over_time, pair, worst_features, calibrated, gini, residuals,
+           residuals_corrected)}  # fmt: skip
 
 
 @pytest.mark.parametrize("name", CHARTS)
@@ -326,6 +355,26 @@ def test_residuals_are_normal_if_the_distribution_is_right(name):
     middle = found.table.filter(pl.col("expected").abs() < 2)
     assert (middle["residual"] - middle["expected"]).abs().max() < 0.08
     assert found.tails["times"].to_list() == pytest.approx([1, 1], abs=0.5)
+
+
+def test_the_band_for_residuals_holds_as_often_as_it_says(monkeypatch):
+    """Even where most results are 0, whose evenly spaced places leave less to chance."""
+    held = []
+    for seed in range(60):
+        rng = np.random.default_rng(seed)
+        monkeypatch.setattr("modelling_toolkit.evaluation.curves.SEED", seed + 100)
+        mean = 0.2 * np.exp(rng.normal(0, 0.5, 10_000))
+        actual = rng.poisson(mean) * 1.0
+        table = quantile_residuals(
+            Objective.named("poisson"), actual, mean, np.ones(len(mean))
+        ).table
+        inside = pl.col("residual").is_between("low_by_chance", "high_by_chance")
+        held.append(table.select(inside).to_series().to_numpy())
+    place = table["expected"].to_numpy()
+    for part in (place < -2, abs(place) <= 2, place > 2):
+        assert 0.91 < np.mean(held, axis=0)[part].mean() < 0.985
+    width = (table["high_by_chance"] - table["low_by_chance"]).to_numpy()
+    assert width[10] < 0.6 * width[-11]
 
 
 # --- From a model ---------------------------------------------------------------------------------

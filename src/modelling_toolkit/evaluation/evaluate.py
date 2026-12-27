@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Unpack
 
@@ -25,10 +26,14 @@ from modelling_toolkit.evaluation.places import (
     spots_and_names,
 )
 from modelling_toolkit.evaluation.ranges import likely_totals, typical_gap
+from modelling_toolkit.models.distribution import Distribution
+from modelling_toolkit.models.encoding import encode
+from modelling_toolkit.models.features import Feature, add_features
 from modelling_toolkit.models.metrics import summarise
 from modelling_toolkit.models.model import Model, format_metrics
 from modelling_toolkit.models.places import Places
 from modelling_toolkit.models.quantiles import QuantileModel
+from modelling_toolkit.models.tails import HIGH, LOW, find_end, tail_segments
 
 if TYPE_CHECKING:
     from modelling_toolkit.charts.chart import Chart
@@ -36,6 +41,7 @@ if TYPE_CHECKING:
 
 HOLDOUT_LOG = "holdout_log.jsonl"
 MISSING = "(missing)"
+PREDICTED = "Prediction"
 _MAX_EXACT_LEVELS = 20
 _MOST_PERIODS, _FEWEST_PERIODS = 24, 4
 # How to name each period
@@ -271,6 +277,167 @@ class Evaluation:
             about=self._about(options), options=options,
         )  # fmt: skip
 
+    def ae_by_tail(
+        self, column: str | None = None, by: str | None = None, share: float = 0.05
+    ) -> pl.DataFrame:
+        """Actual vs expected at both ends of every number, where models are most often wrong.
+
+        Bins of equal exposure can hide this, because the few largest sums insured share one with
+        many ordinary ones. The model's own lowest and highest predictions are listed as well.
+
+        Args:
+            column: only this one. The default is every number that the model uses.
+            by: a second column, to divide the tails of ``column`` into its groups.
+            share: how much of the exposure to take, at most, at each end.
+        """
+        return self._by_tail(column, by, share).drop(_INSIDE)
+
+    def plot_tails(
+        self,
+        column: str | None = None,
+        by: str | None = None,
+        *,
+        before: Evaluation | None = None,
+        share: float = 0.05,
+        **options: Unpack[ChartOptions],
+    ) -> Chart:
+        """Chart ``ae_by_tail``. ``options`` are those of every chart: see docs/charts.md.
+
+        Pass the results of another model as ``before``, on the same data, to see what changed, such
+        as a model without " + tails".
+        """
+        from modelling_toolkit.evaluation.tail_plots import plot_tails
+
+        about, table = self._about(options), self._by_tail(column, by, share)
+        earlier, name = None, None
+        if before is not None:
+            if not isinstance(before, Evaluation):
+                raise TypeError("before= takes the result of EvaluateModel for another model.")
+            same = before.frame["actual"].equals(self.frame["actual"])
+            if not same or before.model.target != self.model.target:
+                raise ValueError("before= must be a model of the same target, on the same data.")
+            features = None if column else [n for n in table["feature"].unique() if n != PREDICTED]
+            earlier = before._by_tail(column, by, share, features)
+            name = before._about(options).model + (" + tails" if before._has_tails else "")
+            if self._has_tails:
+                about = replace(about, model=f"{about.model} + tails")
+            keys = ["feature", "tail", *(["group"] if by else [])]
+            # Each model has its own highest predictions, so those cannot be compared row by row
+            table = table.filter(pl.col("feature") != PREDICTED)
+            earlier = table.select(keys).join(earlier, on=keys, maintain_order="left")
+            earlier = earlier.select(table.columns)
+        if about.ratio:
+            usable = table["expected"] > 0
+            table = table.filter(usable)
+            earlier = None if earlier is None else earlier.filter(usable)
+        return plot_tails(
+            table.drop("total_variance"),
+            None if earlier is None else earlier.drop("total_variance"),
+            about=about, before=name, share=f"{100 * share:g}%", options=options,
+        )  # fmt: skip
+
+    def plot_tail_corrections(self, **options: Unpack[ChartOptions]) -> Chart:
+        """What " + tails" did to each segment, against what these results called for.
+
+        A segment on the line got the correction it needed. One at the level of "none" needed no
+        correction. ``options`` are those of every chart: see docs/charts.md.
+        """
+        from modelling_toolkit.evaluation.tail_plots import plot_tail_corrections
+
+        return plot_tail_corrections(
+            self._tail_corrections(), about=self._about(options), options=options
+        )
+
+    def _tail_corrections(self) -> pl.DataFrame:
+        """A row for each segment of each correction.
+
+        ``applied`` is what the correction did to expected, and ``needed`` is what would have made
+        it equal to actual, with a 95% range. Both leave every other correction in place. They are
+        multipliers, or amounts to add if the target can be negative.
+        """
+        model, saved = self.model, self.model.meta.get("tails")
+        added = [Feature.from_dict(item) for item in model.meta.get("added", [])]
+        inputs = encode(add_features(self.frame, added), model.encoding)[0]
+        segments = tail_segments(saved, inputs) if saved else []
+        if not segments:
+            why = "has no corrections for tails"
+            if saved:
+                why = "only has a loading for large losses, the same for every row"
+            raise ValueError(f'This model {why}. Fit one with " + tails" to see what it changes.')
+        weight = self.frame["weight"].to_numpy()
+        factor = weight * model.meta["scale"] * model.meta["balance"]
+        eta = model.objective.link_of(self.frame["expected"].to_numpy() / factor)
+        tables = []
+        for name, effect, names, place in segments:
+            without = model.objective.inverse_link(eta - effect) * factor
+            table = self._tabulate({
+                "place": (pl.Series(place), pl.Series(place)),
+            }).filter(pl.col("place") >= 0)  # fmt: skip
+            before = np.bincount(place + 1, without, len(names) + 1)[1:][table["place"].to_numpy()]
+            tables.append(table.select(
+                correction=pl.lit(name),
+                segment=pl.Series([names[i] for i in table["place"]], dtype=pl.String),
+                rows="rows", exposure="exposure", actual="actual", before=pl.Series(before),
+                after="expected",
+                low=pl.col("actual_rate_low") * pl.col("exposure"),
+                high=pl.col("actual_rate_high") * pl.col("exposure"),
+            ))  # fmt: skip
+        table = pl.concat(tables)
+        totals = {"applied": "after", "needed": "actual", "needed_low": "low",
+                  "needed_high": "high"}  # fmt: skip
+        if self._signed:
+            size = pl.col("exposure")
+            found = {name: (pl.col(of) - pl.col("before")) / size for name, of in totals.items()}
+        else:
+            table = table.filter(pl.col("before") > 0)
+            found = {name: pl.col(of) / pl.col("before") for name, of in totals.items()}
+        return table.with_columns(**found).drop("low", "high")
+
+    @property
+    def _has_tails(self) -> bool:
+        return bool(self.model.meta.get("tails"))
+
+    def _by_tail(
+        self, column: str | None, by: str | None, share: float, features: list[str] | None = None
+    ) -> pl.DataFrame:
+        if not 0 < share <= 0.25:
+            raise ValueError(f"share must be above 0 and at most 0.25, not {share!r}.")
+        if by is not None and (column is None or by == column):
+            raise ValueError("by= divides the tails of one other column, so name that first.")
+        if column is not None:
+            expect_columns([column], self._features)
+            if not self.frame.schema[column].is_numeric():
+                raise ValueError(f"{column} is not a number, so it has no tails. Use ae_by.")
+        weight, parts = self.frame["weight"].to_numpy(), []
+        names = [column] if column else features or [
+            n for n in self.model.features
+            if n in self._features and self.frame.schema[n].is_numeric()
+        ]  # fmt: skip
+        columns = {name: self.frame[name] for name in names}
+        if column is None:
+            columns[PREDICTED] = self.frame["expected"] / self.frame["weight"]
+        order = pl.zeros(self.frame.height, eager=True)
+        for name, found in columns.items():
+            values = found.cast(pl.Float64).fill_null(np.nan).to_numpy()
+            for side in (LOW, HIGH):
+                tail = find_end(name, side, values, weight, share)
+                if tail is None:
+                    continue
+                start = tail.knots[0]
+                inside = pl.Series(values < start if side == LOW else values > start)
+                text = f"{'below' if side == LOW else 'above'} {start:.4g}"
+                bands = {"tail": (order, pl.Series(np.where(inside, text, "")))}
+                if by:
+                    bands["group"] = self._bands(by, 4)
+                table = self._tabulate(bands).filter(pl.col("tail") != "")
+                parts.append(table.select(pl.lit(name).alias("feature"), pl.all()))
+        if not parts:
+            raise ValueError(
+                "No column has enough rows at either end. Numbers that repeat one value at an end "
+                "have no tail there, unless share= is larger."
+            )
+        return pl.concat(parts)
+
     def ae_by_place(
         self,
         by: str | None = None,
@@ -411,16 +578,24 @@ class Evaluation:
         """Check the distribution that the model assumes, such as Poisson or gamma.
 
         Each result is placed on the scale of a standard normal, by how unusual the model finds it.
-        If the distribution is right, the points follow the line. ``options`` are those of every
-        chart: see docs/charts.md.
+        If the distribution is right, the points follow the line. A model whose distribution
+        " + tails" corrected has a panel for before and one for after. ``options`` are those of
+        every chart: see docs/charts.md.
         """
         from modelling_toolkit.evaluation.curve_plots import plot_residuals
 
-        columns = (self.frame[n].to_numpy() for n in ("actual", "expected", "weight"))
-        found = quantile_residuals(self.model.objective, *columns)
+        model = self.model
+        columns = [self.frame[n].to_numpy() for n in ("actual", "expected", "weight")]
+        found, corrected = quantile_residuals(model.objective, *columns), None
+        if saved := model.meta.get("distribution"):
+            spread = Distribution.from_dict(model.objective, saved)
+            if spread.is_corrected:  # both take the size of the spread from the training data
+                usual = Distribution(model.objective, saved["usual_size"])
+                found = quantile_residuals(model.objective, *columns, usual)
+                corrected = quantile_residuals(model.objective, *columns, spread)
         return plot_residuals(
-            found, distribution=self.model.objective.name, about=self._about(options),
-            options=options,
+            found, distribution=model.objective.name, about=self._about(options),
+            corrected=corrected, options=options,
         )  # fmt: skip
 
     def save_record(self, path: str | Path) -> Path:

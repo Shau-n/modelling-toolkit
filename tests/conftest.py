@@ -1,5 +1,6 @@
 import os
 import subprocess
+from statistics import NormalDist
 from types import SimpleNamespace
 
 import numpy as np
@@ -10,7 +11,7 @@ import xgboost
 
 from affected import TESTS, affected_tests, changed_files
 from modelling_toolkit import settings
-from modelling_toolkit.models.engines import kumo
+from modelling_toolkit.models import pretrained
 
 
 @pytest.hookimpl(optionalhook=True)
@@ -27,9 +28,10 @@ def isolated_cache(tmp_path, monkeypatch):
 
 
 class StandInNetwork:
-    """Takes the place of Kumo's pretrained weights, which are too large to download for tests.
+    """Takes the place of the pretrained networks, whose weights are too large for tests.
 
-    It has the same interface and learns from the same sample, but with a few boosted trees.
+    It has the same interface and learns from the same sample, but with a few boosted trees. Like
+    the real one, it returns the classes in an order that depends on the seed.
     """
 
     def __init__(self, task: str) -> None:
@@ -43,6 +45,9 @@ class StandInNetwork:
         settings = {"objective": "binary:logistic"} if self.classes else {}
         data = xgboost.DMatrix(self._columns(x), np.asarray(labels, dtype=float).ravel())
         self.trees = xgboost.train({"max_depth": 3, "eta": 0.1, **settings}, data, 60)
+        fitted = self.trees.predict(data)
+        self.spread = 0 if self.classes else float(np.std(np.ravel(labels) - fitted))
+        self.swapped = bool(torch.randint(2, (1,), generator=generator))
 
     def _columns(self, table) -> np.ndarray:
         columns = [column.numpy() for column in table.numerical.T]
@@ -56,17 +61,29 @@ class StandInNetwork:
 
     def predict(self, x) -> SimpleNamespace:
         found = torch.from_numpy(self.trees.predict(xgboost.DMatrix(self._columns(x))))
-        parts = [1 - found, found] if self.classes else [found, found]
-        return SimpleNamespace(numerical=torch.stack(parts, -1))
+        steps = NormalDist().inv_cdf
+        parts = [found + self.spread * steps(i / 1000) for i in range(1, 1000)]
+        names = tuple(f"q{i:03d}" for i in range(1, 1000))
+        if self.classes:
+            parts, names = [1 - found, found], ("0", "1")
+            if self.swapped:
+                parts, names = parts[::-1], names[::-1]
+        return SimpleNamespace(numerical=torch.stack(parts, -1), numerical_columns=names)
 
 
 @pytest.fixture(autouse=True)
 def no_downloads(monkeypatch):
-    """Set REAL_KUMO=1 to test the real network before a release. See docs/design/engines.md."""
-    if os.environ.get("REAL_KUMO"):
-        return
-    monkeypatch.setattr(kumo, "_network", lambda task, size: StandInNetwork(task))
-    kumo._prepare.cache_clear()
+    """Set REAL_NETWORKS=1 to test kumo and tabicl themselves. See docs/design/engines.md."""
+    real = pretrained._network if os.environ.get("REAL_NETWORKS") else None
+
+    def network(engine, task, own):
+        # Never tabfm, which is 6.6 GB and needs its licence accepted by a person
+        if real and "accept_license" not in engine.own:
+            return real(engine, task, own)
+        return StandInNetwork(task)
+
+    monkeypatch.setattr(pretrained, "_network", network)
+    pretrained._prepare.cache_clear()
 
 
 @pytest.fixture

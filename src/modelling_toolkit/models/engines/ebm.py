@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import warnings
+from itertools import combinations
 from typing import Any
 
 import numpy as np
@@ -17,6 +18,7 @@ import polars as pl
 from modelling_toolkit.models.encoding import Encoding, Inputs
 from modelling_toolkit.models.engines import Engine, Fitted, Task, arguments_of, engine, require
 from modelling_toolkit.models.interactions import named_pairs
+from modelling_toolkit.models.monotone import held, pool
 from modelling_toolkit.models.objectives import Objective
 
 FITS = 5
@@ -28,6 +30,7 @@ INTERACTIONS = "1x"  # as many pairs as there are features
 class Ebm(Engine):
     suits = "Accurate curves you can read"
     readable = True
+    keeps_directions = True
     libraries = ("interpret-core",)
     extra = "boosting"
     own_interactions = True
@@ -49,6 +52,13 @@ class Ebm(Engine):
         fits = params.pop("fits", FITS)
         names = task.encoding.features
         pairs = _pairs(params.pop("interactions", "auto"), names)
+        ways = held(task)
+        for pair in pairs if isinstance(pairs, list) else []:
+            if both := [names[i] for i in pair if names[i] in ways]:
+                raise ValueError(
+                    f"EBM cannot hold {both[0]} to one direction inside an interaction. Leave that "
+                    'pair out, or use another engine, such as "glm" or "gam".'
+                )
         settings = {
             "feature_names": names,
             "feature_types": ["continuous"] * len(task.encoding.numeric)
@@ -58,6 +68,13 @@ class Ebm(Engine):
             "interactions": pairs,
             **params,
         }
+        if ways:
+            # A surface could turn the effect of a held feature around
+            settings["exclude"] = [
+                *settings.get("exclude", ()),
+                *(pair for pair in combinations(range(len(names)), 2)
+                  if any(names[i] in ways for i in pair)),
+            ]  # fmt: skip
         kind = "Classifier" if task.objective.name == "binary" else "Regressor"
         if kind == "Regressor":
             settings.setdefault("objective", _loss(task.objective))
@@ -69,6 +86,14 @@ class Ebm(Engine):
                 _array(task.inputs), target, sample_weight=task.weight, bags=_bags(task, fits)
             )
         state = _state(model, len(task.encoding.numeric))
+        for term in state["terms"]:
+            way = ways.get(names[term["features"][0]])
+            if way:  # then it is alone in its term
+                # Correcting the curve afterwards did better than the library's own constraint, and
+                # is what its authors advise. Position 0 is for gaps, and the last for unknown ones.
+                scores, weights = np.array(term["scores"]), np.array(term["weights"])
+                scores[1:-1] = way * pool(way * scores[1:-1], weights[1:-1] + 1e-9)
+                term["scores"] = scores.tolist()
         kept = [term["features"] for term in state["terms"] if len(term["features"]) > 1]
         info = {
             "pairs": len(kept),

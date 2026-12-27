@@ -5,6 +5,11 @@
 
 Both see numbers as piecewise-linear curves through quantiles, flat beyond the training range, and
 categories as one column for each level. Training stops when held-out rows stop improving.
+
+A feature that is held to one direction (``monotone``) does not go into the network. Instead, the
+network says how far the prediction moves over each of a few stretches of that feature, as numbers
+that cannot be negative. The direction then holds by construction, and the size of each step can
+still depend on every other feature that is not held.
 """
 
 from __future__ import annotations
@@ -20,9 +25,12 @@ import polars as pl
 from modelling_toolkit.models.boosting import Boosting, importance_table
 from modelling_toolkit.models.encoding import Encoding, Inputs
 from modelling_toolkit.models.engines import Fitted, Task, engine, require
+from modelling_toolkit.models.monotone import held
 from modelling_toolkit.models.objectives import Objective
 
 KNOTS = 49
+HELD_KNOTS = 13  # of a feature that is held to one direction
+_FIRST_STEP = -3.0  # where such steps start, before softplus: close to none
 MAX_EPOCHS = 200
 PATIENCE = 10
 IMPORTANCE_ROWS = 20_000
@@ -44,6 +52,7 @@ class Network(Boosting):
     libraries = ("torch", "tabm")
     extra = "neural"
     rounds = "epochs"
+    keeps_directions = True
     tunable = {
         "n_blocks": (1, 4),
         "d_block": (64, 512),
@@ -83,7 +92,7 @@ class Network(Boosting):
             network, *_ = train(everything, epochs)
 
         _match_total(torch, network, task, columns)
-        importance = _importance(torch, network, task, columns, np.flatnonzero(held_out))
+        importance = _importance(torch, network, task, design, columns, np.flatnonzero(held_out))
         header = {"design": design, "params": params}
         state = io.BytesIO()
         weights = {name: value.numpy() for name, value in network.state_dict().items()}
@@ -125,11 +134,12 @@ def _batch_size(task: Task) -> int:
 
 def _design(task: Task) -> dict[str, Any]:
     """Quantile knots for each number, and the number of levels of each category."""
-    knots, flags = {}, []
+    knots, flags, ways = {}, [], held(task)
     for name, values in task.inputs.numeric.items():
         known = values[~np.isnan(values)]
         if len(known):
-            found = np.unique(np.quantile(known, np.linspace(0, 1, KNOTS), method="nearest"))
+            count = HELD_KNOTS if name in ways else KNOTS
+            found = np.unique(np.quantile(known, np.linspace(0, 1, count), method="nearest"))
         if not len(known) or len(found) < 2:
             found = np.array([0.0, 1.0])
         knots[name] = found.tolist()
@@ -148,17 +158,29 @@ def _design(task: Task) -> dict[str, Any]:
         bias = float(np.log(bias / (1 - bias)))
     return {
         "knots": knots, "medians": medians, "flags": flags,
-        "levels": levels, "missing": missing, "bias": bias,
+        "levels": levels, "missing": missing, "bias": bias, "held": ways,
     }  # fmt: skip
 
 
+def _steps(design: dict[str, Any]) -> dict[str, int]:
+    """The features held to one direction, and the number of steps in each."""
+    return {name: len(design["knots"][name]) - 1 for name in design.get("held", {})}
+
+
 def _columns(inputs: Inputs, design: dict[str, Any]) -> tuple[np.ndarray, np.ndarray]:
-    """Numbers as positions between their knots from -1 to 1, and categories as level numbers."""
-    numeric = []
+    """Numbers as positions between their knots from -1 to 1, and categories as level numbers.
+
+    A held feature comes last, with a column for how much of each of its steps is behind it.
+    """
+    numeric, steps, ways = [], [], design.get("held", {})
     for name, values in inputs.numeric.items():
         knots = design["knots"][name]
         known = np.where(np.isnan(values), design["medians"][name], values)
-        numeric.append(np.interp(known, knots, np.linspace(-1, 1, len(knots))))
+        if name in ways:
+            passed = np.interp(known, knots, np.arange(len(knots)))[:, None]
+            steps.append(ways[name] * np.clip(passed - np.arange(len(knots) - 1), 0, 1))
+        else:
+            numeric.append(np.interp(known, knots, np.linspace(-1, 1, len(knots))))
     numeric += [np.where(np.isnan(inputs.numeric[name]), 1.0, -1.0) for name in design["flags"]]
     codes = []
     for name, values in inputs.codes.items():
@@ -169,7 +191,7 @@ def _columns(inputs: Inputs, design: dict[str, Any]) -> tuple[np.ndarray, np.nda
     empty = np.empty((inputs.n_rows, 0))
     return (
         # TabM needs at least one number
-        np.column_stack(numeric or [np.zeros(inputs.n_rows)]).astype(np.float32),
+        np.column_stack([*(numeric or [np.zeros(inputs.n_rows)]), *steps]).astype(np.float32),
         np.column_stack([empty, *codes]).astype(np.int64),
     )
 
@@ -178,17 +200,22 @@ def _build(torch, design: dict[str, Any], params: dict[str, Any]):
     tabm = require("tabm", "neural")
     import rtdl_num_embeddings as embeddings
 
-    sizes = [*map(len, design["knots"].values()), *(2 for _ in design["flags"])]
+    steps = _steps(design)
+    sizes = [len(knots) for name, knots in design["knots"].items() if name not in steps]
+    sizes += [2 for _ in design["flags"]]
     bins = [torch.linspace(-1, 1, size) for size in sizes or [2]]
     with warnings.catch_warnings():  # about yes/no columns, which need only one bin
         warnings.simplefilter("ignore")
         curves = embeddings.PiecewiseLinearEmbeddings(
             bins, params["d_embedding"], activation=False, version="B"
         )
-    return tabm.TabM.make(
-        n_num_features=len(bins), cat_cardinalities=list(design["levels"].values()), d_out=1,
-        num_embeddings=curves, **{name: params[name] for name in SHAPE},
+    network = tabm.TabM.make(
+        n_num_features=len(bins), cat_cardinalities=list(design["levels"].values()),
+        d_out=1 + sum(steps.values()), num_embeddings=curves,
+        **{name: params[name] for name in SHAPE},
     )  # fmt: skip
+    network.steps = sum(steps.values())
+    return network
 
 
 def _train(torch, task: Task, design, params, columns, rows, epochs, check):
@@ -196,7 +223,8 @@ def _train(torch, task: Task, design, params, columns, rows, epochs, check):
     network = _build(torch, design, params)
     with torch.no_grad():
         network.output.weight.zero_()
-        network.output.bias.fill_(design["bias"])  # start from the average
+        network.output.bias.fill_(_FIRST_STEP)
+        network.output.bias[..., 0] = design["bias"]  # start from the average
     decayed = [value for value in network.parameters() if value.ndim > 1]
     others = [value for value in network.parameters() if value.ndim <= 1]
     optimiser = torch.optim.AdamW(
@@ -215,7 +243,7 @@ def _train(torch, task: Task, design, params, columns, rows, epochs, check):
         order = rows[torch.randperm(len(rows))]
         for start in range(0, len(rows) - size + 1, size):
             batch = order[start : start + size]
-            eta = _forward(network, numbers[batch], codes[batch])
+            eta = _forward(torch, network, numbers[batch], codes[batch])
             losses = _loss(torch, task.objective, eta, target[batch, None])
             loss = (losses.mean(1) * weight[batch]).mean()
             optimiser.zero_grad()
@@ -253,13 +281,17 @@ def _match_total(torch, network, task: Task, columns) -> None:
         if task.objective.link == "logit":
             slope = np.average(task.objective.variance(expected), weights=task.weight)
         with torch.no_grad():
-            network.output.bias += float(gap / max(slope, 1e-6))
+            network.output.bias[..., 0] += float(gap / max(slope, 1e-6))
 
 
-def _forward(network, numbers, codes):
+def _forward(torch, network, numbers, codes):
     """The linear predictor of each member, by row."""
-    parts = [part if part.shape[1] else None for part in (numbers, codes)]
-    return network(*parts).squeeze(-1)
+    free = numbers.shape[1] - network.steps
+    found = network(numbers[:, :free], codes if codes.shape[1] else None)
+    level, steps = found[..., 0], found[..., 1:]
+    if not network.steps:
+        return level
+    return level + (torch.nn.functional.softplus(steps) * numbers[:, None, free:]).sum(-1)
 
 
 def _loss(torch, objective: Objective, eta, y):
@@ -283,21 +315,27 @@ def _predict(torch, network, columns, objective: Objective) -> np.ndarray:
     with torch.inference_mode():
         for start in range(0, len(numbers), _SCORING_ROWS):
             part = slice(start, start + _SCORING_ROWS)
-            found.append(_forward(network, numbers[part], codes[part]).double().numpy())
+            found.append(_forward(torch, network, numbers[part], codes[part]).double().numpy())
     if not found:
         return np.empty(0)
     return objective.inverse_link(np.concatenate(found)).mean(axis=1)
 
 
-def _importance(torch, network, task: Task, columns, rows: np.ndarray) -> pl.DataFrame:
+def _owners(design: dict[str, Any]) -> list[str | None]:
+    """The feature behind each column of numbers."""
+    steps = _steps(design)
+    free = [*(name for name in design["knots"] if name not in steps), *design["flags"]]
+    return [*(free or [None]), *(name for name, count in steps.items() for _ in range(count))]
+
+
+def _importance(torch, network, task: Task, design, columns, rows: np.ndarray) -> pl.DataFrame:
     """How much the deviance rises when each feature is shuffled."""
     rng = np.random.default_rng(task.seed)
     if len(rows) > IMPORTANCE_ROWS:
         rows = rng.choice(rows, IMPORTANCE_ROWS, replace=False)
     parts = [part[rows] for part in columns]
     order = rng.permutation(len(rows))
-    numeric = list(task.encoding.numeric)
-    flags = [name for name in numeric if task.encoding.numeric[name]["missing"]]
+    owners = _owners(design)
 
     def deviance() -> float:
         expected = _predict(torch, network, parts, task.objective)
@@ -306,9 +344,7 @@ def _importance(torch, network, task: Task, columns, rows: np.ndarray) -> pl.Dat
     base, rises = deviance(), []
     for name in task.encoding.features:
         if name in task.encoding.numeric:
-            values, owned = parts[0], [numeric.index(name)]
-            if name in flags:
-                owned.append(len(numeric) + flags.index(name))
+            values, owned = parts[0], [i for i, owner in enumerate(owners) if owner == name]
         else:
             values, owned = parts[1], [list(task.encoding.categorical).index(name)]
         kept = values[:, owned].copy()

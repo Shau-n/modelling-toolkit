@@ -52,6 +52,30 @@ group ([pictures](charts.md#quantiles)).
 - **Amounts equal to a quantile,** such as zeros, may count on either side of it. The chart uses the side that suits
   the quantile, and says so.
 
+## Choosing an engine
+
+By default each quantile is its own XGBoost model. `kumo` and `tabicl` are [pretrained
+networks](models.md#pretrained-networks) that predict all of them at once, without fitting:
+
+```python
+quantiles = FitQuantiles(train, [0.5, 0.9, 0.99], engine="kumo")
+```
+
+**Use `kumo` where the features say a lot about the amount.** Share of the pinball loss removed on unseen rows, from up to
+5,000 training rows:
+
+| Data | Engine | q50 | q90 | q95 | q99 |
+| --- | --- | --- | --- | --- | --- |
+| 9 sets with much to find, such as injury claims and prices | `xgboost` | 52% | 64% | 66% | 65% |
+| | `kumo` | **55%** | **69%** | **72%** | **73%** |
+| 5 sets of motor claims, with little to find | `xgboost` | 0.8% | **0.9%** | **0.4%** | **1.4%** |
+| | `kumo` | **0.9%** | 0.5% | 0.0% | -1.0% |
+
+- **Fit both,** and compare "explains" from `EvaluateModel` on the test set, at the level you care about. On noisy
+  claims, `kumo` can be worse than one quantile for everybody.
+- `tabicl` works in the same way, but its quantiles were only tested on simulated data.
+- Neither can be held to one direction, and both predict from 0.1% to 99.9%.
+
 ## What to know
 
 - **Far tails need data.** A note says when fewer than 50 training rows lie beyond a level. The model cannot
@@ -63,5 +87,6 @@ group ([pictures](charts.md#quantiles)).
   Predictions are for the row's own total.
 - **Time.** Five quantiles took 16 seconds on 13,000 claims and just over 3 minutes on 62,000 with 19
   features. `params={"fits": 1}` is about 5 times faster.
-- **Not included:** `CompareModels`, `+ features`, `+ interactions`, `+ spatial` and `+ tuning` do not work with
-  quantiles yet.
+- **[One-way effects](monotone.md)** work with XGBoost, as in `FitQuantiles(train, monotone={"Age": "increasing"})`.
+- **Not included:** `CompareModels`, `+ features`, `+ interactions`, `+ spatial`, `+ tails` and `+ tuning` do not
+  work with quantiles yet.

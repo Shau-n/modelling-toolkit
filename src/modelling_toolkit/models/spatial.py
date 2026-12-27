@@ -58,6 +58,11 @@ def add_surface(
     ``make_folds`` numbers every row's fold.
     """
     columns, methods = read_options(wanted, list(task.inputs.numeric))
+    if both := [name for name in columns if name in task.monotone]:
+        raise ValueError(
+            f"A surface goes up and down, so {both[0]} cannot also be held to one direction. "
+            "Take it out of monotone, or leave out spatial."
+        )
     folds = make_folds(_FITS)
     most = engine.checked_rows
     if most is not None and len(folds) > most:

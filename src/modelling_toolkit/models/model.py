@@ -16,11 +16,14 @@ from modelling_toolkit.core.cache import Artefact, read_frame, run_stage, this_s
 from modelling_toolkit.core.checks import as_frame
 from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.core.settings import announce
+from modelling_toolkit.models.distribution import Distribution
 from modelling_toolkit.models.encoding import Encoding, encode
 from modelling_toolkit.models.engines import find_engine
 from modelling_toolkit.models.features import Feature, add_features
 from modelling_toolkit.models.objectives import Objective, as_numbers
-from modelling_toolkit.models.spatial import predict_with_surface, surface_effect
+from modelling_toolkit.models.parts import open_parts, predict_stages
+from modelling_toolkit.models.spatial import surface_effect
+from modelling_toolkit.models.tails import predict_corrected
 
 if TYPE_CHECKING:
     from modelling_toolkit.charts.chart import Chart
@@ -58,9 +61,23 @@ class Model:
         return [Feature.from_dict(item).name for item in self.meta.get("added", [])]
 
     @property
+    def parts(self) -> list[Model]:
+        """The models inside one such as "glm then xgboost", in order. Empty if it is one model.
+
+        Each has its own ``terms`` and charts. The first in a chain is a complete model. A later one
+        is a correction, so its predictions are multipliers for counts and amounts.
+        """
+        return open_parts(self)
+
+    @property
     def tuned(self) -> dict[str, Any]:
         """Settings chosen by ``+ tuning``, to pass back as ``params``. Empty if none were."""
         return (self.meta.get("tuning") or {}).get("params", {})
+
+    @property
+    def monotone(self) -> dict[str, str]:
+        """The features held to one direction, to pass back as ``monotone``."""
+        return self.meta.get("monotone") or {}
 
     def plot_tuning(self, **options: Unpack[ChartOptions]) -> Chart:
         """Whether ``+ tuning`` helped: every trial against the defaults, and the second check.
@@ -123,6 +140,46 @@ class Model:
             announce(f"Scoring: {note}")
         return expected
 
+    def predict_parts(
+        self, data: Dataset | pl.DataFrame | Any, *, per_unit: bool = False
+    ) -> pl.DataFrame:
+        """What each model inside this one expects, and the final prediction, for each row.
+
+        For a chain, a column such as "then xgboost" is the prediction after that correction, so the
+        correction is its ratio to the column before. Any limit shows only in ``expected``.
+
+        Args:
+            data: rows to score.
+            per_unit: return rates per unit of exposure, not expected totals.
+        """
+        frame = data.frame if isinstance(data, Dataset) else as_frame(data)
+        stages = predict_stages(self, frame)
+        if not per_unit and self.exposure in frame.columns:
+            exposure = frame[self.exposure].cast(pl.Float64, strict=False)
+            stages = stages.with_columns(pl.all() * exposure)
+        return stages.with_columns(expected=self.predict(data, per_unit=per_unit))
+
+    def chance_above(self, data: Dataset | pl.DataFrame | Any, amount: float) -> pl.Series:
+        """The chance that each row's total is more than ``amount``, such as more than 1 claim.
+
+        It needs a model with " + tails", which checks the distribution and corrects it if needed.
+        Rows with no exposure have no chance.
+        """
+        saved = self.meta.get("distribution")
+        if not saved:
+            raise ValueError(
+                "The distribution of this model was not checked. Fit it with ' + tails'."
+            )
+        frame = data.frame if isinstance(data, Dataset) else as_frame(data)
+        mean = self.predict(data, per_unit=True).to_numpy()
+        weight = np.ones(len(mean))
+        if self.exposure in frame.columns:
+            weight = frame[self.exposure].cast(pl.Float64, strict=False).fill_null(0).to_numpy()
+        chance, some = np.full(len(mean), float(amount < 0)), weight > 0
+        spread = Distribution.from_dict(self.objective, saved)
+        chance[some] = spread.chances(amount / weight[some], mean[some], weight[some])[2]
+        return pl.Series("chance_above", chance)
+
     def place_effect(self, frame: pl.DataFrame) -> pl.Series:
         """What ``+ spatial`` adds at each row's location, such as one row for each postcode.
 
@@ -169,8 +226,8 @@ class Model:
         """``predict`` for a table, without the cache. Returns the notes, not announcing them."""
         added = [Feature.from_dict(item) for item in self.meta.get("added", [])]
         inputs, notes = encode(add_features(frame, added), self.encoding)
-        rate = predict_with_surface(
-            self.meta.get("spatial"), find_engine(self.engine),
+        rate = predict_corrected(
+            self.meta.get("tails"), self.meta.get("spatial"), find_engine(self.engine),
             self._state, inputs, self.encoding, self.objective,
         )  # fmt: skip
         expected = pl.Series("expected", rate * self.meta["scale"] * self.meta["balance"])
@@ -272,7 +329,7 @@ class Model:
         lines = [
             f"Model {self.engine} ({self.objective.name}): {self.target}{per}, "
             f"{len(self.features)} features, {meta['n_rows']:,} rows",
-            f"  {settings}",
+            *([f"  {settings}"] if settings else []),
             f"  on its own training rows: {format_metrics(self.metrics)}",
         ]
         return "\n".join([*lines, *(f"  note: {note}" for note in meta["notes"])])
