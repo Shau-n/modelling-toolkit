@@ -14,7 +14,7 @@ from scipy.special import ndtr, ndtri
 from modelling_toolkit.core.checks import expect_columns, expect_one_of
 from modelling_toolkit.core.settings import announce, settings
 from modelling_toolkit.dependence.fit import Copula
-from modelling_toolkit.dependence.margins import as_margin
+from modelling_toolkit.dependence.margins import as_margin, average_of
 from modelling_toolkit.dependence.pairs import written
 
 if TYPE_CHECKING:
@@ -58,13 +58,14 @@ def CombineRisks(
     # Every risk takes the same amounts whatever the dependence, so that only their order differs.
     places = (np.arange(draws) + 0.5) / draws
     amounts = np.column_stack([np.sort(as_margin(n, parts[n])(places)) for n in names])
+    endless = [name for name in names if np.isinf(average_of(parts[name]))]
     if not np.isfinite(amounts).all():
         raise ValueError("One of the risks has infinite or missing amounts.")
     order = np.argsort(np.argsort(shares, axis=0), axis=0)
     drawn = np.take_along_axis(amounts, order, axis=0)
     rng = np.random.default_rng([seed, 1])
     alone = np.column_stack([rng.permutation(column) for column in amounts.T])
-    found = Combined(names, drawn, alone.sum(axis=1), amounts, words)
+    found = Combined(names, drawn, alone.sum(axis=1), amounts, words, endless)
     announce(repr(found))
     return found
 
@@ -84,9 +85,9 @@ class Combined:
 
     def __init__(
         self, names: list[str], drawn: np.ndarray, unrelated: np.ndarray, ordered: np.ndarray,
-        words: str,
+        words: str, endless: Sequence[str] = (),
     ) -> None:  # fmt: skip
-        self.names, self.words = names, words
+        self.names, self.words, self._endless = names, words, list(endless)
         self._drawn, self._ordered = drawn, ordered
         self._totals = {
             "assumed": np.sort(drawn.sum(axis=1)),
@@ -211,6 +212,12 @@ class Combined:
             if row["saved"] is not None:
                 line += f". Diversification takes {row['saved']:.0%} off the margin above the mean"
             lines.append(line)
+        if self._endless:
+            lines.append(
+                f"  note: The average of {' and '.join(self._endless)} is infinite, so the mean, "
+                "tail averages, prices and what diversification saves only reflect how many "
+                "totals were simulated. Percentiles are sound. Cap the amounts for the rest."
+            )
         return "\n".join(lines)
 
 

@@ -78,7 +78,7 @@ def EvaluateModel(
     check_holdout(model, data, final)
     quantiles = isinstance(model, QuantileModel)
     evaluation = QuantileEvaluation(model, data) if quantiles else Evaluation(model, data)
-    announce(repr(evaluation))
+    announce("\n  ".join([repr(evaluation), *seen_in_fitting(model, data)]))
     return evaluation
 
 
@@ -783,6 +783,16 @@ def _calendar_groups(dates: pl.Series) -> pl.Series:
             return grouped
         grouped = dates.cast(pl.Date).dt.truncate(every)
     return grouped
+
+
+def seen_in_fitting(model: Any, data: Dataset) -> list[str]:
+    """A note if a model is tested on the very data it was fitted on, or nothing."""
+    if model.meta.get("record", {}).get("data_fingerprint") != data.fingerprint:
+        return []
+    return [
+        "note: The model was fitted on this data, so these results are better than new data would "
+        "give. Pass the test set from SplitData."
+    ]
 
 
 def check_holdout(model: Any, data: Dataset, final: bool) -> None:

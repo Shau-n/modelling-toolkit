@@ -9,7 +9,7 @@
   800,000 rows take about 2 seconds. Models for each move are, by `FitModel`.
 - **Exact times give rates, not chances for a period.** Counting only the state at each year end wastes the
   moves in between. For credit ratings, it gave zero for rare defaults that rates put above zero, and much wider ranges
-  (Hanson and Schuermann, 2005, Federal Reserve Bank of New York Staff Report 190).
+  (Hanson and Schuermann, 2004, Federal Reserve Bank of New York Staff Report 190).
 - **Rates become chances through the matrix exponential.** Converting each rate on its own ignores a second move in the
   same period, which can matter a lot (Gidwani and Russell, 2020).
 - **Visits use the likelihood of Kalbfleisch and Lawless (1985),** with exact endings as in the R package `msm`. On the heart

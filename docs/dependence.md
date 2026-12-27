@@ -102,6 +102,8 @@ coefficient of variation, or a distribution from scipy.
   Australian risk margins uses bands of 25%, 50% and 75%, and warns that they suit adequacy up to about 90% and
   not 99.5% (Marshall and others, 2008). For capital, compare `degrees=None` with `degrees=4`, and report both.
 - **Its range is for the simulation alone.** It does not cover the risk of a wrong curve or a wrong copula.
+- **Some curves have no average.** A tail shape of 1 or more makes it infinite, and the result says so. Percentiles still hold,
+  but the mean, tail averages, prices and `saved` do not. Cap the amounts first.
 - **Correlations that cannot happen are refused,** with the nearest table that can.
 - **`all bad at once` is not a limit.** Past the mean it is usually the highest, but with very heavy tails a total can
   be worse still.

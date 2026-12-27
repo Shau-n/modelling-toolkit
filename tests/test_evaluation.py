@@ -143,6 +143,22 @@ def test_rows_without_a_target_are_left_out(policies):
     assert EvaluateModel(model, LoadData(gaps, "ClaimNb")).frame.height == 3990
 
 
+def test_says_when_the_test_is_on_the_training_data(splits, capsys, monkeypatch):
+    monkeypatch.setattr(settings, "verbose", True)
+    train, test, _ = splits
+    model = FitModel(train, "glm")
+    EvaluateModel(model, train)
+    assert "fitted on this data" in capsys.readouterr().out
+    EvaluateModel(model, test)
+    assert "fitted on this data" not in capsys.readouterr().out
+
+
+def test_fitting_says_how_many_rows_it_left_out(policies):
+    few = policies.with_columns(Exposure=pl.when(pl.int_range(pl.len()) > 4).then("Exposure"))
+    notes = FitModel(LoadData(few, "ClaimNb"), "glm").meta["notes"]
+    assert any(note.startswith("5 of 4,000 rows were left out") for note in notes)
+
+
 def test_plots_draw(evaluation, tmp_path):
     for name, figure in {
         "bins": evaluation.plot_ae("DrivAge"),

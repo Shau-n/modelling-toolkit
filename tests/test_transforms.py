@@ -9,7 +9,7 @@ import pytest
 from scipy import stats
 
 from chart_checks import check_image, check_layout
-from modelling_toolkit import FitModel, FitTransform, LoadData
+from modelling_toolkit import FitModel, FitTransform, LoadData, settings
 from modelling_toolkit.transforms.ways import WAYS, Learned
 
 LONG = "A name of forty letters, as some have now"
@@ -74,6 +74,24 @@ def test_going_back_from_an_average_needs_the_residuals():
     found = transform.back_mean(np.array([z.mean()]), z - z.mean())[0]
     assert found == pytest.approx(values.mean(), rel=0.01)
     assert transform.back(np.array([z.mean()]))[0] < 0.5 * values.mean()
+
+
+def test_says_when_an_average_cannot_be_trusted(capsys, monkeypatch):
+    """A power below 0 has a ceiling, past which there is nothing to go back to."""
+    monkeypatch.setattr(settings, "verbose", True)
+    values = stats.lomax(2, scale=1000).rvs(20_000, random_state=np.random.default_rng(0))
+    transform = FitTransform(values, way="yeo-johnson")
+    assert transform.learned["power"] < 0
+    z = transform(values)
+    spread = z - z.mean()
+    assert transform.back_mean(z.mean(), spread) == pytest.approx(values.mean(), rel=0.05)
+    assert "note" not in capsys.readouterr().out
+    with pytest.raises(ValueError, match="averages are infinite"):
+        transform.back_mean(z.mean() + z.std(), spread)
+    ceiling = -1 / transform.learned["power"]
+    close = ceiling - np.quantile(spread, 0.9995) - 1e-6  # the highest residual it uses
+    assert np.isfinite(transform.back_mean(close, spread))
+    assert "one residual brings more than half" in capsys.readouterr().out
 
 
 def test_keeps_the_form_of_what_it_is_given():

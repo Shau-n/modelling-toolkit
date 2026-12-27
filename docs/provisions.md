@@ -8,7 +8,7 @@ Turn a [reserve](reserving.md) into a provision, test its assumptions, and expla
 ## From a reserve to a provision
 
 ```python
-reserves.provision(yields=[0.040, 0.041, 0.042], expenses=0.05)  # one yield for each year ahead
+reserves.provision(yields=[0.040, 0.041, 0.042], expenses=0.05)  # zero-coupon, by year ahead
 reserves.sensitivity(yields=0.04)  # each reserve after one change at a time
 ```
 

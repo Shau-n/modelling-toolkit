@@ -79,6 +79,10 @@ The last column is for the exact start described below, on the 13 datasets where
   | `lightgbm` | 6.39% |
   | `glm and xgboost and lightgbm`, `xgboost and lightgbm` | 6.40% |
 
+  Compare these only with each other. Run again on 27 December 2026, `glm` explained 4.85%, `glm then xgboost` 6.45%, `iblm` 6.43%,
+  `xgboost` 6.45% and `lightgbm` 6.65%, as in [Models](../models.md). The averages and limits were not run again, so whether an
+  average still matches LightGBM is open.
+
   LightGBM's gap to the averages was within chance. The averages took 131 to 287 seconds, against 42 for XGBoost.
 
 ## Averages

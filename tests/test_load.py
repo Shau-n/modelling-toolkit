@@ -82,6 +82,18 @@ def test_text_types(tmp_path):
     assert frame["previous"].to_list() == ["None", "Some"]
 
 
+def test_money_without_commas(tmp_path):
+    rows = 'x\n$1234.50\n"$1,234.50"\n$950\n'
+    assert write_and_load(tmp_path, rows).frame["x"].to_list() == [1234.5, 1234.5, 950.0]
+
+
+def test_says_why_an_exposure_was_not_used():
+    frame = pl.DataFrame({"y": [0, 1, 0, 2], "Exposure": [1.0, -0.5, 1.0, 0.5]})
+    data = LoadData(frame, "y")
+    assert data.roles.exposure is None
+    assert any("below 0 on 1 rows" in note for note in data.notes)
+
+
 def test_late_decimal_is_not_missed(tmp_path):
     rows = "\n".join(["1"] * 20_000 + ["2.5"])
     assert write_and_load(tmp_path, f"x\n{rows}\n").frame["x"][-1] == 2.5

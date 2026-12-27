@@ -8,7 +8,7 @@ import polars as pl
 NULL_TOKENS = ("", "na", "n/a", "#n/a", "null", "nan", "nat", ".")
 
 _LEADING_ZERO = r"^[+-]?0\d+$"
-_FORMATTED_NUMBER = r"^[+-]?[$£€]?\s?\d{1,3}(,\d{3})*(\.\d+)?$"
+_FORMATTED_NUMBER = r"^[+-]?[$£€]?\s?(\d{1,3}(,\d{3})+|\d+)(\.\d+)?$"
 # A year needs four digits, so that version 1.2.131 is not a date in the year 131. Two digits are
 # accepted only in 31/01/24 and 31-Jan-24, because 24-01-31 has no single common reading.
 _FULL_YEAR = r"^(\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/. ]([A-Za-z]{3}|\d{1,2})[-/. ]\d{4})([T ]|$)"

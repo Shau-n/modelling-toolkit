@@ -154,6 +154,17 @@ def test_finds_nothing_in_unrelated_columns():
     assert abs(copula.pairs["tau"][0]) < 0.05
 
 
+def test_independence_is_not_certain():
+    """Its range is as wide as the usual one for tau, which is 2 / (3 sqrt(rows)) either side."""
+    copula = FitCopula(load(np.random.default_rng(1).random((300, 2))), ["A", "B"])
+    assert copula.family == "independent"
+    pair = copula.pairs.row(0, named=True)
+    assert pair["low"] < 0 < pair["high"]
+    assert (pair["high"] - pair["low"]) / 2 == pytest.approx(1.96 * 2 / 3 / 300**0.5, rel=0.4)
+    together = copula.large_together([20]).row(0, named=True)
+    assert together["low"] < together["unrelated"] < together["high"]
+
+
 def test_says_when_the_copula_does_not_fit():
     shares = draw(Pair("clayton", (3.0,)), 3000, seed=6)
     wrong = FitCopula(load(shares), ["A", "B"], family="gumbel")
