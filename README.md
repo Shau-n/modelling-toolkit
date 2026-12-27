@@ -117,6 +117,7 @@ Every decision can be overridden. `help(LoadData)` lists the options for a step.
 | [Claim sizes](docs/claim_sizes.md) | Price limits and deductibles, and see how large a claim could be |
 | [Reserving](docs/reserving.md) | Estimate what is still to be paid on claims that have already happened |
 | [Provisions](docs/provisions.md) | Discount a reserve, add a margin, and explain what moved since the last valuation |
+| [Moves between states](docs/markov.md) | Follow claims, policies or people through states such as open and settled, with a Markov chain |
 
 | Causes and trends | Read it to |
 | --- | --- |

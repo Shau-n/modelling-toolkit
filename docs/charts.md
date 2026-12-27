@@ -7,7 +7,7 @@ Every result draws itself with `plot()` or a method that starts with `plot_`.
 
 **Find a chart by question:** [data](#data) · [testing a model](#testing-a-model) ·
 [comparing models](#comparing-models) · [what a model does](#what-a-model-does) · [location](#location) ·
-[reserves](#reserves) · [claim sizes](#claim-sizes) · [quantiles](#quantiles) ·
+[reserves](#reserves) · [moves between states](#moves-between-states) · [claim sizes](#claim-sizes) · [quantiles](#quantiles) ·
 [causes and changes](#causes-and-changes) · [forecasts](#forecasts)
 
 **Or see** [how to read one](#reading-one), [options](#options), [formats](#which-format-to-use) and
@@ -198,6 +198,19 @@ For how to read them, see [Location](spatial.md#reading-the-maps).
 | What does the tail assume? | `reserves.plot_tail()` | <img src="../tests/images/reserving_tail.png" width="260" alt="Growth at each age on a log scale, with a line that continues past the oldest"> |
 | Did past estimates hold? | `reserves.plot_past()` | <img src="../tests/images/reserving_past.png" width="260" alt="Actual against expected, by method"> |
 | Why did the reserve move? | `reserves.plot_reconciliation(previous)` | <img src="../tests/images/reserving_reconciliation.png" width="260" alt="Waterfall between two valuations"> |
+
+### Moves between states
+
+`chain` is from `FitMarkov` or `MakeChain`. For how to read them, see [Moves between states](markov.md#reading-the-charts).
+
+| Question | Chart | Picture |
+| --- | --- | --- |
+| Where will each state lead? | `chain.plot(5)` | <img src="../tests/images/markov_matrix.png" width="260" alt="Heatmap of states now by states later"> |
+| Which moves happen, and how long does a state last? | `chain.plot_moves()` | <img src="../tests/images/markov_moves.png" width="260" alt="Boxes for states, joined by arrows"> |
+| How sure is each chance or rate? | `chain.plot_rates()` | <img src="../tests/images/markov_rates.png" width="260" alt="A dot with a range for each move, on a log scale"> |
+| How many will be in each state? | `chain.plot_forecast(12)` | <img src="../tests/images/markov_forecast.png" width="260" alt="A panel for each state, with a line and shaded range"> |
+| How soon is a state reached? | `chain.plot_time_to("settled")` | <img src="../tests/images/markov_time_to.png" width="260" alt="Rising lines, one for each state to start from"> |
+| Does the chain match what happened? | `chain.plot_past()` | <img src="../tests/images/markov_past.png" width="260" alt="Dots for actual shares against a line for expected"> |
 
 ### Claim sizes
 
