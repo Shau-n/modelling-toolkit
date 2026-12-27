@@ -82,8 +82,8 @@ Deviance explained, over three folds with one fit each:
 - **Features made from others.** `+ features` skips any that use a held column, and `+ spatial` refuses to hold a
   coordinate. If you name a feature yourself, such as a ratio, hold the ratio and not its parts.
 - **A limit of your own.** A [function](combining.md#a-limit-of-your-own) that could turn a direction round is refused
-  before the fit. Gaussian dampening is one. A plain limit is not, unless it more than doubles amounts that can be
-  negative.
+  before the fit, such as one that ignores large corrections. A plain limit is not, unless it more than doubles
+  amounts that can be negative.
 - **Only predictions are held.** `chance_above` can still move the other way, because how far results stray also depends on
   the prediction.
 - **`+ tails` corrects less.** At the end of a held feature it may only add to the direction, and a held feature does

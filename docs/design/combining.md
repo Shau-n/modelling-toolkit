@@ -35,19 +35,19 @@ The last column is for the exact start described below, on the 13 datasets where
   That was worse than an exact start on 7 of 8 datasets that differed.
 - **The limit is measured from the first model, not from the step before.** It is there to keep a price near one that
   has been approved. A limit for each step would let several add up.
-- **It is applied once, after the last step.** Applying a function at each step would dampen the first corrections
+- **It is applied once, after the last step.** Applying a function at each step would shrink the first corrections
   again and again.
 - **A function is turned into numbers as soon as it is given.** Saving code in a model would mean running it when the model is
   loaded, and two lambdas cannot be compared for the cache. The ratios run from one in a million to a million, and are
   under 0.05% apart near 1.
-- **Finding the total takes the shift nearest to none.** With Gaussian dampening, a huge shift also gives the right total,
-  by pushing every correction out of range.
+- **Finding the total takes the shift nearest to none.** With a function that ignores large corrections, a huge shift
+  also gives the right total, by pushing every correction out of range.
 - **Shapes compared** on the French policies, with the same largest change:
 
-  | Largest change | Plain | Smooth | Gaussian |
-  | --- | --- | --- | --- |
-  | 10% | 5.42% | 5.39% | 5.14% |
-  | 20% | 5.72% | 5.67% | 5.49% |
+  | Largest change | Plain | Smooth |
+  | --- | --- | --- |
+  | 10% | 5.42% | 5.39% |
+  | 20% | 5.72% | 5.67% |
 
   Halving every correction, with no largest change, explained 5.83%. The GLM alone explained 4.88%.
 - **The limit is applied to the final prediction, not in training.** Then the total is matched again inside it, by moving
