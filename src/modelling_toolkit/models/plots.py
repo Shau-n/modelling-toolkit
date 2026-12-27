@@ -99,7 +99,7 @@ class Words:
 
     @classmethod
     def of(cls, model: Model, options: Options, data: str = "") -> Words:
-        target, link = options.name(model.target), model.objective.link
+        target, link = options.name(model.target), model.objective.effect_link
         exposure = options.name(model.exposure) if model.exposure else None
         if (positive := model.meta["positive_class"]) is not None:
             target += f" = {positive if isinstance(positive, str) else f'{positive:g}'}"

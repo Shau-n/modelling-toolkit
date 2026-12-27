@@ -25,7 +25,7 @@ from modelling_toolkit.models.spatial import predict_with_surface, surface_effec
 if TYPE_CHECKING:
     from modelling_toolkit.charts.chart import Chart
 
-CODE = ("core", "data", "models")
+CODE = ("core", "data", "models", "transforms")
 FILE_VERSION = 1
 
 
@@ -39,7 +39,7 @@ class Model:
         self.engine: str = meta["engine"]
         self.target: str = meta["target"]
         self.exposure: str | None = meta["exposure"]
-        self.objective = Objective(meta["objective"], meta["power"])
+        self.objective = Objective(meta["objective"], meta["power"], meta.get("link"))
         self.encoding = Encoding(meta["numeric"], meta["categorical"])
         self._state = state
 

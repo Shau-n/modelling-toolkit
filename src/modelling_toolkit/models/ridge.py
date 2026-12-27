@@ -9,6 +9,7 @@ from typing import Any
 import numpy as np
 
 from modelling_toolkit.models.engines import Task, arguments_of
+from modelling_toolkit.models.links import for_glum
 
 
 @contextmanager
@@ -27,7 +28,8 @@ def one_blas_thread() -> Iterator[None]:
 def glum_settings() -> set[str]:
     import glum
 
-    return arguments_of(glum.GeneralizedLinearRegressor.__init__)
+    # These two belong to the objective. Passed here, they would change the fit but not predictions.
+    return arguments_of(glum.GeneralizedLinearRegressor.__init__) - {"family", "link"}
 
 
 class Fitting:
@@ -66,7 +68,9 @@ class Fitting:
         }[task.objective.name]  # fmt: skip
         settings = {
             "family": family,
-            "link": task.objective.link,
+            "link": task.objective.link
+            if task.objective.chosen_link is None
+            else for_glum(task.objective.link),
             "alpha": self.alpha(weight),
             "l1_ratio": 0,
         }

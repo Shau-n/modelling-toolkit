@@ -14,6 +14,7 @@ See ``interactions.py`` for how they are found.
 from __future__ import annotations
 
 import json
+import warnings
 from typing import Any
 
 import numpy as np
@@ -39,6 +40,7 @@ from modelling_toolkit.models.interactions import (
     separate,
     shares,
 )
+from modelling_toolkit.models.links import LINK_ALONE, make_link
 from modelling_toolkit.models.objectives import Objective
 from modelling_toolkit.models.ridge import Fitting, glum_settings
 
@@ -54,7 +56,7 @@ class Glm(Engine):
     own_interactions = True
 
     def settings(self) -> set[str]:
-        return {"prior_sd", "knot_quantiles", *glum_settings()}
+        return {"prior_sd", "knot_quantiles", "link", *glum_settings()}
 
     def fit(self, task: Task) -> Fitted:
         params = dict(task.params)
@@ -62,9 +64,13 @@ class Glm(Engine):
         prior_sd = params.pop("prior_sd", PRIOR_SD)
         wanted = params.pop("interactions", None)
 
+        chosen = task.objective.chosen_link
+        if "link" in params or (chosen is not None and wanted):
+            raise ValueError(LINK_ALONE)
         blocks, owners, curves = _main_effects(task, quantiles)
-        fitting = Fitting(task, prior_sd, params)
-        model = fitting.fit(blocks)
+        spread = prior_sd if chosen is None else prior_sd * _one_unit(task)
+        fitting = Fitting(task, spread, params)
+        model = fitting.fit(blocks) if chosen is None else _fit_link(fitting, blocks)
         found: list[Found] = []
         notes, tables = [], []
         if wanted:
@@ -89,7 +95,7 @@ class Glm(Engine):
         if tables:
             state["interactions"] = [describe(*table) for table in tables]
             terms = pl.concat([terms, *(cells(*table, task) for table in tables)])
-        if task.objective.link != "identity":
+        if task.objective.link in ("log", "logit", "cloglog"):
             terms = terms.with_columns(relativity=pl.col("coefficient").exp())
         info = {
             "alpha": fitting.alpha(task.weight),
@@ -118,6 +124,34 @@ def linear_predictor(state: bytes, inputs: Inputs) -> np.ndarray:
     for pair in saved.get("interactions", []):
         eta += interaction_effect(pair, inputs)
     return eta
+
+
+def _fit_link(fitting: Fitting, blocks: list):
+    """Fit with a link other than the usual one, some of which cannot follow every target."""
+    problem = ""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")  # one that did not settle is refused below
+        try:
+            model = fitting.fit(blocks)
+        except (np.linalg.LinAlgError, ValueError) as error:
+            problem = str(error)
+    if not problem and model.n_iter_ < model.max_iter and np.isfinite(model.coef_).all():
+        return model
+    raise FloatingPointError(
+        f"The fit with link={fitting.task.objective.link!r} did not settle. That is usual for "
+        "a link whose straight lines would take the average below zero. Try one nearer to log."
+    )
+
+
+def _one_unit(task: Task) -> float:
+    """What 1 on the usual log or logit scale comes to on the chosen link's, at the average.
+
+    It gives every link the same prior, whatever the size of its numbers.
+    """
+    mean = float(np.average(task.target, weights=task.weight))
+    link = make_link(task.objective.link)
+    change = mean * (1 - mean) if task.objective.name == "binary" else mean
+    return change / float(link.slope(link.of(np.array(mean))))
 
 
 def _main_effects(

@@ -32,7 +32,7 @@ from modelling_toolkit.models.spatial import leave_out, surface_effect
 if TYPE_CHECKING:
     from modelling_toolkit.models.model import Model
 
-CODE = ("core", "data", "models")
+CODE = ("core", "data", "models", "transforms")
 FACTORS = ("glm", "gam", "ebm", "iblm")  # engines that add up one effect for each feature
 AVERAGE = "the average"
 # Accumulated local effects follow the predictions between these quantiles. The extra ones are for
@@ -101,6 +101,12 @@ class Factors:
     def __init__(self, model: Model) -> None:
         if model.engine not in FACTORS:
             raise ValueError(f"{model.engine} is not made of factors.")
+        if model.objective.link != model.objective.effect_link:
+            raise ValueError(
+                f"With link={model.objective.link!r}, the effect of a feature depends on the "
+                "others, so there is no one relativity. For the average effect, pass data, as in "
+                "model.plot_effect(feature, train)."
+            )
         self.model = model
         self.pairs, state = _separate(model._state)
         self.trees = b""
@@ -174,15 +180,15 @@ class Factors:
             parts[name] = parts[name] - average
             start += average
         factor = model.meta["scale"] * model.meta["balance"]
-        if model.objective.link == "identity":
+        if model.objective.effect_link == "identity":
             return start * factor, {name: part * factor for name, part in parts.items()}
-        return start + (np.log(factor) if model.objective.link == "log" else 0.0), parts
+        return start + (np.log(factor) if model.objective.effect_link == "log" else 0.0), parts
 
     def rows(self, name: str) -> pl.DataFrame:
         """The feature's rows of ``terms``, with ``coefficient`` in units of the target."""
         table = self.model.terms.filter(pl.col("feature") == name)
         amounts = {"coefficient", "std_error", "glm_coefficient", "varies_from", "varies_to"}
-        if self.model.objective.link != "identity":
+        if self.model.objective.effect_link != "identity":
             amounts = set()
         return table.with_columns(pl.col(sorted(amounts & set(table.columns))) * self._unit)
 
@@ -192,7 +198,7 @@ class Factors:
 
         Models saved by some versions have them in units of ``scale``, so compare the two.
         """
-        if self.model.objective.link != "identity":
+        if self.model.objective.effect_link != "identity":
             return 1.0
         column = "glm_coefficient" if self.model.engine == "iblm" else "coefficient"
         for name in self.encoding.features:
@@ -220,7 +226,7 @@ class Factors:
 
     @property
     def _adds(self) -> bool:
-        return self.model.objective.link == "identity"
+        return self.model.objective.effect_link == "identity"
 
     def _scores(self, term: dict[str, Any], columns: dict[int, np.ndarray]) -> np.ndarray:
         from modelling_toolkit.models.engines.ebm import _scores
@@ -308,7 +314,7 @@ def _around(places: np.ndarray, learned: dict[str, Any]) -> np.ndarray:
 
 
 def _to_effect(model: Model) -> Callable[[Any], np.ndarray]:
-    adds = model.objective.link == "identity"
+    adds = model.objective.effect_link == "identity"
     return (lambda v: np.asarray(v, dtype=float)) if adds else (lambda v: np.exp(np.asarray(v)))
 
 
@@ -362,7 +368,7 @@ def local_effect(
         return FeatureEffect(feature, table, worked_out=True)
     known = table.filter(pl.col("place").is_not_null())
     places, effects = known["place"].to_numpy(), known["effect"].to_numpy()
-    adds = model.objective.link == "identity"
+    adds = model.objective.effect_link == "identity"
     table = table.drop("place")
     learned = {"low": places[0], "high": places[-1]}
     if _is_flag(places, learned):
@@ -482,7 +488,10 @@ def _link(model: Model, rows: pl.DataFrame, values: pl.Series) -> np.ndarray:
     """Predictions on the scale of the link, or in units of the target if effects add up, with one
     column changed."""
     expected, _ = model.score(rows.with_columns(values), per_unit=True)
-    return model.objective.link_of(expected.to_numpy())
+    objective = model.objective
+    if objective.link != objective.effect_link:
+        objective = objective.with_link(None)
+    return objective.link_of(expected.to_numpy())
 
 
 # --- Pairs ----------------------------------------------------------------------------------------
@@ -517,7 +526,7 @@ def pair_effect(model: Model, first: str | None = None, second: str | None = Non
         raise ValueError(f"The model does not use {' × '.join(sorted(wanted))}. It has {listed}.")
     if first is None or second is None:
         first, second = found
-    factor = model.meta["scale"] if model.objective.link == "identity" else 1.0
+    factor = model.meta["scale"] if model.objective.effect_link == "identity" else 1.0
     if model.engine == "ebm":
         sides, effects, share = _ebm_pair(Factors(model), first, second)
     else:
@@ -664,7 +673,7 @@ def corrections(model: Model, feature: str | None = None) -> tuple[str, pl.DataF
         feature = size.sort("importance", descending=True, maintain_order=True)["feature"][0]
     rows, to_effect = Factors(model).rows(feature), _to_effect(model)
     varies = [pl.col("varies_from"), pl.col("varies_to")]
-    if model.objective.link != "identity":
+    if model.objective.effect_link != "identity":
         varies = [column.log() for column in varies]
     table = rows.select(
         "level", "exposure_share", "is_base", glm="glm_coefficient", corrected="coefficient",
