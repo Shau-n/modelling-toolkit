@@ -14,6 +14,7 @@ from modelling_toolkit import (
     FitSurvival,
     LoadData,
     MakeLifetimes,
+    MakeTransitions,
     SplitData,
     settings,
 )
@@ -413,3 +414,27 @@ def test_writes_a_record(parts, tmp_path):
     path = EvaluateSurvival(FitSurvival(train), test).save_record(tmp_path / "record.md")
     text = path.read_text(encoding="utf-8")
     assert "concordance" in text and "lives (train)" in text
+
+
+def test_reads_stays_in_a_state_from_a_markov_chain():
+    """Well people fall ill at a rate of 0.2 and die at 0.05, however often they have been ill."""
+    rng = np.random.default_rng(0)
+    rows = []
+    for person in range(1500):
+        time = 0.0
+        while time < 10:
+            stop = time + rng.exponential(1 / 0.25)
+            following = "ill" if rng.random() < 0.8 else "dead"
+            rows.append((person, time, min(stop, 10), "well", following if stop < 10 else None))
+            if stop >= 10 or following == "dead":
+                break
+            time = stop + rng.exponential(1)
+            rows.append((person, stop, min(time, 10), "ill", "well" if time < 10 else None))
+    frame = pl.DataFrame(rows, ["id", "start", "stop", "state", "next"], orient="row")
+    moves = MakeTransitions(frame, subject="id", time="start", stop="stop", state="state",
+                            next="next", name="lives")  # fmt: skip
+    curve = EstimateSurvival(moves.lifetimes("well"))
+    row = curve.at(4, cause="ill").row(0, named=True)
+    truth = 0.8 * (1 - np.exp(-0.25 * 4))
+    assert row["low"] < truth < row["high"]
+    assert row["chance"] == pytest.approx(truth, rel=0.05)

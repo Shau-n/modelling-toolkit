@@ -14,7 +14,7 @@ from modelling_toolkit.core.cache import fingerprint
 from modelling_toolkit.core.checks import expect_columns, expect_one_of, read_date
 from modelling_toolkit.core.dataset import Dataset, Exclusion
 from modelling_toolkit.data.load import LoadData
-from modelling_toolkit.reserving.triangles import _read as read_source
+from modelling_toolkit.data.source import read_source
 from modelling_toolkit.survival.lives import ENTRY, ONGOING
 
 DAYS = {"year": 365.25, "month": 365.25 / 12, "week": 7.0, "day": 1.0}
@@ -88,7 +88,7 @@ def MakeLifetimes(
         raise ValueError("Name ended=, the column that says whether each row had ended.")
 
     notes: list[str] = []
-    frame, label = read_source(source, day_first, notes)
+    frame, label = read_source(source, day_first, notes, "lifetimes")
     roles = source.roles if isinstance(source, Dataset) else None
     used = [n for n in (start, end, time, ended, entry, origin) if n is not None]
     expect_columns([*used, *([subject] if subject else [])], frame.columns)

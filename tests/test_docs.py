@@ -16,7 +16,8 @@ GUIDES = [
 ]  # fmt: skip
 # What the guides call each result
 RESULTS = {
-    "build": "Build", "causes": "Causes", "comparison": "Comparison", "data": "Dataset",
+    "build": "Build", "causes": "Causes", "chain": "MarkovChain", "comparison": "Comparison",
+    "data": "Dataset", "transitions": "Transitions",
     "effect": "ChangeEffect", "forecast": "Forecast", "model": "Model", "reserves": "Reserves",
     "severity": "Severity", "curve": "SurvivalCurve", "lasting": "SurvivalModel",
     "tested": "SurvivalEvaluation", "ruin": "Ruin", "test": "Dataset",

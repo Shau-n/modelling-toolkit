@@ -11,7 +11,7 @@ GUIDE = ROOT / "docs" / "charts.md"
 # What the gallery calls each result
 NAMES = {
     "Causes": "causes", "ChangeEffect": "effect", "Comparison": "comparison", "Dataset": "data",
-    "Evaluation": "results", "Forecast": "forecast", "Model": "model",
+    "Evaluation": "results", "Forecast": "forecast", "MarkovChain": "chain", "Model": "model",
     "QuantileEvaluation": "results", "Reserves": "reserves", "Ruin": "ruin", "Severity": "severity",
     "SurvivalCurve": "curve", "SurvivalEvaluation": "tested", "SurvivalModel": "lasting",
 }  # fmt: skip

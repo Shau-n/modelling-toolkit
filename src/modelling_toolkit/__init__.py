@@ -17,6 +17,8 @@ from modelling_toolkit.data.split import SplitData
 from modelling_toolkit.evaluation.compare import CompareModels, Comparison
 from modelling_toolkit.evaluation.evaluate import EvaluateModel, Evaluation
 from modelling_toolkit.forecasting.forecast import Forecast, ForecastSeries
+from modelling_toolkit.markov.fit import FitMarkov, MakeChain, MarkovChain
+from modelling_toolkit.markov.transitions import MakeTransitions, Transitions
 from modelling_toolkit.models.engines import list_engines
 from modelling_toolkit.models.fit import FitModel
 from modelling_toolkit.models.model import LoadModel, Model
@@ -49,6 +51,7 @@ __all__ = [
     "EvaluateModel",
     "EvaluateSurvival",
     "Evaluation",
+    "FitMarkov",
     "FitModel",
     "FitQuantiles",
     "FitSeverity",
@@ -57,8 +60,11 @@ __all__ = [
     "ForecastSeries",
     "LoadData",
     "LoadModel",
+    "MakeChain",
     "MakeLifetimes",
+    "MakeTransitions",
     "MakeTriangles",
+    "MarkovChain",
     "MeasureChange",
     "Model",
     "QuantileModel",
@@ -71,6 +77,7 @@ __all__ = [
     "SurvivalCurve",
     "SurvivalEvaluation",
     "SurvivalModel",
+    "Transitions",
     "Triangles",
     "cache_info",
     "clear_cache",

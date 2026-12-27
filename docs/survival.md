@@ -122,4 +122,5 @@ half of the first month. Look at `results.plot()` and `results.plot_ae_by_time()
 - **Predictions from `cox` and engines stop at the last time in the data.** `lasting.last` is that time.
 - **Ranges treat rows as independent** unless `subject=` names what they share.
 - **A frailty assumes gamma-distributed risk,** and with under about 50 groups its variance is rough.
-- For several states with moves back and forth, use a Markov chain instead.
+- **This follows one state to its end.** For moves back and forth, use a [Markov chain](markov.md). Its
+  `transitions.lifetimes("open")` gives the stays in one state to the functions here.
