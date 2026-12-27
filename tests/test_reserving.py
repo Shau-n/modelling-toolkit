@@ -195,6 +195,37 @@ def test_a_tail_adds_to_every_method():
     assert "Decision needed: paid cost still moves by +1.8%" in repr(plain)
 
 
+def test_a_fitted_tail_continues_the_pattern_of_growth():
+    """Growth of 60%, halving with each age, leaves an exact answer after the oldest."""
+    growth = 0.6 * 0.5 ** np.arange(60)
+    level = np.cumprod(np.append(1000, 1 + growth))
+    rows = [(level[: 8 - i] * (i + 1)).tolist() for i in range(8)]
+    fitted = EstimateReserves(
+        triangle(rows, exposure=[1e5] * 8), tail="exponential decay", simulations=500
+    )
+    assert fitted.development.tail == pytest.approx(level[-1] / level[7])
+    truth = sum((level[-1] - level[7 - i]) * (i + 1) for i in range(8))
+    assert total(fitted) == pytest.approx(truth)
+    assert "fades by 50% with each age" in repr(fitted)
+    same = EstimateReserves(
+        triangle(rows, exposure=[1e5] * 8), tail=fitted.development.tail, simulations=500
+    )
+    assert same.summary.equals(fitted.summary)
+
+
+def test_a_tail_that_cannot_be_fitted_says_what_to_do():
+    steady = [(1000 * 1.1 ** np.arange(6 - i)).tolist() for i in range(6)]
+    with pytest.raises(ValueError, match="does not fade.*Pass tail= as a number"):
+        EstimateReserves(triangle(steady), tail="exponential decay", simulations=0)
+    with pytest.raises(ValueError, match="exponential decay"):
+        EstimateReserves(triangle(steady), tail="exponential", simulations=0)
+    level = np.cumprod(np.append(1000, 1 + 0.3 * 0.9 ** np.arange(5)))
+    slow = [level[: 6 - i].tolist() for i in range(6)]
+    assert "Decision needed: The tail adds" in repr(
+        EstimateReserves(triangle(slow), tail="exponential decay", simulations=0)
+    )
+
+
 def test_an_origin_with_nothing_paid_is_pointed_out():
     rows = [*TAYLOR_ASHE[:-1], [0]]
     reserves = EstimateReserves(triangle(rows, exposure=[1e5] * 10))

@@ -61,7 +61,26 @@ with what then happened. `reserves.check` has each period. The Bayesian model on
   ratio. Without it, the data's own average is used (the Cape Cod method).
 - **`basis="incurred"`** projects incurred cost instead of paid.
 - **`recent=5`** averages only the latest 5 periods. The Bayesian model, and so the range, still uses them all.
-- **`tail=1.02`** adds 2% for development after the oldest age. You are asked when it seems to matter.
+- **`tail=1.02`** adds 2% for development after the oldest age. You are asked when it seems to matter. On paid
+  cost, `tail="exponential decay"` works it out by [continuing the pattern of growth](#growth-after-the-oldest-age).
+
+## Growth after the oldest age
+
+`tail="exponential decay"` assumes that growth keeps fading by the same share with each age, until nothing is left.
+`reserves.plot_tail()` shows whether it fades that steadily. Dots should follow the line, above all the last few.
+
+This is how far final paid cost was from the truth for about 300 US insurer triangles, cut off early so that the rest could be checked:
+
+| Cut off after | Average error with no tail | With exponential decay | Typical error with no tail | With exponential decay |
+| --- | --- | --- | --- | --- |
+| 5 years | 10.0% too low | 1.0% too low | 6.5% | 3.8% |
+| 6 years | 5.3% too low | 0.4% too low | 3.1% | 2.1% |
+| 7 years | 2.7% too low | 0.1% too low | 1.3% | 1.2% |
+
+- **Do not use it on incurred cost.** Case estimates already allow for later payments, and it was further from the
+  truth than no tail.
+- **Look twice at a large tail.** Above 10% you are asked to. In small triangles, one unusual year can stretch it.
+- **The range takes it as certain,** as with any tail. `reserves.sensitivity()` shows what another would do.
 
 ## Explaining and checking the answer
 
