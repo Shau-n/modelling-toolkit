@@ -5,10 +5,14 @@ import math
 import numpy as np
 import polars as pl
 import pytest
+from scipy.sparse import csr_matrix
 
 from modelling_toolkit import CompareModels, EvaluateModel, FitModel, LoadData, LoadModel, SplitData
+from modelling_toolkit.models.encoding import Inputs
+from modelling_toolkit.models.engines import Task
 from modelling_toolkit.models.limits import check_order, hold, read_limit
 from modelling_toolkit.models.objectives import Objective
+from modelling_toolkit.models.tails import HIGH, Tail, _one_way, _Search
 from test_monotone import simulate as against
 from test_monotone import wrong_way
 
@@ -50,6 +54,21 @@ def test_tails_keep_directions_that_the_data_goes_against(engine):
     assert ("x", "segment") in ends(free)
     assert not {feature for feature, _ in ends(held)} & {"x"}
     assert "x" not in {by for _, by in ends(held)}  # nor may it say where other tails differ
+
+
+def test_rounding_is_not_taken_for_a_correction():
+    """Where only the wrong way would help, attempts end at about 1e-17, which may all agree."""
+    rng, n = np.random.default_rng(0), 400
+    rules, sd = _one_way(Tail("x", HIGH, [0.0, 1.0, 2.0, 3.0]), 3, {"x": 1}), np.full(3, 0.5)
+    for _ in range(50):
+        columns = csr_matrix(np.clip(rng.uniform(0, 3, n)[:, None] - np.arange(3), 0, 1))
+        target = rng.poisson(np.exp(-columns.sum(axis=1).A1)).astype(float)
+        poisson = Objective.named("poisson")
+        task = Task(Inputs({}, {}, n), None, "y", target, np.ones(n), poisson, None, {}, 0)
+        search = _Search(task, np.zeros(n), rng.integers(0, 5, n), None)
+        tested = search.test(np.arange(n), columns, sd, rules)
+        assert (tested.gain, tested.z) == (0, 0)
+        assert not search.add(tested, np.arange(n), columns, sd, rules).any()
 
 
 def test_a_free_tail_can_differ_by_a_feature_that_is_not_held():
