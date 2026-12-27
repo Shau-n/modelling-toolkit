@@ -49,7 +49,7 @@ def open_parts(model: Model) -> list[Model]:
             "training_metrics": dict.fromkeys(meta["training_metrics"]),
             "notes": [f"Part of {model.engine}."],
             "monotone": {n: way for n, way in model.monotone.items() if n in encoding.numeric},
-            **dict.fromkeys(("spatial", "tuning")),
+            **dict.fromkeys(("spatial", "tails", "distribution", "tuning")),
         }  # fmt: skip
         if corrects:
             own["exposure"] = None  # a correction does not depend on it

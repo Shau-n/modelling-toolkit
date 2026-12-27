@@ -112,6 +112,7 @@ Every decision can be overridden. `help(LoadData)` lists the options for a step.
 | [Tuning](docs/tuning.md) | Search for better settings than the defaults, with any engine |
 | [One-way effects](docs/monotone.md) | Make sure that raising a feature never lowers the prediction, or never raises it |
 | [Location](docs/spatial.md) | Smooth over latitude and longitude, and get a relativity for each postcode |
+| [Tails](docs/tails.md) | Find and correct bias at the ends of features, in the largest losses and in the chance of extreme results |
 | [Quantiles](docs/quantiles.md) | Predict how large a claim could be, such as its 90th percentile |
 
 | Claims | Read it to |

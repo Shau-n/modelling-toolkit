@@ -35,7 +35,7 @@ it made XGBoost over 1% better on 18 of 56 random splits and worse on 2, and the
 2. The best one then meets the defaults again, on new folds unless the data has dates. If it is not clearly better, the
    defaults stay, because the best of 25 is partly luck.
 
-Any [features](features.md), [interactions](interactions.md) and [location](spatial.md) you ask for are searched
+Any [features](features.md), [interactions](interactions.md), [location](spatial.md) and [tails](tails.md) you ask for are searched
 for afterwards, with the settings that won.
 
 ## Did it help?

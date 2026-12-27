@@ -186,7 +186,7 @@ def _keep_rules(
         free = found + solve_triangular(root.T, solve_triangular(root, gradient, lower=True))
         # In units where the curve is the same in every direction, this is the nearest point allowed
         directions = solve_triangular(root, rules.T, lower=True).T
-        target = free + solve_triangular(root.T, _nearest(directions, -rules @ free))
+        target = free + solve_triangular(root.T, nearest(directions, -rules @ free))
         step, before = target - found, lowest
         for _ in range(_MOST_HALVINGS):  # the first step always counts, as the start breaks a rule
             total, eta = loss(found + step)
@@ -201,7 +201,7 @@ def _keep_rules(
     return float(found[0]), found[1:]
 
 
-def _nearest(directions: np.ndarray, least: np.ndarray) -> np.ndarray:
+def nearest(directions: np.ndarray, least: np.ndarray) -> np.ndarray:
     """The shortest ``z`` for which ``directions @ z >= least``, by Lawson and Hanson's method."""
     from scipy.optimize import nnls
 

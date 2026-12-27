@@ -1,6 +1,7 @@
 """The charts of one model's test results, and the ranges behind them."""
 
 import datetime as dt
+from functools import cache
 
 import numpy as np
 import polars as pl
@@ -17,7 +18,9 @@ from modelling_toolkit.evaluation.curve_plots import (
 from modelling_toolkit.evaluation.curves import (
     calibration,
     lorenz,
+    place_residuals,
     quantile_residuals,
+    residuals_of,
 )
 from modelling_toolkit.evaluation.evaluate import _clear_misses
 from modelling_toolkit.evaluation.plots import (
@@ -29,6 +32,7 @@ from modelling_toolkit.evaluation.plots import (
     plot_worst_features,
 )
 from modelling_toolkit.evaluation.ranges import likely_totals, simulate_totals, typical_gap
+from modelling_toolkit.models.distribution import learn_distribution
 from modelling_toolkit.models.metrics import gini_index
 from modelling_toolkit.models.objectives import Objective
 
@@ -126,16 +130,41 @@ def gini(**options):
     return plot_gini(found, about=ABOUT, options=options)
 
 
-def residuals(clustered=True, **options):
+def clustered_claims(clustered=True):
     rng = np.random.default_rng(0)
     mean = 0.1 * np.exp(rng.normal(0, 0.5, 30_000))
     actual = rng.poisson(mean * (rng.gamma(0.5, 2, len(mean)) if clustered else 1)) * 1.0
-    found = quantile_residuals(Objective.named("poisson"), actual, mean, np.ones(len(mean)))
+    return actual, mean, np.ones(len(mean))
+
+
+def residuals(clustered=True, **options):
+    found = quantile_residuals(Objective.named("poisson"), *clustered_claims(clustered))
     return plot_residuals(found, distribution="poisson", about=ABOUT, options=options)
 
 
+@cache
+def corrected():
+    """Each fifth of the results by a distribution learned from the others."""
+    actual, mean, weight = clustered_claims()
+    poisson, folds = Objective.named("poisson"), np.arange(len(mean)) % 5
+    found = np.zeros(len(mean))
+    for fold in range(5):
+        held = folds == fold
+        learned = learn_distribution(poisson, actual[~held], mean[~held], weight[~held], 0)[0]
+        found[held] = residuals_of(learned, actual, mean, weight)[held]
+    return place_residuals(found)
+
+
+def residuals_corrected(**options):
+    found = quantile_residuals(Objective.named("poisson"), *clustered_claims())
+    return plot_residuals(
+        found, distribution="poisson", about=ABOUT, corrected=corrected(), options=options
+    )
+
+
 CHARTS = {function.__name__: function for function in
-          (groups, over_time, pair, worst_features, calibrated, gini, residuals)}  # fmt: skip
+          (groups, over_time, pair, worst_features, calibrated, gini, residuals,
+           residuals_corrected)}  # fmt: skip
 
 
 @pytest.mark.parametrize("name", CHARTS)

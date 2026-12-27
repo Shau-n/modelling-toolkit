@@ -59,7 +59,8 @@ def CompareModels(
             ``(engine, params)`` pair, such as ``{"deep": ("xgboost", {"max_depth": 8})}``.
             Add " + features" to an engine, as in "glm + features", to find features for it, and
             " + interactions" to find pairs of features that matter together, and " + spatial" to
-            map what is left by latitude and longitude. " + tuning" searches for better settings.
+            map what is left by latitude and longitude. " + tails" corrects the ends of features and
+            the largest losses. " + tuning" searches for better settings.
             Join engines with "then" or "and", as in "glm then xgboost" (docs/combining.md).
             To see what a column adds, compare an engine with and without it:
             ``{"all": "glm", "no region": ("glm", {"without": "Region"})}``.

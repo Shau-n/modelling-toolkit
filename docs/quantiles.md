@@ -64,5 +64,5 @@ group ([pictures](charts.md#quantiles)).
 - **Time.** Five quantiles took 16 seconds on 13,000 claims and just over 3 minutes on 62,000 with 19
   features. `params={"fits": 1}` is about 5 times faster.
 - **[One-way effects](monotone.md)** work, as in `FitQuantiles(train, monotone={"Age": "increasing"})`.
-- **Not included:** `CompareModels`, `+ features`, `+ interactions`, `+ spatial` and `+ tuning` do not work with
-  quantiles yet.
+- **Not included:** `CompareModels`, `+ features`, `+ interactions`, `+ spatial`, `+ tails` and `+ tuning` do not
+  work with quantiles yet.

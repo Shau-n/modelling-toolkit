@@ -18,6 +18,7 @@ from modelling_toolkit.core.checks import expect_columns, expect_dataset
 from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.core.settings import announce, settings
 from modelling_toolkit.data.split import at_random, by_group, latest
+from modelling_toolkit.models.distribution import learn_distribution
 from modelling_toolkit.models.encoding import encode, learn_encoding
 from modelling_toolkit.models.engines import (
     COLUMN_CHOICES,
@@ -45,11 +46,21 @@ from modelling_toolkit.models.objectives import (
     infer_objective,
     positive_class,
 )
+from modelling_toolkit.models.ridge import one_blas_thread
 from modelling_toolkit.models.spatial import (
     add_surface,
     leave_out,
     match_total,
-    predict_with_surface,
+)
+from modelling_toolkit.models.tails import (
+    Options as TailOptions,
+)
+from modelling_toolkit.models.tails import (
+    cap_losses,
+    describe_tails,
+    learn_tails,
+    predict_corrected,
+    settle,
 )
 
 VALIDATION_FOLDS = 5
@@ -84,7 +95,8 @@ def FitModel(
             one of your own (docs/engines.md).
             Add " + features", as in "glm + features", to find features that improve it, and
             " + interactions" to find pairs of features that matter together, and " + spatial" to
-            map what is left by latitude and longitude. " + tuning" searches for better settings.
+            map what is left by latitude and longitude. " + tails" corrects the ends of features and
+            the largest losses. " + tuning" searches for better settings.
             Join engines with "then", as in "glm then xgboost", for each to correct the ones before
             it, or with "and" to average them (docs/combining.md).
         objective: "poisson", "gamma", "tweedie", "gaussian" or "binary". The default is
@@ -97,8 +109,10 @@ def FitModel(
             and averaging. All take
             ``features``: "auto", or a list of features to add, such as ``["income / debt"]``, and
             ``interactions``: "auto", or a list of pairs of features. ``spatial`` is "auto",
-            "thin plate", "kriging", or a dictionary (docs/spatial.md). ``tuning`` is "auto", a
-            number of trials, or a dictionary (docs/tuning.md). See docs/models.md.
+            "thin plate", "kriging", or a dictionary (docs/spatial.md). ``tails`` is "auto",
+            "features", "losses", "distribution", "spline", "factor", or a dictionary
+            (docs/tails.md). ``tuning`` is "auto", a number of trials, or a dictionary
+            (docs/tuning.md). See docs/models.md.
             For engines joined together, name the engine first, as in ``{"xgboost.max_depth": 3}``.
             "then" also takes ``limit``: 0.1 keeps predictions within 10% of the first model's.
             "and" takes ``weights``: "auto", "equal" or a list.
@@ -252,6 +266,7 @@ def fit_dataset(
         params.pop(name, None)
     wanted = params.pop("features", [])
     over_map = params.pop("spatial", None)
+    at_ends = params.pop("tails", None)
     encoding, extra = learn_encoding(frame, columns)
     scale = _scale(objective, rate, weight)
     task = Task(
@@ -278,38 +293,65 @@ def fit_dataset(
         task = replace(task, encoding=encoding, inputs=encode(wider, encoding)[0])
         extra.append(f"Features added: {', '.join(names) or 'none, because none would help'}.")
     wrapper = find_engine(engine)
+    folds = partial(_feature_folds, train, frame, seed)
+    cap, options, uncapped = None, None, task
+    if at_ends:
+        options = TailOptions.read(at_ends, objective, encoding.numeric)
+        if options.losses:
+            cap, note = cap_losses(options, wrapper, task, rate * weight, folds)
+            extra.append(note)
+        if cap:
+            task = replace(task, target=cap.target)
     surface, heights = None, pl.DataFrame()
     seen = task
     if over_map:
-        folds = partial(_feature_folds, train, frame, seed)
         surface, heights, note = add_surface(over_map, wrapper, task, folds)
         extra.append(note)
     if surface:
         inputs, others = leave_out(surface["columns"], task.inputs, encoding)
         seen = replace(task, inputs=inputs, encoding=others)
     fitted = wrapper.fit(seen)
+    tails = distribution = None
+    if options:
+        tails, unseen, part, found = learn_tails(
+            options, wrapper, seen, surface, task.inputs, cap, folds
+        )
+        extra += found
+        if options.distribution:
+            with one_blas_thread():
+                found, note = learn_distribution(
+                    objective, rate[part], unseen * scale, weight[part], seed
+                )
+            distribution = found.to_dict()
+            extra.append(note)
     # Slow engines are checked on a sample of the training rows.
     most = wrapper.checked_rows
     if most is not None and frame.height > most:
         rows = np.zeros(frame.height, dtype=bool)
         rows[np.random.default_rng(seed).choice(frame.height, most, replace=False)] = True
-        task, rate, weight = task.take(rows), rate[rows], weight[rows]
+        task, uncapped = task.take(rows), uncapped.take(rows)
+        rate, weight = rate[rows], weight[rows]
         extra = [*extra, f"Training figures come from a sample of {most:,} rows."]
     predict = partial(
-        predict_with_surface,
+        predict_corrected,
         engine=wrapper,
         state=fitted.state,
         inputs=task.inputs,
         encoding=encoding,
         objective=objective,
     )
-    expected = predict(surface)
+    expected = predict(None, surface)
     if surface and objective.link != "log":
         surface = match_total(surface, task, expected)
-        expected = predict(surface)
-    if directions:
+        expected = predict(None, surface)
+    if tails:
+        tails = settle(tails, task, expected, task.inputs, uncapped.target)
+        expected = predict(tails, surface)
+        found = describe_tails(tails, task.inputs, weight, objective.link != "identity")
+        heights = pl.concat([heights, found], how="diagonal")
+    if directions:  # of the whole model, so after everything that is added to the engine
         extra += check(
-            lambda rows: objective.link_of(predict(surface, inputs=rows)),
+            lambda rows: objective.link_of(predict(tails, surface, inputs=rows)),
             task.inputs, encoding, directions, seed=seed, slow=wrapper.checked_rows is not None,
         )  # fmt: skip
     expected = expected * scale
@@ -330,6 +372,8 @@ def fit_dataset(
         "categorical": encoding.categorical,
         "added": [feature.to_dict() for feature in added],
         "spatial": surface,
+        "tails": tails,
+        "distribution": distribution,
         "tuning": tuned.to_dict() if tuned else None,
         "monotone": words(directions),
         "scale": scale,

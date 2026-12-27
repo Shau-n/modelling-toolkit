@@ -150,7 +150,7 @@ class Engine:
 ENGINES: dict[str, Engine] = {}
 BUILT_IN: frozenset[str] = frozenset()  # the names of those in this folder
 # What can follow an engine's name, as in "glm + features". Each is a setting with an "auto" value.
-EXTRAS = ("features", "interactions", "spatial", "tuning")
+EXTRAS = ("features", "interactions", "spatial", "tails", "tuning")
 # Params that choose which columns a model sees. They work with every engine.
 COLUMN_CHOICES = ("only", "without")
 # Other params that work with every engine
@@ -270,7 +270,8 @@ def check_settings(name: str, params: dict[str, Any]) -> None:
 def list_engines() -> pl.DataFrame:
     """Every engine, what it is good for, and how to install the ones that are not yet.
 
-    Any of them can be followed by " + features", " + interactions", " + spatial" or " + tuning".
+    Any of them can be followed by " + features", " + interactions", " + spatial",
+    " + tails" or " + tuning".
     Join several with "then", for each to correct the one before, or "and", to average them.
     """
     private.refresh(ENGINES)
