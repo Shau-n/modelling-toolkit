@@ -189,6 +189,10 @@ class Combination(Engine):
             unknown -= set(_named(part, dict.fromkeys(set(given) - strange)))
         return [name for name in params if name in unknown]
 
+    def check_params(self, params: dict[str, Any]) -> None:
+        for part in self.parts:
+            part.engine.check_params(_params_of(part, params))
+
     def read_option(self, params: dict[str, Any]) -> Any:
         raise NotImplementedError
 

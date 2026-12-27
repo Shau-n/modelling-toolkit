@@ -106,5 +106,5 @@ check by someone who did not build the model. It covers one model from `FitModel
 | [Copulas and totals](dependence.md) | Data rarely settles how risks move together at 1 in 200. Report the answer under more than one copula |
 | [Forecasting](forecasting.md) | It continues the past. State what you assume about price, mix and inflation |
 | [Possible causes](causes.md) and [changes](change.md) | Suggestions are not evidence of a cause. Do not use them alone to justify a rating factor |
-| [Private engines](engines.md) and `kumo` | You are responsible for understanding a model someone else trained, and its limits |
+| [Private engines](engines.md), `kumo`, `tabicl` and `tabfm` | You are responsible for understanding a model someone else trained, and its limits. The licence of `tabfm` rules out commercial decisions and client work |
 | Monitoring | Run `EvaluateModel` on each new period. Nothing runs by itself or raises an alert |

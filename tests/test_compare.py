@@ -222,6 +222,8 @@ def test_misuse_is_refused(policies):
         CompareModels(train, ["nonsense"])
     with pytest.raises(ValueError, match="kept for the model with no factors"):
         CompareModels(train, {"mean": "glm"})
+    with pytest.raises(ValueError, match="does not allow commercial"):
+        CompareModels(train, ["glm", "tabfm"])
     with pytest.raises(ValueError, match="folds must be"):
         CompareModels(train, folds=1)
 
