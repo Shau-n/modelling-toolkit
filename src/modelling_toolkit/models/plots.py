@@ -78,7 +78,7 @@ _MEASURES = {
 _KINDS = {
     **dict.fromkeys(FACTORS, "factors"), "xgboost": "trees", "lightgbm": "trees",
     "catboost": "catboost", "bayesian_network": "bayesian_network",
-    **dict.fromkeys(("neural_network", "tabm", "kumo"), "shuffled"),
+    **dict.fromkeys(("neural_network", "tabm", "kumo", "tabicl", "tabfm"), "shuffled"),
 }  # fmt: skip
 
 

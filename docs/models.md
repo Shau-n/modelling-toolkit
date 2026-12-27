@@ -21,6 +21,8 @@ accurate as anything else.
 | `catboost` | Smaller data, or categories with many levels | | 15 min | `boosting` |
 | `ebm` | Accuracy close to boosting, from curves you can read | 6.1% | 6 min | `boosting` |
 | `kumo` | The best accuracy on small data, or a quick test of how much signal there is | 6.1% | 8 to 11 min | `neural` |
+| `tabicl` | A second opinion to `kumo`, from another pretrained network | | | `neural` |
+| `tabfm` | **Research only.** Its licence forbids commercial use | | | `neural` |
 | `neural_network`, `tabm` | A second opinion that is not made of trees | 5.8% | 7 min | `neural` |
 | `bayesian_network` | Seeing how features depend on one another, not accuracy | 3.6% | under 20 s | |
 | `mean` | No factors. Added to every comparison as the score to beat | 0% | | |
@@ -33,7 +35,7 @@ so keep it for smaller data.
 
 Where an extra is named, install it with, for example, `uv sync --inexact --extra neural`. `--inexact` keeps the extras
 you already have. `list_engines()` shows every engine and whether it is installed. All of them take exposure and
-all five distributions, and none needs a graphics card.
+all five distributions, and only `tabfm` is likely to need a graphics card.
 
 **What to know about each:**
 
@@ -47,16 +49,45 @@ all five distributions, and none needs a graphics card.
 - **IBLM** is slow on large yes or no data, because XGBoost has no quick way to start from a GLM there.
 - **EBM** adds up one curve for each feature, and a surface for the strongest pairs. `{"interactions": 0}` leaves
   the pairs out.
-- **Kumo** is NVIDIA's pretrained network. It is not fitted, but reads up to 10,000 training rows beside each new one.
-  - **A saved model contains those rows.** Treat the file as you would the data.
-  - It downloads about 110 MB from Hugging Face, once.
-  - It is hard to explain, so use it as a benchmark for a filed price. Its training figures flatter it.
-  - On 19 public datasets of 310 to 6,532 training rows, it beat `xgboost` on 17. `tabm` did on 13, and `ebm` and
-    `neural_network` on 12 each.
+- **`kumo`, `tabicl` and `tabfm`** are pretrained networks. See [below](#pretrained-networks).
 - **The Bayesian network** finds which feature each one depends on. To use the network [suggested from the
   data](causes.md), pass `{"edges": SuggestCauses(train).edges}`, or list your own pairs.
 
-All of their licences allow commercial use.
+All of their licences allow commercial use, except that of `tabfm`.
+
+## Pretrained networks
+
+`kumo`, `tabicl` and `tabfm` were each trained once, on millions of invented tables. They are not fitted to your data.
+They read up to 10,000 of your training rows beside each new one, and predict it from them.
+
+| Engine | Made by | Download | Commercial use |
+| --- | --- | --- | --- |
+| `kumo` | NVIDIA | 110 MB | Yes |
+| `tabicl` | Inria (TabICLv2) | 110 MB | Yes |
+| `tabfm` | Google | 6.6 GB | **No** |
+
+**Try `kumo` first, above all with fewer than about 10,000 rows.** Points of deviance explained on unseen rows, against
+`xgboost` with its defaults:
+
+| Training rows | Datasets | `kumo` better | Clearly better | Clearly worse | Average gain |
+| --- | --- | --- | --- | --- | --- |
+| Up to 5,000 | 20 | 18 | 16 | 0 | 4.6 |
+| Up to 30,000 | 10 | 9 | 6 | 0 | 0.9 |
+
+- **Join `kumo` with `xgboost` only on larger data.** With up to 5,000 rows, their average did a point worse than
+  `kumo` alone. With 30,000 it was about level with `kumo`, and clearly better than `xgboost` on 8 of 10.
+- **With more than 10,000 rows of amounts or yes or no answers, try `{"rows": 30000}`.** It gained up to 2.4 points on
+  four datasets, and took about five times as long. It did not help claim counts, whose sample already holds the claims.
+- **`tabicl` never clearly beat `kumo`,** alone or averaged with it. Use it to see whether two networks agree.
+- **`tabfm` is for research and internal tests.** Its licence does not allow its results to be used in commercial
+  decisions or work for clients. It stops until you pass `params={"accept_license": True}`, or
+  `"tabfm.accept_license"` in a combination. We have not run its real weights, so its accuracy here is unknown.
+- **A saved model contains the training rows it reads.** Treat the file as you would the data.
+- **They are hard to explain,** so use them as a benchmark for a filed price. Their training figures flatter them.
+- **The network's weights are not in a saved model.** Another computer downloads them when it first scores.
+- **If a download hangs on a company network,** set the environment variable `HF_HUB_DISABLE_XET=1`, which uses
+  Hugging Face's ordinary address. `HF_HUB_OFFLINE=1` uses only what is already downloaded.
+- **They can predict quantiles too.** See [Quantiles](quantiles.md#choosing-an-engine).
 
 ## Add to an engine
 

@@ -19,6 +19,18 @@
   removed 19.2%, but was worse than no factors at 99% on 7 of the 11 sets. Fitting each quantile to the
   errors of a mean model removed 20.7%, which did not justify a second model. Leaves grow with the
   level, to hold about 10 rows beyond it.
+- **`kumo` and `tabicl` can give their own quantiles,** because they were trained to predict 999 of them. On 14 sets with
+  up to 5,000 training rows, 5 of them split twice, `kumo` against XGBoost:
+
+  | Data | q50 | q90 | q95 | q99 |
+  | --- | --- | --- | --- | --- |
+  | 11 splits of 9 sets with much to find | 9 clearly better | 9 | 10 | 7 |
+  | 8 splits of 5 sets of motor claims | No clear difference | 1 clearly worse | 1 | 3 |
+
+  It was never clearly worse on the first kind, nor clearly better on the second. So it is an option, and XGBoost stays the
+  default. It took 7 to 55 seconds for each set, against 2 to 80.
+- **They are not corrected to one direction.** The correction that other engines use would have to score every row 15
+  times for each level.
 
 ## Charts
 

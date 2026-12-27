@@ -1,4 +1,5 @@
 import sys
+from functools import partial
 from pkgutil import resolve_name
 
 import numpy as np
@@ -18,13 +19,14 @@ from modelling_toolkit import (
     settings,
 )
 from modelling_toolkit.core import cache
-from modelling_toolkit.models import boosting, engines
+from modelling_toolkit.models import boosting, engines, pretrained
 from modelling_toolkit.models.encoding import encode, learn_encoding
 from modelling_toolkit.models.engines import ebm, glm, iblm
 from modelling_toolkit.models.objectives import infer_objective
 
 ENGINES = [engine for engine in EXAMPLES if engine != "mean"]
 BOOSTING = ["xgboost", "lightgbm", "catboost"]
+REAL_NETWORK = pretrained._network  # before no_downloads in conftest.py replaces it
 
 
 def simulate(objective: str, n: int = 6000) -> tuple[pl.DataFrame, np.ndarray]:
@@ -594,6 +596,79 @@ def test_kumo_is_right_whichever_order_the_library_returns_the_classes_in(target
     for seed in range(6):
         low, high = FitModel(data, "kumo", seed=seed).predict(pl.DataFrame({"x": [0.2, 0.8]}))
         assert high > 3 * low, seed
+
+
+def test_kumo_matches_the_total_when_exposure_varies_widely():
+    """Rows with long exposure are nearly all in the sample, so those outside it are not typical."""
+    rng = np.random.default_rng(0)
+    long = rng.random(30_000) < 0.05
+    exposure = np.where(long, 50.0, 0.1)
+    claims = rng.poisson(np.where(long, 0.02, 0.1) * exposure)
+    kind = np.where(long, "fleet", "private")
+    frame = pl.DataFrame({"claims": claims, "exposure": exposure, "kind": kind})
+    model = FitModel(LoadData(frame, "claims", exposure="exposure"), "kumo", params={"rows": 5000})
+    assert model.predict(frame).sum() == pytest.approx(claims.sum(), rel=0.1)
+
+
+def test_pretrained_networks_treat_values_outside_the_training_range_as_its_ends():
+    """Checked on what reaches the network, because the trees of the stand-in do this anyway."""
+    frame = pl.DataFrame({"x": np.linspace(20, 60, 100), "gaps": [None] * 50 + [1.0, 2.0] * 25})
+    learned = learn_encoding(frame, ["x", "gaps"])[0]
+    new = pl.DataFrame({"x": [0.0, 30.0, 900.0], "gaps": [None, 0.0, 5.0]})
+    given = pretrained._array(encode(new, learned)[0], learned)
+    assert given.tolist() == [[20, pytest.approx(np.nan, nan_ok=True)], [30, 1], [60, 2]]
+
+
+def test_kumo_reads_more_of_a_rare_answer_without_raising_its_chance():
+    rng = np.random.default_rng(0)
+    x = rng.uniform(size=20_000)
+    chance = 0.02 + 0.06 * x
+    for common, rare in (("no", "yes"), ("yes", "no")):  # "yes" is the class that is predicted
+        y = np.where(rng.uniform(size=x.size) < chance, rare, common)
+        data = LoadData(pl.DataFrame({"x": x, "y": y}), "y")
+        model = FitModel(data, "kumo", params={"rows": 4000})
+        found = model.predict(pl.DataFrame({"x": np.linspace(0.05, 0.95, 50)})).to_numpy()
+        found = found if rare == "yes" else 1 - found
+        assert found.mean() == pytest.approx(0.05, rel=0.1)
+        assert found[-10:].mean() > 1.8 * found[:10].mean()
+
+
+def test_tabfm_needs_its_licence_accepted_and_says_what_it_allows(policies):
+    data = SplitData(CleanData(LoadData(policies, "ClaimNb")))[0]
+    for attempt in (
+        lambda: FitModel(data, "tabfm"),
+        lambda: FitModel(data, "tabfm", params={"accept_license": "no"}),
+        lambda: FitModel(data, "glm and tabfm"),
+    ):
+        with pytest.raises(ValueError, match="does not allow commercial.*accept_license"):
+            attempt()
+    for engine, name in (("tabfm", ""), ("glm and tabfm", "tabfm.")):
+        model = FitModel(data, engine, params={f"{name}accept_license": True})
+        assert any("research" in note for note in model.meta["notes"])
+
+
+@pytest.mark.parametrize("target", ["amount", "class"])
+def test_tabfm_works_with_the_library_itself(target, monkeypatch, tmp_path):
+    """A small network of the same design, with random weights in place of the 6.6 GB download."""
+    from sdm.models.tabfm import model as library
+
+    small = partial(
+        library._TabFM, channels=16, num_embedding_layers=1, num_inducing_points=4, num_icl_layers=1
+    )
+    monkeypatch.setattr(library, "_TabFM", small)
+    whole = library.TabFM.__init__
+    monkeypatch.setattr(
+        library.TabFM, "__init__", lambda self, **options: whole(self, pretrained=False, **options)
+    )
+    monkeypatch.setattr(pretrained, "_network", REAL_NETWORK)
+    rng = np.random.default_rng(0)
+    x = rng.normal(size=400)
+    y = x + 3 if target == "amount" else np.where(x > 0.5, "yes", "no")
+    frame = pl.DataFrame({"x": x, "kind": rng.choice(["a", "b"], 400), "y": y})
+    model = FitModel(LoadData(frame, "y"), "tabfm", params={"accept_license": True})
+    found = model.predict(frame)
+    assert found.is_finite().all()
+    assert LoadModel(model.save(tmp_path / "t.model")).predict(frame).to_list() == found.to_list()
 
 
 def test_neural_networks_repeat_and_stop_early(policies):
