@@ -6,24 +6,19 @@ import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
-from pathlib import Path
 from typing import Any
 
 import numpy as np
 import polars as pl
 
 from modelling_toolkit.core.checks import (
-    as_frame,
     did_you_mean,
-    existing_file,
     expect_columns,
     expect_one_of,
     read_date,
 )
-from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.core.settings import announce
-from modelling_toolkit.data.parse import NULL_TOKENS, parse_text_columns
-from modelling_toolkit.data.readers import find_reader
+from modelling_toolkit.data.source import Source, read_source
 
 MEASURES = ("paid", "incurred", "count")
 MONTHS = {"year": 12, "half": 6, "quarter": 3, "month": 1}
@@ -33,7 +28,6 @@ PLURAL = {"year": "years", "half": "half-years", "quarter": "quarters", "month":
 _HOLDS = 0.8
 _SURELY_RUNNING, _SURELY_SEPARATE = 0.95, 0.75
 
-Source = str | Path | pl.DataFrame | Dataset | Any
 ByOrigin = Mapping[Any, float] | Sequence[float]
 
 
@@ -93,7 +87,7 @@ def MakeTriangles(
         frame, label = _from_wide(source, origin, exposure, day_first, notes), "triangles"
         age, measures = "age", {measure: measure for measure in source}
     else:
-        frame, label = _read(source, day_first, notes)
+        frame, label = read_source(source, day_first, notes, "claims")
         if valued is None and age is None:
             raise ValueError(
                 "Name the column with the transaction date (valued=) or the development age "
@@ -259,21 +253,6 @@ def _ratio(top: np.ndarray, bottom: np.ndarray) -> np.ndarray:
 # --- Reading each layout ------------------------------------------------------------------------
 
 
-def _read(source: Source, day_first: bool, notes: list[str]) -> tuple[pl.DataFrame, str]:
-    if isinstance(source, Dataset):
-        return source.frame, source.name
-    if not isinstance(source, (str, Path)):
-        return as_frame(source), "claims"
-    path = existing_file(source)
-    reader = find_reader(path)
-    frame = reader.read(path, None)
-    frame = frame.rename({column: column.strip() for column in frame.columns})
-    if not reader.typed:
-        frame, extra = parse_text_columns(frame, null_tokens=NULL_TOKENS, day_first=day_first)
-        notes += extra
-    return frame, path.name.split(".")[0]
-
-
 def _from_wide(
     sources: Mapping[str, Source],
     origin: str,
@@ -285,7 +264,7 @@ def _from_wide(
         raise ValueError(f"Triangles can be {', '.join(MEASURES)}, not {unknown}.")
     parts = []
     for measure, source in sources.items():
-        frame, _ = _read(source, day_first, notes)
+        frame, _ = read_source(source, day_first, notes, "claims")
         if origin not in frame.columns:
             raise ValueError(f"The {measure} triangle has no column {origin!r}.")
         index = [n for n in (origin, exposure) if isinstance(n, str) and n in frame.columns]

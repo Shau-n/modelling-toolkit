@@ -118,11 +118,14 @@ Every decision can be overridden. `help(LoadData)` lists the options for a step.
 | Claims | Read it to |
 | --- | --- |
 | [Claim sizes](docs/claim_sizes.md) | Price limits and deductibles, and see how large a claim could be |
+| [Capital and ruin](docs/ruin.md) | See how much capital a book of claims needs, and what reinsurance would save |
 | [Reserving](docs/reserving.md) | Estimate what is still to be paid on claims that have already happened |
 | [Provisions](docs/provisions.md) | Discount a reserve, add a margin, and explain what moved since the last valuation |
+| [Moves between states](docs/markov.md) | Follow claims, policies or people through states such as open and settled, with a Markov chain |
 
 | Causes and trends | Read it to |
 | --- | --- |
+| [How long things last](docs/survival.md) | Predict when customers lapse, claims close or lives end, while some are still going |
 | [Possible causes](docs/causes.md) | See which columns add information about the target, and which only move with them |
 | [Measure a change](docs/change.md) | See how much a new price or rule moved the target |
 | [Forecasting](docs/forecasting.md) | Forecast claims, premium or a rate by month, quarter or year |

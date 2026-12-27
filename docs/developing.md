@@ -47,7 +47,7 @@ file ──> LoadData ──> CleanData ──> SplitData ──> train ──> 
                                         └───────> test ──> EvaluateModel <─┘
 ```
 
-`EvaluateModel` and reserving are quick, so their results are not cached.
+`EvaluateModel`, reserving and Markov chains are quick, so their results are not cached.
 
 A `Dataset` is a polars table with two additions: **roles** (target, exposure, time, group,
 excluded) and a **fingerprint**. A stage's fingerprint includes its input's fingerprint, so a
@@ -79,6 +79,7 @@ Imports go one way. The last column says which folders each one uses, besides `c
 | `data/roles.py` | Exposure, time, identifier, leakage and protected attribute rules, with their thresholds | |
 | `data/association.py` | Exact copies of the target, and how strongly a column alone predicts it | |
 | `data/load.py`, `clean.py`, `split.py` | The stages | |
+| `data/source.py` | A file or frame as a tidy table, for `MakeTriangles` and `MakeTransitions` | |
 | `data/decisions.py` | The decisions file, and how new data differs from it | |
 | `data/derive.py` | `Dataset.with_frame` | |
 | `data/profile.py` | Facts about each column, for the first look at a file | |
@@ -140,11 +141,34 @@ Imports go one way. The last column says which folders each one uses, besides `c
 | `reserving/reconcile.py` | Why a reserve moved since the last valuation | |
 | `reserving/checks.py` | Unusual years and past estimates, for the charts | |
 | `reserving/explain.py`, `plot.py` | Reserves in words, and the charts | |
+| **`markov/`** | **Moves between states** | `data`, `core`, and `reserving` for discounting |
+| `markov/transitions.py` | `MakeTransitions`: each layout of data, and the `Transitions` it returns | |
+| `markov/estimate.py` | Chances and rates from moves or visits, and the draws behind each range | |
+| `markov/matrices.py` | What follows from a matrix: time in each state, endings and the long run | |
+| `markov/fit.py` | `FitMarkov`, `MakeChain`, and the `MarkovChain` they return | |
+| `markov/effects.py` | A model for each move, through `FitModel` | |
+| `markov/forecast.py` | How many will be in each state, and the value of payments | |
+| `markov/checks.py` | Whether the chances depend on the past, and what happened against the chain | |
+| `markov/explain.py`, `plot.py` | A chain in words, and the charts | |
 | **`severity/`** | **Claim size curves** | `core` |
 | `severity/curves.py` | The severity curves and their tail: shares above, quantiles and limited means | |
 | `severity/estimate.py` | Fitting them with limits and deductibles, and the draws behind each range | |
 | `severity/checks.py` | How well the curve fits, and where large claims start, for the charts | |
 | `severity/fit.py`, `plot.py` | `FitSeverity`, the `Severity` it returns, and the charts | |
+| **`ruin/`** | **Capital and the chance of ruin** | `core`, `severity` |
+| `ruin/methods.py` | The calculation on a grid, by a date and for ever | |
+| `ruin/estimate.py`, `plot.py` | `EstimateRuin`, the `Ruin` it returns, and the charts | |
+| **`survival/`** | **How long things last** | `core`, `data`, `models`, `evaluation` |
+| `survival/lifetimes.py` | `MakeLifetimes`: dates or lengths as a dataset | |
+| `survival/lives.py` | When each row starts and stops, and how it ended, as every method needs them | |
+| `survival/curves.py` | `EstimateSurvival`, and the `SurvivalCurve` it returns, with no model | |
+| `survival/design.py` | Features as columns for the Cox and parametric models, and their effects as a table | |
+| `survival/cox.py`, `accelerated.py` | Fitting the Cox model, and the Weibull, log-normal and log-logistic ones | |
+| `survival/changes.py` | How an effect in a Cox model moves as time passes | |
+| `survival/hazards.py` | The rate of ending for any row at any time, from any model | |
+| `survival/fit.py`, `model.py` | `FitSurvival`, and the `SurvivalModel` it returns | |
+| `survival/evaluate.py`, `compare.py` | `EvaluateSurvival` and `CompareSurvival` | |
+| `survival/plot.py` | The charts | |
 
 ## Rules to keep
 

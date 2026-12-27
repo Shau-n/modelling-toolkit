@@ -11,8 +11,9 @@ GUIDE = ROOT / "docs" / "charts.md"
 # What the gallery calls each result
 NAMES = {
     "Causes": "causes", "ChangeEffect": "effect", "Comparison": "comparison", "Dataset": "data",
-    "Evaluation": "results", "Forecast": "forecast", "Model": "model",
-    "QuantileEvaluation": "results", "Reserves": "reserves", "Severity": "severity",
+    "Evaluation": "results", "Forecast": "forecast", "MarkovChain": "chain", "Model": "model",
+    "QuantileEvaluation": "results", "Reserves": "reserves", "Ruin": "ruin", "Severity": "severity",
+    "SurvivalCurve": "curve", "SurvivalEvaluation": "tested", "SurvivalModel": "lasting",
 }  # fmt: skip
 SAME_AS_PLOT = {"plot_ae_by_feature", "plot_importance"}
 
@@ -25,7 +26,9 @@ def charts() -> list[tuple[str, str]]:
         for thing in ast.parse(path.read_text(encoding="utf-8")).body
         if isinstance(thing, ast.ClassDef)
         for part in thing.body
-        if isinstance(part, ast.FunctionDef) and re.match(r"plot(_|$)", part.name)
+        if isinstance(part, ast.FunctionDef)
+        and re.match(r"plot(_|$)", part.name)
+        and not isinstance(part.body[-1], ast.Raise)  # one that only says it does not apply
     ]
 
 
