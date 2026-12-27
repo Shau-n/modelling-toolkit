@@ -139,7 +139,7 @@ class Model:
         """What each model inside this one expects, and the final prediction, for each row.
 
         For a chain, a column such as "then xgboost" is the prediction after that correction, so the
-        correction is its ratio to the column before.
+        correction is its ratio to the column before. Any limit shows only in ``expected``.
 
         Args:
             data: rows to score.

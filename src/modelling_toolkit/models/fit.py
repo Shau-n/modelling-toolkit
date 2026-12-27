@@ -90,7 +90,8 @@ def FitModel(
             "thin plate", "kriging", or a dictionary (docs/spatial.md). ``tuning`` is "auto", a
             number of trials, or a dictionary (docs/tuning.md). See docs/models.md.
             For engines joined together, name the engine first, as in ``{"xgboost.max_depth": 3}``.
-            "then" also takes ``limit``: 0.1 keeps predictions within 10% of the first model's.
+            "then" also takes ``limit``: 0.1 keeps predictions within 10% of the first model's. Or
+            pass a function of corrected / first prediction: ``lambda r: min(max(r, 0.9), 1.1)``.
             "and" takes ``weights``: "auto", "equal" or a list.
         seed: the default is ``settings.seed``.
         force: ignore the cache.

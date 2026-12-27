@@ -1,6 +1,7 @@
 """Several engines as one: chains with "then", and averages with "and"."""
 
 import json
+import math
 
 import numpy as np
 import polars as pl
@@ -178,8 +179,77 @@ def test_the_limit_is_from_the_first_model_however_long_the_chain():
     params = {"limit": 0.1, "xgboost.n_estimators": 20, "lightgbm.n_estimators": 20}
     stages = FitModel(data, "glm then xgboost then lightgbm", params=params).predict_parts(data)
     assert stages.columns == ["glm", "then xgboost", "then lightgbm", "expected"]
-    for name in stages.columns[1:]:
-        assert (stages[name] / stages["glm"] - 1).abs().max() < 0.1 + 1e-9
+    # The steps are shown before the limit, which applies once, at the end
+    assert (stages["then lightgbm"] / stages["glm"] - 1).abs().max() > 0.1
+    assert (stages["expected"] / stages["glm"] - 1).abs().max() < 0.1 + 1e-9
+
+
+def smooth(ratio):
+    return 1.1 ** math.tanh(math.log(ratio) / math.log(1.1))
+
+
+def fading(ratio):
+    """Gaussian dampening: small corrections pass, and large ones are ignored."""
+    return 1 + (ratio - 1) * math.exp(-0.5 * ((ratio - 1) / 0.2) ** 2)
+
+
+@pytest.mark.parametrize("kind", NAMES)
+def test_a_limit_can_be_a_function(kind):
+    data = load(kind)
+    unseen = load(kind, seed=1).frame
+
+    def fit(limit):
+        params = {**FEW, "limit": limit}
+        return FitModel(data, "glm then xgboost", objective=kind, params=params)
+
+    # The same as the plain limit, whether or not the function would take a whole array
+    plain = fit(0.1).predict(unseen)
+    for same in (lambda r: min(max(r, 1 - 0.1), 1 + 0.1), lambda r: np.clip(r, 0.9, 1.1)):
+        np.testing.assert_allclose(fit(same).predict(unseen), plain, rtol=5e-4)
+    for function in (smooth, fading):
+        model = fit(function)
+        stages = model.predict_parts(unseen)
+        first, last = stages["glm"].to_numpy(), stages["expected"].to_numpy()
+        size, before = np.abs(first), stages["then xgboost"].to_numpy()
+        ratio = np.maximum(1 + (before - first) / size, 1e-6)
+        wanted = first + size * (np.array([function(r) for r in ratio]) - 1)
+        np.testing.assert_allclose((last - wanted) / size, 0, atol=5e-4)
+        if kind != "gaussian":
+            assert model.predict(data).sum() == pytest.approx(data.frame["y"].sum(), rel=1e-6)
+        assert any("limit function keeps" in note for note in model.meta["notes"])
+
+
+def test_a_limit_function_is_saved_and_cached_as_numbers(tmp_path):
+    train, test, _ = SplitData(load())
+    engines = {"glm": "glm", "faded": ("glm then xgboost", {**FEW, "limit": fading})}
+    model = CompareModels(train, engines).fit("faded")
+    path = model.save(tmp_path / "a.model")
+    assert LoadModel(path).predict(test).equals(model.predict(test))
+    EvaluateModel(model, test).save_record(tmp_path / "record.md")
+    record = (tmp_path / "record.md").read_text(encoding="utf-8")
+    assert "fading that takes 0.5 to 0.978" in record
+
+    def fingerprint(limit):
+        params = {**FEW, "limit": limit}
+        return FitModel(train, "glm then xgboost", params=params).fingerprint
+
+    first = fingerprint(lambda r: min(max(r, 0.9), 1.1))
+    assert fingerprint(lambda r: max(min(r, 1.1), 0.9)) == first
+    assert fingerprint(lambda r: min(max(r, 0.9), 1.10001)) != first
+
+
+@pytest.mark.parametrize(
+    ("limit", "message"),
+    [
+        (lambda change: min(max(change, -0.1), 0.1), "leave a ratio of 1 as it is"),
+        (lambda r: 2 * r - 1, "a ratio above 0, but it gave"),
+        (lambda r: r if r < 5 else float("nan"), "a ratio above 0, but it gave nan"),
+        (lambda r: r.clip(0.9, 1.1), "failed for a ratio of 1"),
+    ],
+)
+def test_a_limit_function_that_cannot_work_stops_the_fit(limit, message):
+    with pytest.raises(ValueError, match=message):
+        FitModel(load(n=100), "glm then xgboost", params={"limit": limit})
 
 
 @pytest.mark.parametrize("kind", NAMES)
