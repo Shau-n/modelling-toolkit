@@ -29,7 +29,8 @@ def isolated_cache(tmp_path, monkeypatch):
 class StandInNetwork:
     """Takes the place of Kumo's pretrained weights, which are too large to download for tests.
 
-    It has the same interface and learns from the same sample, but with a few boosted trees.
+    It has the same interface and learns from the same sample, but with a few boosted trees. Like
+    the real one, it returns the classes in an order that depends on the seed.
     """
 
     def __init__(self, task: str) -> None:
@@ -43,6 +44,7 @@ class StandInNetwork:
         settings = {"objective": "binary:logistic"} if self.classes else {}
         data = xgboost.DMatrix(self._columns(x), np.asarray(labels, dtype=float).ravel())
         self.trees = xgboost.train({"max_depth": 3, "eta": 0.1, **settings}, data, 60)
+        self.swapped = bool(torch.randint(2, (1,), generator=generator))
 
     def _columns(self, table) -> np.ndarray:
         columns = [column.numpy() for column in table.numerical.T]
@@ -56,8 +58,12 @@ class StandInNetwork:
 
     def predict(self, x) -> SimpleNamespace:
         found = torch.from_numpy(self.trees.predict(xgboost.DMatrix(self._columns(x))))
-        parts = [1 - found, found] if self.classes else [found, found]
-        return SimpleNamespace(numerical=torch.stack(parts, -1))
+        parts, names = [found, found], ("q001", "q002")
+        if self.classes:
+            parts, names = [1 - found, found], ("0", "1")
+            if self.swapped:
+                parts, names = parts[::-1], names[::-1]
+        return SimpleNamespace(numerical=torch.stack(parts, -1), numerical_columns=names)
 
 
 @pytest.fixture(autouse=True)

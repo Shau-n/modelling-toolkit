@@ -7,7 +7,8 @@ correcting afterwards, and a few very large claims cannot dominate the fit.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from functools import partial
 from typing import Any
 
 import numpy as np
@@ -22,12 +23,19 @@ from modelling_toolkit.models.encoding import encode, learn_encoding
 from modelling_toolkit.models.engines import (
     COLUMN_CHOICES,
     EXTRAS,
+    SHARED,
     Task,
     check_settings,
     find_engine,
 )
-from modelling_toolkit.models.fit import choose_columns, usable_rows, validation_rows
+from modelling_toolkit.models.fit import (
+    choose_columns,
+    usable_rows,
+    validation_rows,
+    with_directions,
+)
 from modelling_toolkit.models.model import CODE, Model
+from modelling_toolkit.models.monotone import check, check_types, read_directions, words
 from modelling_toolkit.models.objectives import Objective
 
 ENGINE = "xgboost"
@@ -44,6 +52,7 @@ def FitQuantiles(
     levels: float | Sequence[float] = (0.5, 0.75, 0.9, 0.95),
     *,
     params: dict[str, Any] | None = None,
+    monotone: Mapping[str, str] | None = None,
     seed: int | None = None,
     force: bool = False,
 ) -> QuantileModel:
@@ -59,6 +68,7 @@ def FitQuantiles(
         levels: the quantiles, between 0 and 1. 0.9 is the amount that 90% of claims fall below.
         params: XGBoost settings, over the defaults. ``{"fits": 1}`` is about 5 times faster. It
             can also choose columns, with ``only`` or ``without`` as in ``FitModel``.
+        monotone: features that may only move every quantile one way, as in ``FitModel``.
         seed: the default is ``settings.seed``.
         force: ignore the cache.
     """
@@ -81,6 +91,7 @@ def FitQuantiles(
     if train.stage == "test":
         announce("Fitting on the test set, so it can no longer be used to check this model.")
     seed = settings.seed if seed is None else seed
+    params = with_directions(train, params, monotone)
 
     artefact = run_stage(
         "quantiles",
@@ -169,7 +180,11 @@ def _fit(
                 "rough estimate."
             )
 
-    params = {name: value for name, value in params.items() if name not in COLUMN_CHOICES}
+    directions = read_directions(params.get("monotone"))
+    check_types(directions, frame)
+    params = {
+        name: value for name, value in params.items() if name not in (*COLUMN_CHOICES, *SHARED)
+    }
     encoding, extra = learn_encoding(frame, features)
     inputs = encode(frame, encoding)[0]
     # Logs need positive amounts. For others, a curve that is close to a log for large amounts.
@@ -187,8 +202,15 @@ def _fit(
                 "max_depth": MAX_DEPTH, "min_child_weight": _smallest_leaf(level, frame.height),
                 **params,
             },
-            seed=seed,
+            seed=seed, monotone=directions,
         ))  # fmt: skip
+        extra += check(
+            partial(
+                find_engine(ENGINE).predict, fitted.state, encoding=encoding,
+                objective=Objective.named("gaussian"),
+            ),
+            inputs, encoding, directions, seed=seed, slow=False,
+        )  # fmt: skip
         states.append(fitted.state)
         info[level_name(level)] = fitted.info
         tables.append(fitted.terms.rename({"importance": level_name(level)}))
@@ -207,6 +229,7 @@ def _fit(
         "exposure": exposure,
         "numeric": encoding.numeric,
         "categorical": encoding.categorical,
+        "monotone": words(directions),
         "scale": scale,
         "lowest": float(target.min()),
         "overall": np.quantile(target, levels).tolist(),

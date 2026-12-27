@@ -18,6 +18,7 @@ show(model.terms)  # the numbers
 | --- | --- |
 | `glm`, `gam`, `ebm`, `iblm` | Everything, because they state their own effects. `terms` lists them |
 | The rest, except `mean` | `plot`, and `plot_effect` if you pass data. `terms` lists importance |
+| [`glm then xgboost`](combining.md) and other combinations | The same as the rest. `model.parts` gives each part, with all that it offers alone |
 | Any with [`+ interactions`](interactions.md), and `ebm` | `plot_interaction` |
 
 - **Pass data to compare engines,** so that a GLM and XGBoost are measured in the same way. The method is accumulated

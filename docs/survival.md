@@ -67,6 +67,10 @@ Share of deviance explained on unseen rows of six public datasets:
 | `xgboost` | 25.7% | 7.7% | 15.0% | 7.4% | 4.5% | 0.0% |
 | `glm + interactions` | 25.3% | 7.8% | 14.7% | 7.1% | 5.0% | −0.8% |
 
+What works in `FitModel` works here too, such as [joined engines](combining.md) and [`+ tails`](tails.md). To hold a
+feature to [one direction](monotone.md), pass `params={"monotone": {"Age": "increasing"}}`: the risk then never falls as it
+rises.
+
 So start with `cox`, and check what a stronger engine adds. **A curve that fits badly within the data will be worse
 beyond it.** On customers, Weibull expected half of the departures seen in the first month.
 

@@ -73,6 +73,9 @@ To set the folder once for every session, use the `MODELLING_TOOLKIT_ENGINES` en
 - **Libraries:** list the packages the engine uses, as in `libraries = ("scikit-learn",)`, and upgrading one refits.
 - **Misspelt settings:** return the names that `params` may have from a method called `settings`, and
   any other name is refused before the fit starts.
+- **[One-way effects](monotone.md)** work without any code, because predictions are corrected. If your engine can keep
+  them itself, which is faster, set `keeps_directions = True` and follow `task.monotone`, a dictionary of features and
+  1 or -1.
 - **Saved models** hold the engine's name and not its code. Whoever loads one needs the same folder.
 - **Never store a pickle in the state.** It would run code when loaded, and break between versions.
 - **The code in the folder runs on your machine,** so only use a folder you trust.

@@ -98,9 +98,12 @@ class Kumo(Engine):
         model = _prepare(*sample, numeric, header["use"] == "amount", header["seed"], params)
         x, found = _array(inputs), []
         for start in range(0, len(x), _SCORING_ROWS):
-            table = model.predict(_table(x[start : start + _SCORING_ROWS], numeric)).numerical
-            # The chance of the second class, or the mean of the quantiles
-            values = table.mean(-1) if header["use"] == "amount" else table[..., 1]
+            table = model.predict(_table(x[start : start + _SCORING_ROWS], numeric))
+            if header["use"] == "amount":
+                values = table.numerical.mean(-1)  # of the quantiles
+            else:
+                # By name, because the library shuffles the classes, in an order set by the seed
+                values = table.numerical[..., table.numerical_columns.index("1")]
             found.append(values.double().cpu().numpy().ravel())
         found = np.concatenate(found)
         if header["use"] == "odds":

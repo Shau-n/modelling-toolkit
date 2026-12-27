@@ -93,7 +93,12 @@ Imports go one way. The last column says which folders each one uses, besides `c
 | `models/private.py` | Engines kept outside the toolkit, and noticing when they are edited | |
 | `models/interactions.py` | What `+ interactions` does: the search for pairs, and their effects | |
 | `models/corrections.py` | Adds interactions to every engine that does not handle them itself | |
+| `models/monotone.py` | Holding features to one direction: reading the option, and trying the finished model | |
+| `models/projection.py` | Corrects engines that cannot keep a direction themselves | |
+| `models/combined.py`, `limits.py`, `parts.py` | Engines joined with `then` and `and`, how far a chain may move, and looking inside the result | |
 | `models/spatial.py` | What `+ spatial` does: a surface over latitude and longitude, for any engine | |
+| `models/tails.py` | What `+ tails` does: corrections at the ends of features, for the largest losses and to the distribution, for any engine | |
+| `models/distribution.py` | How results are spread around a prediction, and the correction that `+ tails` learns | |
 | `models/tuning.py` | What `+ tuning` does: the search for settings, for any engine | |
 | `models/ridge.py` | The penalised regression that fits the GLM and interactions | |
 | `models/boosting.py` | What the boosting engines share, and averaging of fits | |

@@ -17,6 +17,7 @@ from modelling_toolkit.core.settings import announce, settings
 from modelling_toolkit.models.engines import libraries_for, read_specification
 from modelling_toolkit.models.fit import choose_columns, describe_fit, fit_dataset
 from modelling_toolkit.models.model import Model
+from modelling_toolkit.models.monotone import check_directions
 from modelling_toolkit.survival.accelerated import CURVES, fit_accelerated
 from modelling_toolkit.survival.cox import (
     RiskSets,
@@ -113,7 +114,9 @@ def read_engine(
         close = did_you_mean(engine, OWN)
         if close and "+" not in engine:
             raise ValueError(f"No method called {engine!r}.{close}")
-        return read_specification(engine, params)
+        engine, params = read_specification(engine, params)
+        check_directions(params, data.columns, choose_columns(data, params))
+        return engine, params
     allowed = (*SETTINGS[engine], *(("only", "without") if engine != NONE else ()))
     if unknown := [name for name in params if name not in allowed]:
         raise ValueError(

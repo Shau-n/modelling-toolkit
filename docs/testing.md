@@ -39,7 +39,7 @@ the question it answers, see [the gallery](charts.md#testing-a-model). For quant
 - **`plot_gini()`** can only be compared between models on the same data. Even a perfect model has a Gini below 1.
 - **`plot_residuals()`** checks the distribution. For claim counts, points above the line at the right mean that
   repeat claims are more common than Poisson gives. Predictions can still be right on average, but simulated
-  totals would vary too little. It does not apply to yes or no targets.
+  totals would vary too little. [`+ tails`](tails.md#the-distribution) can correct this. It does not apply to yes or no targets.
 
 ## Keeping the results
 
