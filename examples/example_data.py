@@ -27,6 +27,8 @@ CHECKSUMS = {
     "insuranceData/dataCar": "32c27697a04ddaf8b88004a63b33e018",
     "insuranceData/dataOhlsson": "9b85b1da1f592b49fde706f78cbf582a",
     "loss_and_expenses": "f820aa3e3cac31f14587dee23905e821",
+    "modeldata/wa_churn": "ed798dfc31425867acce2ac459f16f3d",
+    "mstate/prothr": "db3eaef3bedc0c3f0c19c91baf665f71",
 }
 LOSS_AND_EXPENSES = (
     "https://raw.githubusercontent.com/vincenzocoia/CopulaModel/"
@@ -99,6 +101,29 @@ def british_road_casualties() -> pl.DataFrame:
     return frame.with_columns(month=months).unpivot(
         index="month", variable_name="seat", value_name="casualties"
     )
+
+
+def telephone_customers() -> pl.DataFrame:
+    """Customers of a telephone company, with their months so far and whether they left (IBM)."""
+    # The total charged is close to months x charge, so it would say how long each one lasted.
+    return _read_r("modeldata/wa_churn").drop("total_charges").filter(pl.col("tenure") > 0)
+
+
+def liver_trial() -> pl.DataFrame:
+    """Stretches of time with normal or low blood clotting in 488 patients, and what came next.
+
+    They had cirrhosis of the liver, and got prednisone or a placebo (Andersen and others, 1993).
+    """
+    rows = _read_r("mstate/prothr")  # a row for each move that could have come next
+    names = {1: "normal", 2: "low", 3: "died"}
+    came = pl.col("to").filter(pl.col("status") == 1).first()
+    frame = rows.group_by("id", "Tstart", "Tstop", "from", "treat", maintain_order=True).agg(came)
+    return frame.select(
+        patient="id", treatment=pl.col("treat").str.to_lowercase(),
+        start=pl.col("Tstart") / 365.25, stop=pl.col("Tstop") / 365.25,
+        clotting=pl.col("from").replace_strict(names),
+        next=pl.col("to").replace_strict(names, default=None),
+    )  # fmt: skip
 
 
 def miami_houses() -> pl.DataFrame:

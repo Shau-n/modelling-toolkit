@@ -6,7 +6,18 @@ import numpy as np
 import polars as pl
 import pytest
 
-from modelling_toolkit import CompareModels, EvaluateModel, FitModel, LoadData, LoadModel, SplitData
+from modelling_toolkit import (
+    CompareModels,
+    CompareSurvival,
+    EvaluateModel,
+    EvaluateSurvival,
+    FitModel,
+    FitSurvival,
+    LoadData,
+    LoadModel,
+    MakeLifetimes,
+    SplitData,
+)
 from modelling_toolkit.models.limits import check_order, hold, read_limit
 from modelling_toolkit.models.objectives import Objective
 from test_monotone import simulate as against
@@ -207,3 +218,51 @@ def test_a_part_without_the_held_feature_leaves_the_other_to_keep_it():
 def test_tails_go_on_the_whole_and_not_on_one_part():
     with pytest.raises(ValueError, match="Put the rest at the end"):
         FitModel(load(simulate(0.0, 500)), "glm + tails then xgboost")
+
+
+# --- Survival models, which use the same engines --------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def lives():
+    """Risk rises with ``size`` and then falls. A quarter are still going at the end."""
+    rng = np.random.default_rng(0)
+    size, other = rng.uniform(0, 1, (2, 3000))
+    lasted = rng.exponential(size=3000) / (0.1 * np.exp(2 * np.sin(4 * size) + 0.5 * other))
+    left = rng.uniform(2, 20, 3000)
+    frame = pl.DataFrame({
+        "time": np.minimum(lasted, left), "ended": lasted <= left, "size": size, "other": other,
+    })  # fmt: skip
+    return SplitData(MakeLifetimes(frame, time="time", ended="ended", name="lives"))
+
+
+@pytest.mark.parametrize("engine", ["glm + tails", f"{CHAIN} + tails", AVERAGE])
+def test_survival_models_take_joined_engines_tails_and_directions(lives, engine):
+    train, test, _ = lives
+    params = {**FEW, "limit": smooth} if CHAIN in engine else {}
+    params |= {**FEW, "weights": "equal"} if engine == AVERAGE else {}
+    ways = {"monotone": {"size": "increasing"}}
+    free = FitSurvival(train, engine, params=params)
+    held = FitSurvival(train, engine, params=params | ways)
+    grid = test.frame.head(20).drop("size").join(
+        pl.DataFrame({"size": np.linspace(0, 1, 30)}), how="cross"
+    )  # fmt: skip
+
+    def rises(model) -> float:
+        """The most that the chance of still going rises along a feature that raises the risk."""
+        lasting = model.predict(grid, 5.0).to_series(-1).to_numpy().reshape(20, 30)
+        return np.diff(lasting, axis=1).max()
+
+    assert rises(free) > 0.01, "or this shows nothing"
+    assert rises(held) < 1e-6
+    assert EvaluateSurvival(held, test).metrics
+
+
+def test_survival_directions_are_checked_before_the_fit(lives):
+    params = {"monotone": {"sizes": "increasing"}}
+    for run in (
+        lambda: FitSurvival(lives[0], "glm", params=params),
+        lambda: CompareSurvival(lives[0], {"held": ("glm", params)}),
+    ):
+        with pytest.raises(ValueError, match="Did you mean 'size'"):
+            run()

@@ -6,8 +6,10 @@
 Every result draws itself with `plot()` or a method that starts with `plot_`.
 
 **Find a chart by question:** [data](#data) · [testing a model](#testing-a-model) ·
-[comparing models](#comparing-models) · [what a model does](#what-a-model-does) · [location](#location) ·
-[reserves](#reserves) · [claim sizes](#claim-sizes) · [quantiles](#quantiles) ·
+[comparing models](#comparing-models) · [how long things last](#how-long-things-last) ·
+[what a model does](#what-a-model-does) · [location](#location) · [reserves](#reserves) ·
+[moves between states](#moves-between-states) · [claim sizes](#claim-sizes) ·
+[capital and ruin](#capital-and-ruin) · [quantiles](#quantiles) ·
 [causes and changes](#causes-and-changes) · [forecasts](#forecasts)
 
 **Or see** [how to read one](#reading-one), [options](#options), [formats](#which-format-to-use) and
@@ -164,6 +166,24 @@ Pictures use made-up data or a published triangle. Click one to enlarge it.
 | Which is right where two disagree? | `comparison.plot_double_lift()` | <img src="../tests/images/double_lift.png" width="260" alt="Two models and actual, by how far the models differ"> |
 | How many prices would change, and by how much? | `comparison.plot_differences()` | <img src="../tests/images/compare_differences.png" width="260" alt="Histogram of the ratio of two predictions"> |
 
+### How long things last
+
+`curve` is from `EstimateSurvival`, `lasting` from `FitSurvival` and `tested` from `EvaluateSurvival`. For how to read
+them, see [How long things last](survival.md).
+
+| Question | Chart | Picture |
+| --- | --- | --- |
+| How long does each group last? | `curve.plot()` | <img src="../tests/images/survival_curve.png" width="260" alt="Falling curves with ranges, above the number of rows still watched"> |
+| How do they end? | `curve.plot_causes()` | <img src="../tests/images/survival_causes.png" width="260" alt="Stacked areas for each kind of ending"> |
+| What makes them end sooner? | `lasting.plot()` | <img src="../tests/images/survival_effects.png" width="260" alt="Hazard ratios with ranges on a log scale"> |
+| What does one feature do? | `lasting.plot_effect("Age")` | <img src="../tests/images/survival_effect.png" width="260" alt="Hazard ratio curve with its range, above time watched"> |
+| Does its effect fade or grow? | `lasting.plot_over_time("Age")` | <img src="../tests/images/survival_over_time.png" width="260" alt="Hazard ratio in each of four periods"> |
+| How long would these last? | `lasting.plot_rows(rows)` | <img src="../tests/images/survival_rows.png" width="260" alt="A predicted curve for each of two rows"> |
+| Does each group last as long as predicted? | `tested.plot()` | <img src="../tests/images/survival_test.png" width="260" alt="Actual curves with ranges beside dashed expected curves"> |
+| Is the timing right? | `tested.plot_ae_by_time()` | <img src="../tests/images/survival_test_by_time.png" width="260" alt="Actual and expected endings in ten periods"> |
+
+`tested` also has the charts in [Testing a model](#testing-a-model), except `plot_residuals`.
+
 ### What a model does
 
 `model` is from `FitModel`, or `build.model`. For which engines each one suits, see [Explaining](explaining.md).
@@ -203,6 +223,19 @@ For how to read them, see [Location](spatial.md#reading-the-maps).
 | Did past estimates hold? | `reserves.plot_past()` | <img src="../tests/images/reserving_past.png" width="260" alt="Actual against expected, by method"> |
 | Why did the reserve move? | `reserves.plot_reconciliation(previous)` | <img src="../tests/images/reserving_reconciliation.png" width="260" alt="Waterfall between two valuations"> |
 
+### Moves between states
+
+`chain` is from `FitMarkov` or `MakeChain`. For how to read them, see [Moves between states](markov.md#reading-the-charts).
+
+| Question | Chart | Picture |
+| --- | --- | --- |
+| Where will each state lead? | `chain.plot(5)` | <img src="../tests/images/markov_matrix.png" width="260" alt="Heatmap of states now by states later"> |
+| Which moves happen, and how long does a state last? | `chain.plot_moves()` | <img src="../tests/images/markov_moves.png" width="260" alt="Boxes for states, joined by arrows"> |
+| How sure is each chance or rate? | `chain.plot_rates()` | <img src="../tests/images/markov_rates.png" width="260" alt="A dot with a range for each move, on a log scale"> |
+| How many will be in each state? | `chain.plot_forecast(12)` | <img src="../tests/images/markov_forecast.png" width="260" alt="A panel for each state, with a line and shaded range"> |
+| How soon is a state reached? | `chain.plot_time_to("settled")` | <img src="../tests/images/markov_time_to.png" width="260" alt="Rising lines, one for each state to start from"> |
+| Does the chain match what happened? | `chain.plot_past()` | <img src="../tests/images/markov_past.png" width="260" alt="Dots for actual shares against a line for expected"> |
+
 ### Claim sizes
 
 `severity` is from `FitSeverity`. For how to read them, see [Claim sizes](claim_sizes.md#reading-the-charts).
@@ -235,6 +268,16 @@ For how to read them, see [Location](spatial.md#reading-the-maps).
 | Is the copula right about the extremes? | `copula.plot_tails()` | <img src="../tests/images/dependence_tails.png" width="260" alt="How often both are extreme, by level"> |
 | How large could the total be? | `combined.plot()` | <img src="../tests/images/dependence_total.png" width="260" alt="Chance of passing each total, on a log scale"> |
 | What does diversification save? | `combined.plot_diversification(0.995)` | <img src="../tests/images/dependence_diversification.png" width="260" alt="Waterfall from each risk to the total"> |
+
+### Capital and ruin
+
+`ruin` is from `EstimateRuin`. For how to read them, see [Capital and the chance of ruin](ruin.md).
+
+| Question | Chart | Picture |
+| --- | --- | --- |
+| How much capital is enough? | `ruin.plot()` | <img src="../tests/images/ruin_capital.png" width="260" alt="Chance of ruin falling as capital rises, by number of years"> |
+| What would ruin look like? | `ruin.plot_paths(10_000)` | <img src="../tests/images/ruin_paths.png" width="260" alt="A hundred imagined futures, with those that end in ruin picked out"> |
+| Which reinsurance is worth it? | `ruin.plot_retentions([None, 50_000, 10_000])` | <img src="../tests/images/ruin_retentions.png" width="260" alt="Capital needed against profit left for each retention"> |
 
 ### Quantiles
 

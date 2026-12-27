@@ -145,7 +145,7 @@ def FitModel(
         terms, meta, state = fit_dataset(
             train, engine, objective, tweedie_power=tweedie_power, params=params, seed=seed
         )
-        meta["record"] = _describe_fit(train, params, seed, libraries)
+        meta["record"] = describe_fit(train, params, seed, libraries)
         return terms, meta, state
 
     inputs = [train.fingerprint, engine, objective, tweedie_power, params, seed, wrapper.source]
@@ -175,7 +175,7 @@ def with_directions(train: Dataset, params: dict[str, Any], monotone: Any) -> di
     return params
 
 
-def _describe_fit(
+def describe_fit(
     train: Dataset, params: dict[str, Any], seed: int, libraries: tuple[str, ...]
 ) -> dict[str, Any]:
     """What a reader needs to repeat the fit, for ``Evaluation.save_record``."""
