@@ -27,7 +27,8 @@ The result is one model. It predicts, saves, compares, tunes and draws charts as
 
 On 39 public datasets, the average of all three beat `xgboost` alone on 29 and lost on 2. `glm then xgboost` beat the
 GLM on 26 and lost on 1. Against `xgboost` alone it was about level on counts and amounts, and worse on 11 of 13 yes or
-no targets. So choose the chain to stay close to a GLM, not for the lowest error.
+no targets. So choose the chain to stay close to a GLM, not for the lowest error. An average does not always help either: on
+the French policies, the best one only matched `lightgbm` alone.
 
 ## Correct one model with another
 
@@ -44,6 +45,14 @@ multiplies the GLM's prediction. Add more steps with another `then`.
 
 The corrections are rebalanced inside the limit, so total expected still equals total actual on the training data.
 `model.meta["notes"]` says how far the corrections move a typical prediction, and how many the limit holds back.
+
+A limit gives up accuracy. On 406,808 French motor policies, the GLM explained 4.9% of deviance, and the chain:
+
+| Within 5% | Within 10% | Within 20% | Within 50% | No limit |
+| --- | --- | --- | --- | --- |
+| 5.2% | 5.4% | 5.7% | 6.1% | 6.3% |
+
+With `"glm + interactions then xgboost"`, a limit of 10% explained as much as 20% did without them.
 
 ## Average several models
 

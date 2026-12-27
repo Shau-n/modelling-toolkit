@@ -50,6 +50,21 @@ The last column is for the exact start described below, on the 13 datasets where
 
 - **XGBoost first, then a GLM** also works. It helped on 9 of 14 gaussian datasets by a typical 0.35%, and made yes
   or no targets worse. It loses what a chain is for, so the guide does not suggest it.
+- **On 406,808 French motor policies,** with five folds, the chain matched XGBoost and IBLM:
+
+  | Model | Deviance explained |
+  | --- | --- |
+  | `glm` | 4.88% |
+  | `glm + interactions` | 5.34% |
+  | `glm then xgboost`, within 10% | 5.42% |
+  | `glm + interactions then xgboost`, within 10% | 5.69% |
+  | `glm + interactions then xgboost` | 6.19% |
+  | `glm and xgboost` | 6.29% |
+  | `iblm`, `xgboost`, `glm then xgboost` | 6.30% |
+  | `lightgbm` | 6.39% |
+  | `glm and xgboost and lightgbm`, `xgboost and lightgbm` | 6.40% |
+
+  LightGBM's gap to the averages was within chance. The averages took 2 to 10 times as long as XGBoost.
 
 ## Averages
 
