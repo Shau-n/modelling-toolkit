@@ -10,7 +10,9 @@ ROOT = Path(__file__).parent.parent
 GUIDE = ROOT / "docs" / "charts.md"
 # What the gallery calls each result
 NAMES = {
-    "Causes": "causes", "ChangeEffect": "effect", "Comparison": "comparison", "Dataset": "data",
+    "Causes": "causes", "Combined": "combined", "Copula": "copula",
+    "LinkComparison": "links", "Transform": "transform",
+    "ChangeEffect": "effect", "Comparison": "comparison", "Dataset": "data",
     "Evaluation": "results", "Forecast": "forecast", "Model": "model",
     "QuantileEvaluation": "results", "Reserves": "reserves", "Severity": "severity",
 }  # fmt: skip

@@ -123,7 +123,7 @@ settings, distribution and seed that were compared.
 
 - **Settings** can be any of the library's own. A misspelt name stops the fit. The GLM takes `prior_sd`, where a
   smaller value pulls levels closer to the average, and `knot_quantiles`, which places the bends in its
-  curves. `iblm` takes the settings of both of its models.
+  curves. It also takes a [`link`](transforms.md#links). `iblm` takes the settings of both of its models.
 - **Columns** for one model are chosen with `only` or `without`. To leave a column out of everything, use `exclude` in
   `LoadData`.
 - **The distribution** is inferred from the target. Set it with `objective`: `poisson`, `gamma`, `tweedie`,

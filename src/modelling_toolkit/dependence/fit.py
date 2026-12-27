@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import warnings
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from functools import cached_property
 from itertools import combinations
 from typing import TYPE_CHECKING, Any, Unpack
@@ -34,6 +34,7 @@ _HALF_95 = 2.09  # standard errors. A little more than 1.96, as they come from 2
 _VERSIONS = 40  # of the copula, to measure how much each answer could vary
 _ROWS_FOR_RANGES = 2000
 _DRAWN_ROWS = 20_000  # to work out what the copula says about two columns that are not neighbours
+_MISFIT = 0.01  # samples from the copula that stray as far as the data does
 _CLEAR = 2.0  # how far ahead a copula must be, by AIC, to be called better
 
 
@@ -230,14 +231,24 @@ class Copula:
 
     @cached_property
     def _all_tails(self) -> dict[tuple[str, str], pl.DataFrame]:
-        return {pair: self._tails(*pair) for pair in combinations(self.columns, 2)}
+        drawn: dict[int, np.ndarray] = {}  # one set of rows serves every pair
 
-    def _tails(self, first: str, second: str) -> pl.DataFrame:
+        def draw(rows: int) -> np.ndarray:
+            if rows not in drawn:
+                drawn[rows] = self._drawn(self.vine, rows)
+            return drawn[rows]
+
+        return {pair: self._tails(*pair, draw) for pair in combinations(self.columns, 2)}
+
+    def _tails(
+        self, first: str, second: str, draw: Callable[[int], np.ndarray] | None = None
+    ) -> pl.DataFrame:
+        draw = draw or (lambda rows: self._drawn(self.vine, rows))
         i, j = self.columns.index(first), self.columns.index(second)
         actual = self.seen.select(f"{first}|middle", f"{second}|middle").to_numpy()
         cut = self.seen.select(f"{first}|cut", f"{second}|cut").to_numpy()
         steps = [self._ranks[name].steps for name in (first, second)]
-        table = compare_tails(actual, cut, steps, lambda n: self._drawn(self.vine, n)[:, [i, j]])
+        table = compare_tails(actual, cut, steps, lambda n: draw(n)[:, [i, j]])
         names = pl.lit(first).alias("first"), pl.lit(second).alias("second")
         return table.select(*names, pl.all())
 
@@ -295,6 +306,12 @@ class Copula:
                 f"  {row['first']} and {row['second']}: tau {row['tau']:.2f} ({row['low']:.2f} to "
                 f"{row['high']:.2f}). Both in their largest 5%: {row['large_together']:.0%} of the "
                 "time that one is"
+            )
+        worst = self.compare_tails().row(0, named=True)
+        if worst["chance"] < _MISFIT:
+            lines.append(
+                f"  Does not fit {worst['first']} and {worst['second']} at the ends, so do not "
+                "rely on how often they are extreme together. See plot_tails()"
             )
         return "\n".join([*lines, *(f"  note: {note}" for note in meta["notes"])])
 

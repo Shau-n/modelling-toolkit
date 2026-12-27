@@ -210,6 +210,28 @@ For how to read them, see [Location](spatial.md#reading-the-maps).
 | What does a higher limit cost? | `severity.plot_factors([10_000, 50_000, None])` | <img src="../tests/images/severity_factors.png" width="260" alt="Factors by limit, a line for each deductible"> |
 | Where should large claims start? | `severity.plot_large_from()` | <img src="../tests/images/severity_large_from.png" width="260" alt="Tail shape by starting amount"> |
 
+### Transforms and links
+
+`transform` is from `FitTransform`, and `links` is from `CompareLinks`. For how to read them, see [Transforms and links](transforms.md#reading-the-charts).
+
+| Question | Chart | Picture |
+| --- | --- | --- |
+| What does a transform do? | `transform.plot()` | <img src="../tests/images/transforms_transform.png" width="260" alt="Values before and after, and the curve between"> |
+| Which comes closest to normal? | `transform.plot_ways()` | <img src="../tests/images/transforms_ways.png" width="260" alt="Gaps from normal for four transforms"> |
+| Should effects multiply or add? | `links.plot()` | <img src="../tests/images/links_power.png" width="260" alt="How far each power is behind the best"> |
+
+### How risks move together
+
+`copula` is from `FitCopula`, and `combined` is from `CombineRisks`. For how to read them, see [How risks move together](dependence.md#reading-the-charts).
+
+| Question | Chart | Picture |
+| --- | --- | --- |
+| How do columns move together? | `copula.plot()` | <img src="../tests/images/dependence_pair.png" width="260" alt="Rows by rank on a normal scale, under contours"> |
+| What do amounts, ranks and normal scores show? | `copula.plot_spaces()` | <img src="../tests/images/dependence_spaces.png" width="260" alt="The same rows in three scatters"> |
+| Is the copula right about the extremes? | `copula.plot_tails()` | <img src="../tests/images/dependence_tails.png" width="260" alt="How often both are extreme, by level"> |
+| How large could the total be? | `combined.plot()` | <img src="../tests/images/dependence_total.png" width="260" alt="Chance of passing each total, on a log scale"> |
+| What does diversification save? | `combined.plot_diversification(0.995)` | <img src="../tests/images/dependence_diversification.png" width="260" alt="Waterfall from each risk to the total"> |
+
 ### Quantiles
 
 `results` is from `EvaluateModel` on a `FitQuantiles` model. For how to read them, see [Quantiles](quantiles.md#reading-the-charts).

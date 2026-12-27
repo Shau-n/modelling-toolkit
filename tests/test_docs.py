@@ -16,9 +16,10 @@ GUIDES = [
 ]  # fmt: skip
 # What the guides call each result
 RESULTS = {
-    "build": "Build", "causes": "Causes", "comparison": "Comparison", "data": "Dataset",
-    "effect": "ChangeEffect", "forecast": "Forecast", "model": "Model", "reserves": "Reserves",
-    "severity": "Severity", "test": "Dataset", "train": "Dataset", "triangles": "Triangles",
+    "build": "Build", "causes": "Causes", "combined": "Combined", "comparison": "Comparison",
+    "copula": "Copula", "data": "Dataset", "effect": "ChangeEffect", "forecast": "Forecast",
+    "links": "LinkComparison", "model": "Model", "reserves": "Reserves", "severity": "Severity",
+    "test": "Dataset", "train": "Dataset", "transform": "Transform", "triangles": "Triangles",
 }  # fmt: skip
 CODE_BLOCK = re.compile(r"^( *)```(\w*)\n(.*?)^\1```", re.MULTILINE | re.DOTALL)
 

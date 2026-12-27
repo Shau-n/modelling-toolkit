@@ -158,6 +158,8 @@ def test_says_when_the_copula_does_not_fit():
     shares = draw(Pair("clayton", (3.0,)), 3000, seed=6)
     wrong = FitCopula(load(shares), ["A", "B"], family="gumbel")
     assert wrong.compare_tails()["chance"][0] < 0.01
+    assert "Does not fit A and B" in repr(wrong)
+    assert "Does not fit" not in repr(FitCopula(load(shares), ["A", "B"], family="clayton"))
 
 
 def test_falling_columns_and_their_order_give_the_same_answer():

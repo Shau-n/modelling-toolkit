@@ -27,6 +27,7 @@ or less the first time, except `motor_pricing.py`, which takes a few. After that
 | --- | --- | --- |
 | [`reserves.py`](reserves.py) | [Reserving](../docs/reserving.md) | Two methods on a famous triangle, matching the published answer |
 | [`large_losses.py`](large_losses.py) | [Claim sizes](../docs/claim_sizes.md) | Prices for limits and deductibles, and a large loss loading |
+| [`loss_and_expenses.py`](loss_and_expenses.py) | [How risks move together](../docs/dependence.md) | Reinsurance of expenses that rise with the loss, which costs seven times what it would if they were unrelated |
 | [`house_prices.py`](house_prices.py) | [Location](../docs/spatial.md) | How much of XGBoost's lead a GLM recovers with a map |
 | [`bank_marketing.py`](bank_marketing.py) | [Data](../docs/data.md) | How one leaked column makes a poor model look excellent |
 

@@ -46,6 +46,8 @@ Each is a column or one number. Leaving them out when they apply makes typical c
 and large ones too small. The fit stops if a claim is above its limit or below its deductible,
 because the amounts are then not what it expects.
 
+To allow for expenses that rise with the loss, see [How risks move together](dependence.md).
+
 ## Factors
 
 `factors` assumes the insurer pays the part of a loss above the deductible, up to the limit. The base is

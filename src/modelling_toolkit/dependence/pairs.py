@@ -212,8 +212,6 @@ SUITS = {
 }
 
 
-
-
 def written(family: str) -> str:
     """The name of a family for a sentence, such as "turned Gumbel"."""
     if family in ("independent", "vine"):

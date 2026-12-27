@@ -204,14 +204,18 @@ class Combined:
     def __repr__(self) -> str:
         lines = [
             f"Total of {', '.join(self.names)}, {self.words}",
-            f"  mean {self.mean:,.4g}, from {len(self._drawn):,} simulations",
+            f"  mean {_amount(self.mean)}, from {len(self._drawn):,} simulations",
         ]
         for row in self.compare((0.75, 0.995)).iter_rows(named=True):
-            line = f"  {100 * row['level']:g}th percentile {row['total']:,.4g}"
+            line = f"  {100 * row['level']:g}th percentile {_amount(row['total'])}"
             if row["saved"] is not None:
                 line += f". Diversification takes {row['saved']:.0%} off the margin above the mean"
             lines.append(line)
         return "\n".join(lines)
+
+
+def _amount(value: float) -> str:
+    return f"{value:,.0f}" if abs(value) >= 1000 else f"{value:,.4g}"
 
 
 def _percentile(ordered: np.ndarray, level: float) -> tuple[float, float, float]:
@@ -239,7 +243,9 @@ def _shares(
             raise ValueError("degrees is for correlations. This copula has its own.")
         expect_columns(names, together.columns)
         place = [together.columns.index(name) for name in names]
-        return together.shares(draws, seed)[:, place], f"with the {written(together.family)} copula fitted"
+        return together.shares(draws, seed)[
+            :, place
+        ], f"with the {written(together.family)} copula fitted"
     rng = np.random.default_rng(seed)
     count = len(names)
     if isinstance(together, str):

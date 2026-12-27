@@ -26,7 +26,12 @@ CHECKSUMS = {
     "evir/danish": "f2a7122e57b7e0623924dd3385d441b8",
     "insuranceData/dataCar": "32c27697a04ddaf8b88004a63b33e018",
     "insuranceData/dataOhlsson": "9b85b1da1f592b49fde706f78cbf582a",
+    "loss_and_expenses": "f820aa3e3cac31f14587dee23905e821",
 }
+LOSS_AND_EXPENSES = (
+    "https://raw.githubusercontent.com/vincenzocoia/CopulaModel/"
+    "d038c360f898ffcaaf54404376afc7c28638444f/data/ALAEloss.tab"
+)
 BANK_COLUMNS = (
     "age", "job", "marital", "education", "in_default", "balance", "housing_loan", "personal_loan",
     "contact_type", "day", "month", "call_seconds", "contacts_this_campaign",
@@ -77,6 +82,16 @@ def danish_fires() -> pl.DataFrame:
     return _read_r("evir/danish").rename({"dat": "loss"})
 
 
+def loss_and_expenses() -> pl.DataFrame:
+    """Liability claims with their loss, claims expenses and policy limit (Frees and Valdez, 1998).
+
+    A loss at its limit may have been larger. Where no limit was recorded, it is missing.
+    """
+    frame = _checked("loss_and_expenses", LOSS_AND_EXPENSES, separator="\t")
+    limit = pl.when(pl.col("limit") > 0).then("limit")
+    return frame.select(Loss="loss", Expenses="alae", Limit=limit)
+
+
 def british_road_casualties() -> pl.DataFrame:
     """People killed or seriously injured in cars each month, by seat, from 1969 to 1984."""
     frame = _read_r("datasets/Seatbelts").select("front", "rear")
@@ -97,16 +112,21 @@ def save_chart(chart, name: str) -> None:
 
 
 def _read_r(name: str) -> pl.DataFrame:
+    return _checked(name, f"{R_DATASETS}/{name}.csv").drop("rownames")
+
+
+def _checked(name: str, address: str, separator: str = ",") -> pl.DataFrame:
+    """Download a table once, and stop if it is not the file that was expected."""
     folder = ROOT / "audit" / "data"
     folder.mkdir(exist_ok=True)
     path = folder / f"{name.split('/')[-1]}.csv"
     if not path.exists():
-        with urllib.request.urlopen(f"{R_DATASETS}/{name}.csv", timeout=90) as response:
+        with urllib.request.urlopen(address, timeout=90) as response:
             path.write_bytes(response.read())
     if hashlib.md5(path.read_bytes()).hexdigest() != CHECKSUMS[name]:
         path.unlink()
         raise ValueError(f"{name} is not the file that was expected. Run it again to retry.")
-    return pl.read_csv(path, null_values="NA", infer_schema_length=None).drop("rownames")
+    return pl.read_csv(path, separator=separator, null_values="NA", infer_schema_length=None)
 
 
 def _read(number: int, md5: str | None = None) -> pl.DataFrame:
