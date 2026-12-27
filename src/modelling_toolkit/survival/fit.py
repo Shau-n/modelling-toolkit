@@ -39,7 +39,7 @@ SETTINGS = {
     **dict.fromkeys(CURVES, ("prior_sd", "straight")),
     NONE: (),
 }
-PRIOR_SD = 1.0  # as in the GLM
+PRIOR_SD = 0.5  # tighter than the GLM's, because endings are often few. See the design notes
 _BANDS = 20  # of time, for an engine
 _PERIODS = 4  # for effects that change with time
 _ENDS_IN_PERIOD = 20
@@ -68,7 +68,7 @@ def FitSurvival(
             engine of ``FitModel``, such as "xgboost" or "glm + interactions", which is told the
             time passed and so can find effects that change with it. "mean" has no factors.
         params: ``only`` and ``without`` choose the features. "cox" and the curves take
-            ``prior_sd`` (1 by default, None for no prior) and ``straight``, which lists numeric
+            ``prior_sd`` (0.5 by default, None for no prior) and ``straight``, which lists numeric
             features to keep as straight lines, or True for all. "cox" also takes ``strata``
             (columns whose values each have a baseline of their own), ``varies`` (features whose
             effect may change over time) and ``frailty`` (a column whose groups share a risk that
@@ -295,14 +295,16 @@ def _note_changes(rows: list[dict[str, Any]], varies: list[str], notes: list[str
     if clear:
         notes.append(
             f"The effect of {', '.join(clear[:4])}{' and others' if len(clear) > 4 else ''} "
-            f"changes over time, so its hazard ratio is only an average. See plot_over_time({clear[0]!r}). "
+            f"changes over time, so its hazard ratio is only an average. See "
+            f"plot_over_time({clear[0]!r}). "
             f'If it matters, pass params={{"varies": {clear[:4]}}}, or strata= to drop the ratio.'
         )
 
 
 def _fit_varying(
     lives: Lives, frame: pl.DataFrame, cause: int, design: Design, x: sparse.csr_matrix,
-    layers: np.ndarray | None, names: list[str] | None, strata: list[str], varies: list[str], params: dict[str, Any],
+    layers: np.ndarray | None, names: list[str] | None, strata: list[str],
+    varies: list[str], params: dict[str, Any],
 ) -> tuple[pl.DataFrame, Hazard, dict[str, Any]]:  # fmt: skip
     """Give each feature in ``varies`` an effect of its own in each period."""
     times = lives.stop[lives.cause == cause]

@@ -205,11 +205,7 @@ class SurvivalEvaluation(Evaluation):
 
     # --- Charts. The options are those of every chart: see docs/charts.md ---
 
-    def plot(self, **options: Unpack[ChartOptions]) -> Chart:
-        """Chart ``curves`` for four groups, as ``plot_curves`` does."""
-        return self.plot_curves(**options)
-
-    def plot_curves(self, groups: int = 4, **options: Unpack[ChartOptions]) -> Chart:
+    def plot(self, groups: int = 4, **options: Unpack[ChartOptions]) -> Chart:
         """Chart ``curves``: whether each group of predicted risk lasts as long as expected."""
         from modelling_toolkit.survival.plot import plot_tested_curves
 
@@ -230,7 +226,7 @@ class SurvivalEvaluation(Evaluation):
 
     def plot_residuals(self, **options: Unpack[ChartOptions]) -> Chart:
         raise ValueError(
-            "A row ends once at most, so this check does not apply. Use plot_curves() or "
+            "A row ends once at most, so this check does not apply. Use plot() or "
             "plot_ae_by_time()."
         )
 

@@ -94,7 +94,8 @@ def _read_causes(target: pl.Series, known: list[str] | None) -> tuple[np.ndarray
         if not target.is_in([0, 1]).all():
             raise ValueError(
                 f"{name} must be 1 for a row that ended and 0 for one still going, or name how "
-                f'each one ended, with "{ONGOING}" for the rest. It has {target.unique()[:5].to_list()}.'
+                f'each one ended, with "{ONGOING}" for the rest. It has '
+                f"{target.unique()[:5].to_list()}."
             )
         found = target.to_numpy().astype(int)
         if known is not None and known != [name]:

@@ -120,6 +120,7 @@ Every decision can be overridden. `help(LoadData)` lists the options for a step.
 
 | Causes and trends | Read it to |
 | --- | --- |
+| [How long things last](docs/survival.md) | Predict when customers lapse, claims close or lives end, while some are still going |
 | [Possible causes](docs/causes.md) | See which columns add information about the target, and which only move with them |
 | [Measure a change](docs/change.md) | See how much a new price or rule moved the target |
 | [Forecasting](docs/forecasting.md) | Forecast claims, premium or a rate by month, quarter or year |

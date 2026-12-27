@@ -6,7 +6,7 @@
 Every result draws itself with `plot()` or a method that starts with `plot_`.
 
 **Find a chart by question:** [data](#data) · [testing a model](#testing-a-model) ·
-[comparing models](#comparing-models) · [what a model does](#what-a-model-does) · [location](#location) ·
+[comparing models](#comparing-models) · [how long things last](#how-long-things-last) · [what a model does](#what-a-model-does) · [location](#location) ·
 [reserves](#reserves) · [claim sizes](#claim-sizes) · [quantiles](#quantiles) ·
 [causes and changes](#causes-and-changes) · [forecasts](#forecasts)
 
@@ -159,6 +159,24 @@ Pictures use made-up data or a published triangle. Click one to enlarge it.
 | Is the win consistent? | `comparison.plot_folds()` | <img src="../tests/images/compare_folds.png" width="260" alt="The gap between two models in each fold"> |
 | Which is right where two disagree? | `comparison.plot_double_lift()` | <img src="../tests/images/double_lift.png" width="260" alt="Two models and actual, by how far the models differ"> |
 | How many prices would change, and by how much? | `comparison.plot_differences()` | <img src="../tests/images/compare_differences.png" width="260" alt="Histogram of the ratio of two predictions"> |
+
+### How long things last
+
+`curve` is from `EstimateSurvival`, `lasting` from `FitSurvival` and `tested` from `EvaluateSurvival`. For how to read
+them, see [How long things last](survival.md).
+
+| Question | Chart | Picture |
+| --- | --- | --- |
+| How long does each group last? | `curve.plot()` | <img src="../tests/images/survival_curve.png" width="260" alt="Falling curves with ranges, above the number of rows still watched"> |
+| How do they end? | `curve.plot_causes()` | <img src="../tests/images/survival_causes.png" width="260" alt="Stacked areas for each kind of ending"> |
+| What makes them end sooner? | `lasting.plot()` | <img src="../tests/images/survival_effects.png" width="260" alt="Hazard ratios with ranges on a log scale"> |
+| What does one feature do? | `lasting.plot_effect("Age")` | <img src="../tests/images/survival_effect.png" width="260" alt="Hazard ratio curve with its range, above time watched"> |
+| Does its effect fade or grow? | `lasting.plot_over_time("Age")` | <img src="../tests/images/survival_over_time.png" width="260" alt="Hazard ratio in each of four periods"> |
+| How long would these last? | `lasting.plot_rows(rows)` | <img src="../tests/images/survival_rows.png" width="260" alt="A predicted curve for each of two rows"> |
+| Does each group last as long as predicted? | `tested.plot()` | <img src="../tests/images/survival_test.png" width="260" alt="Actual curves with ranges beside dashed expected curves"> |
+| Is the timing right? | `tested.plot_ae_by_time()` | <img src="../tests/images/survival_test_by_time.png" width="260" alt="Actual and expected endings in ten periods"> |
+
+`tested` also has the charts in [Testing a model](#testing-a-model), except `plot_residuals`.
 
 ### What a model does
 

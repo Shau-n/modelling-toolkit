@@ -26,6 +26,7 @@ CHECKSUMS = {
     "evir/danish": "f2a7122e57b7e0623924dd3385d441b8",
     "insuranceData/dataCar": "32c27697a04ddaf8b88004a63b33e018",
     "insuranceData/dataOhlsson": "9b85b1da1f592b49fde706f78cbf582a",
+    "modeldata/wa_churn": "ed798dfc31425867acce2ac459f16f3d",
 }
 BANK_COLUMNS = (
     "age", "job", "marital", "education", "in_default", "balance", "housing_loan", "personal_loan",
@@ -84,6 +85,12 @@ def british_road_casualties() -> pl.DataFrame:
     return frame.with_columns(month=months).unpivot(
         index="month", variable_name="seat", value_name="casualties"
     )
+
+
+def telephone_customers() -> pl.DataFrame:
+    """Customers of a telephone company, with their months so far and whether they left (IBM)."""
+    # The total charged is close to months x charge, so it would say how long each one lasted.
+    return _read_r("modeldata/wa_churn").drop("total_charges").filter(pl.col("tenure") > 0)
 
 
 def miami_houses() -> pl.DataFrame:

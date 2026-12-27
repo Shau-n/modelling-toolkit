@@ -139,6 +139,17 @@ Imports go one way. The last column says which folders each one uses, besides `c
 | `severity/estimate.py` | Fitting them with limits and deductibles, and the draws behind each range | |
 | `severity/checks.py` | How well the curve fits, and where large claims start, for the charts | |
 | `severity/fit.py`, `plot.py` | `FitSeverity`, the `Severity` it returns, and the charts | |
+| **`survival/`** | **How long things last** | `core`, `data`, `models`, `evaluation`, `reserving` |
+| `survival/lifetimes.py` | `MakeLifetimes`: dates or lengths as a dataset | |
+| `survival/lives.py` | When each row starts and stops, and how it ended, as every method needs them | |
+| `survival/curves.py` | `EstimateSurvival`, and the `SurvivalCurve` it returns, with no model | |
+| `survival/design.py` | Features as columns for the Cox and parametric models, and their effects as a table | |
+| `survival/cox.py`, `accelerated.py` | Fitting the Cox model, and the Weibull, log-normal and log-logistic ones | |
+| `survival/changes.py` | How an effect in a Cox model moves as time passes | |
+| `survival/hazards.py` | The rate of ending for any row at any time, from any model | |
+| `survival/fit.py`, `model.py` | `FitSurvival`, and the `SurvivalModel` it returns | |
+| `survival/evaluate.py`, `compare.py` | `EvaluateSurvival` and `CompareSurvival` | |
+| `survival/plot.py` | The charts | |
 
 ## Rules to keep
 

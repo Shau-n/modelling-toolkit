@@ -64,6 +64,11 @@ def _colours(chart: Chart, names: Sequence[str], ordered: bool) -> list[str]:
     return [chart.colour(name, shade) for name, shade in zip(names, shades, strict=True)]
 
 
+def _since_start(chart: Chart, panel: Axes, time: str) -> None:
+    text = f"{chart.options.name(time)} since the start"
+    panel.set_xlabel(chart.wrap(text, 0.5 * chart.options.width))
+
+
 def _share_axis(panel: Axes, highest: float = 1.0) -> None:
     """From zero, and up to all of them if the lines come near."""
     number_axis(panel, percent=True, zero=True)
@@ -151,7 +156,7 @@ def plot_curve(curve: SurvivalCurve, cause: str | None, *, options: Options) -> 
     _count_rows(chart, below, curve, names, cause, furthest)
     number_axis(below, "x")
     below.grid(False)
-    below.set_xlabel(f"{options.name(curve.meta['time'])} since the start")
+    _since_start(chart, below, curve.meta["time"])
     return chart
 
 
@@ -299,7 +304,7 @@ def plot_causes(curve: SurvivalCurve, group: str, *, options: Options) -> Chart:
     panel.set_xlim(0, times[-1])
     number_axis(panel, "x")
     panel.grid(False, axis="x")
-    panel.set_xlabel(f"{options.name(curve.meta['time'])} since the start")
+    _since_start(chart, panel, curve.meta["time"])
     return chart
 
 
@@ -355,15 +360,17 @@ def draw_effect(
             "is to it. See terms, or plot()."
         )
     base = terms.filter("is_base")["level"][0]
+    knots = model.hazards[model.causes.index(ending)].design.knots.get(feature)
+    if knots is not None:
+        base = f"{float(base):.4g}"
     words = RatioWords(
         read.name(model.engine), f"{'time lasted' if slower else 'rate of ending'}"
         f"{_for(model, ending, read)}",
         f"{'Time' if slower else 'Hazard'} ratio{_for(model, ending, read)}, {above},",
-        read.name(model.meta["time"]), _model_source(model, ending, read),
+        "Time watched", _model_source(model, ending, read),
         slower=slower, usual=str(read.name(base)),
     )  # fmt: skip
     compared = f"{feature} {base}"
-    knots = model.hazards[model.causes.index(ending)].design.knots.get(feature)
     if knots is None or len(knots) == 2:
         return model_plots.draw_effect(FeatureEffect(feature, table, compared), words,
                                        options=options)  # fmt: skip
@@ -516,7 +523,7 @@ def plot_over_time(
     panel.set_xlim(0, table["to"].max())
     number_axis(panel, "x")
     panel.grid(False, axis="x")
-    panel.set_xlabel(f"{options.name(model.meta['time'])} since the start")
+    _since_start(chart, panel, model.meta["time"])
     return chart
 
 
@@ -566,7 +573,7 @@ def plot_rows(
     panel.set_xlim(0, known["time"][-1])
     number_axis(panel, "x")
     panel.grid(False, axis="x")
-    panel.set_xlabel(f"{options.name(model.meta['time'])} since the start")
+    _since_start(chart, panel, model.meta["time"])
     return chart
 
 
@@ -580,8 +587,8 @@ class AboutRisk(About):
     @property
     def subtitle(self) -> str:
         return (
-            f"{self.rate[0].upper()}{self.rate[1:]}, where 1 is the average without factors, by the "
-            f"{self.model} model"
+            f"{self.rate[0].upper()}{self.rate[1:]}, where 1 is the average without factors, by "
+            f"the {self.model} model"
         )
 
 
@@ -642,7 +649,7 @@ def plot_tested_curves(
     panel.set_xlim(0, table["time"].max())
     number_axis(panel, "x")
     panel.grid(False, axis="x")
-    panel.set_xlabel(f"{options.name(time)} since the start")
+    _since_start(chart, panel, time)
     return chart
 
 

@@ -199,7 +199,7 @@ def fit_cox(
         return found.log_likelihood - 0.5 * prior * float(at @ at)
 
     best, steps = score(sums, effects), 0
-    for steps in range(1, most + 1):
+    for steps in range(1, most + 1):  # noqa: B007
         slope = sums.slope - prior * effects
         move = invert(sums.curvature, prior) @ slope
         gain = float(move @ slope)
@@ -344,8 +344,10 @@ def fit_frailty(
     base = endings - hazard.sum()
     fit, log_variance, before = alone, np.log(0.5), -np.inf
     for _ in range(most):
-        found = minimize_scalar(lambda v, h=hazard: -marginal(v, h), bounds=(-12, 4), method="bounded",
-                                options={"xatol": 1e-6})  # fmt: skip
+        found = minimize_scalar(
+            lambda v, h=hazard: -marginal(v, h), bounds=(-12, 4), method="bounded",
+            options={"xatol": 1e-6},
+        )  # fmt: skip
         log_variance = float(found.x)
         shape = np.exp(-log_variance)
         level = (ended + shape) / (hazard + shape)

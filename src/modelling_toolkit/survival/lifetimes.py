@@ -176,7 +176,10 @@ def _from_dates(
         raise ValueError("Name end=, the column with the date that each row ended.")
     for name in (start, end, origin):
         if name is not None and frame[name].dtype not in (pl.Date, pl.Datetime, pl.Null):
-            raise ValueError(f"{name} should hold dates, not {frame[name].dtype}.")
+            raise ValueError(
+                f"{name} should hold dates, not {frame[name].dtype}. Dates in a file are read by "
+                f'themselves. In a table, use pl.col("{name}").str.to_date().'
+            )
     begins = pl.col(start).cast(pl.Date)
     table = frame.select(
         pl.int_range(pl.len(), dtype=pl.UInt32).alias("_row"),
