@@ -73,6 +73,12 @@ def test_takes_draws_and_reserves():
     assert found.percentile(0.99) == pytest.approx(2 * np.quantile(draws, 0.99), rel=0.02)
 
 
+def test_says_when_an_average_is_infinite():
+    endless = {**PARTS, "D": stats.lomax(0.9, scale=100)}
+    assert "average of D is infinite" in repr(CombineRisks(endless))
+    assert "infinite" not in repr(CombineRisks({**PARTS, "D": stats.lomax(1.5, scale=100)}))
+
+
 def test_offers_the_nearest_table_that_works():
     bad = np.array([[1, 0.9, -0.9], [0.9, 1, 0.9], [-0.9, 0.9, 1]])
     with pytest.raises(ValueError, match="No risks can have these correlations"):

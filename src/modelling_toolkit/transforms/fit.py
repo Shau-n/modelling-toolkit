@@ -26,6 +26,7 @@ _FAR = 0.15  # a miss above which no curve is close to normal
 _FROM_SIMPLE = ("none", "log", "root", "logit", "arcsinh", "box-cox", "yeo-johnson")
 _BY_RANK = ("uniform", "normal")
 _MOST_RESIDUALS = 1000
+_MOST_FROM_ONE = 0.5  # of an average that one residual may bring before it cannot be trusted
 _STEP = 0.05  # share of values that are the same, which no transform can spread out
 
 
@@ -100,6 +101,10 @@ class Transform:
         smearing). It assumes that the spread of residuals is the same for everyone. If it is not, a
         model with a log link has no such problem.
 
+        A power below 0 can only go back from values under a ceiling, so an average there can be
+        infinite. That stops with an error, and you are told if one residual makes up most of an
+        average.
+
         Args:
             predicted: averages on the new scale.
             residuals: actual less predicted on the new scale, from rows the model has not seen.
@@ -112,13 +117,31 @@ class Transform:
             spread = np.quantile(spread, (np.arange(_MOST_RESIDUALS) + 0.5) / _MOST_RESIDUALS)
 
         def average(centres: np.ndarray) -> np.ndarray:
-            found = np.empty(len(centres))
+            found, shaky = np.empty(len(centres)), 0
             for start in range(0, len(centres), 10_000):  # a block at a time, to save memory
-                block = centres[start : start + 10_000, None]
-                found[start : start + 10_000] = self._learned.back(block + spread).mean(axis=1)
+                amounts = self._learned.back(centres[start : start + 10_000, None] + spread)
+                found[start : start + 10_000] = amounts.mean(axis=1)
+                sizes = np.abs(amounts)
+                shaky += int((sizes.max(axis=1) > _MOST_FROM_ONE * sizes.sum(axis=1)).sum())
+            self._check_averages(found, shaky if len(spread) >= _FEWEST else 0)
             return found
 
         return _like(predicted, average)
+
+    def _check_averages(self, found: np.ndarray, shaky: int) -> None:
+        """Stop if an average is infinite, and say if any rests on a single residual."""
+        instead = 'Use way="log", or fit the amounts themselves with a log link.'
+        if endless := int(np.isinf(found).sum()):
+            raise ValueError(
+                f"{endless:,} of {len(found):,} averages are infinite. With {self.describe()}, "
+                f"some predictions plus their residuals are past the most that it can go back "
+                f"from. {instead}"
+            )
+        if shaky:
+            announce(
+                f"note: For {shaky:,} of {len(found):,} averages, one residual brings more than "
+                f"half, so they could be far too high. {instead}"
+            )
 
     @property
     def learned(self) -> dict[str, Any]:

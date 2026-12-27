@@ -81,18 +81,22 @@ def normalise(name: str) -> str:
 
 
 def infer_exposure(frame: pl.DataFrame, target: str | None) -> tuple[str | None, list[str]]:
-    matches = [
+    named = [
         name
         for name, dtype in frame.schema.items()
-        if name != target
-        and dtype.is_numeric()
-        and _EXPOSURE.match(normalise(name))
-        and (frame[name].min() or 0) >= 0
+        if name != target and dtype.is_numeric() and _EXPOSURE.match(normalise(name))
     ]
+    matches = [name for name in named if (frame[name].min() or 0) >= 0]
     if len(matches) == 1:
         return matches[0], [f"{matches[0]}: used as exposure, based on its name."]
     if matches:
         return None, [f"Several columns look like exposure ({', '.join(matches)}). Pass exposure=."]
+    if named:
+        below = int((frame[named[0]] < 0).sum())
+        return None, [
+            f"{named[0]}: looks like exposure, but is below 0 on {below:,} rows, so it is an "
+            "ordinary feature. Correct those rows, or pass exposure= to leave them out."
+        ]
     return None, []
 
 

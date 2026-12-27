@@ -79,6 +79,10 @@ This adds each residual before going back, then averages (Duan's smearing, 1983)
 averaged 5,499, going straight back gave 3,383 and this gave 5,516. It assumes that everyone's residuals have
 the same spread. Take them from rows that the model has not seen.
 
+**A power below 0 can have no average.** It only goes back from values under a ceiling, so large predictions plus their
+residuals can pass it. `back_mean` then stops, or says so if one residual makes up most of an average. Use `way="log"`, or a
+[log link](#links).
+
 ## Transforms as features
 
 ```python

@@ -313,7 +313,8 @@ def _pair(rows: list[str], columns: list[str], adds: bool = False) -> PairEffect
 
 def _corrections(names: list[str]) -> pl.DataFrame:
     table = _groups(names, ranged=False).table
-    after = table["effect"] * np.exp(0.12 * np.cos(np.arange(len(names)) * 1.9))
+    table = table.with_columns(pl.col("effect") / pl.col("effect").first())  # the base is 1
+    after = table["effect"] * np.exp(0.12 * np.sin(np.arange(len(names)) * 1.9))
     return table.select(
         "level", "exposure_share", is_base=pl.int_range(pl.len()) == 0, glm="effect",
         corrected=after, varies_from=after * 0.92, varies_to=after * 1.1,

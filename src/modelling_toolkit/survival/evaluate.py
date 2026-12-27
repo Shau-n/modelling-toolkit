@@ -14,7 +14,12 @@ from modelling_toolkit.core.checks import expect_dataset
 from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.core.settings import announce
 from modelling_toolkit.evaluation.bins import equal_bins
-from modelling_toolkit.evaluation.evaluate import _INSIDE, Evaluation, check_holdout
+from modelling_toolkit.evaluation.evaluate import (
+    _INSIDE,
+    Evaluation,
+    check_holdout,
+    seen_in_fitting,
+)
 from modelling_toolkit.models.objectives import Objective
 from modelling_toolkit.survival.curves import estimate
 from modelling_toolkit.survival.lives import Lives, cut_evenly, cut_lives, find_cause, read_lives
@@ -55,7 +60,7 @@ def EvaluateSurvival(
     expect_dataset(data, "EvaluateSurvival")
     check_holdout(model, data, final)
     evaluation = SurvivalEvaluation(model, data, cause)
-    announce(repr(evaluation))
+    announce("\n  ".join([repr(evaluation), *seen_in_fitting(model, data)]))
     return evaluation
 
 

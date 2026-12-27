@@ -15,6 +15,8 @@
 - **Ranges come from leaving out a twentieth of the rows at a time,** ranked again each time. In 180 simulated sets of 600 rows (Gumbel,
   Student t with 40% zeros, and a falling Clayton), 95% ranges for tau held the truth 93%, 93% and 90% of the time. For both
   being in their largest 5%, it was 95% and 98%, but 78% for the falling pair, where that almost never happens.
+- **Independence gets the range of a Gaussian copula.** It has no parameter to vary, so its own range would have no width, although 300
+  rows can hide a tau of 0.09.
 - **The tail check is cautious.** It treats the fitted copula as known, so it rejected the right family in 0% to 3% of those sets, not 5%.
 - **Each risk keeps the same amounts whatever the dependence.** `CombineRisks` takes them evenly from each curve, and the copula only decides
   their order. Independent, assumed and "all bad at once" then differ in dependence alone.

@@ -116,7 +116,8 @@ class Copula:
         self.columns: list[str] = meta["columns"]
         self.family: str = meta["family"]
         self.vine = Vine.from_dict(meta["vine"])
-        self._moves = np.frombuffer(draws, dtype=float).reshape(-1, len(self.vine.place()))
+        self._near = Vine.from_dict(meta["near"])  # differs only if the columns are independent
+        self._moves = np.frombuffer(draws, dtype=float).reshape(-1, len(self._near.place()))
         self._ranks = {
             name: Ranks(np.array(saved["values"]), np.array(saved["share"]))
             for name, saved in zip(self.columns, meta["ranks"], strict=True)
@@ -289,7 +290,7 @@ class Copula:
 
     def _some(self) -> list[Vine]:
         """Versions of the copula that the data could also have come from."""
-        return [self.vine.moved(change) for change in self._moves]
+        return [self._near.moved(change) for change in self._moves]
 
     def _drawn(self, vine: Vine, rows: int = _DRAWN_ROWS) -> np.ndarray:
         """Rows from the same random numbers every time, so that only the copula differs."""
@@ -302,9 +303,10 @@ class Copula:
             f"  {self.describe()}",
         ]
         for row in self.pairs.iter_rows(named=True):
+            tau, low, high = (round(row[name], 2) + 0.0 for name in ("tau", "low", "high"))
             lines.append(
-                f"  {row['first']} and {row['second']}: tau {row['tau']:.2f} ({row['low']:.2f} to "
-                f"{row['high']:.2f}). Both in their largest 5%: {row['large_together']:.0%} of the "
+                f"  {row['first']} and {row['second']}: tau {tau:.2f} ({low:.2f} to "
+                f"{high:.2f}). Both in their largest 5%: {row['large_together']:.0%} of the "
                 "time that one is"
             )
         worst = self.compare_tails().row(0, named=True)
@@ -366,11 +368,14 @@ def _fit(
     aic = {name: 2 * vine.count - 2 * total for name, (vine, total) in fits.items()}
     chosen = min(aic, key=aic.get)
     vine = fits[chosen][0]
-    moves = _draw_moves(seen, vine, chosen, count, np.random.default_rng(seed))
+    # Independence has no parameter to vary, so its doubt is that of the simplest copula with one
+    doubted = "gaussian" if chosen == "independent" else chosen
+    near = fits[doubted][0]
+    moves = _draw_moves(seen, near, doubted, count, np.random.default_rng(seed))
     listed = sorted(aic, key=aic.get)
     meta = {
         "name": data.name, "columns": columns, "n_rows": count, "family": chosen,
-        "vine": vine.to_dict(), "tau": tau.tolist(), "notes": notes,
+        "vine": vine.to_dict(), "near": near.to_dict(), "tau": tau.tolist(), "notes": notes,
         "families": [
             {"family": name, "aic_gap": aic[name] - aic[chosen], "parameters": fits[name][0].count}
             for name in listed
@@ -399,9 +404,6 @@ def _draw_moves(
     Rows are left out one twentieth at a time (the grouped jackknife), and the columns are ranked
     again each time. A random mix of the changes then has the right spread and correlation.
     """
-    place = vine.place()
-    if family == "independent":
-        return np.zeros((_VERSIONS, len(place)))
     rows = rng.permutation(count)[: min(count, _ROWS_FOR_RANGES)]
     part = [column.take(rows) for column in seen]
     groups = rng.permutation(len(rows)) % _GROUPS

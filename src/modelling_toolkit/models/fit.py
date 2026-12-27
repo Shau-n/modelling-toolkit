@@ -206,6 +206,14 @@ def usable_rows(data: Dataset) -> pl.DataFrame:
     return frame
 
 
+def rows_left_out(data: Dataset, used: pl.DataFrame) -> list[str]:
+    """A note if ``usable_rows`` dropped any. After ``CleanData`` there are none to drop."""
+    if not (lost := data.n_rows - used.height):
+        return []
+    why = "a target" if data.roles.exposure is None else "a target and a positive exposure"
+    return [f"{lost:,} of {data.n_rows:,} rows were left out, because they do not have {why}."]
+
+
 def resolve_objective(
     target: pl.Series, has_exposure: bool, chosen: str, tweedie_power: float
 ) -> tuple[Objective, str | float | None, list[str]]:
@@ -240,6 +248,7 @@ def fit_dataset(
     objective, positive, notes = resolve_objective(
         frame[target_name], exposure_name is not None, chosen, tweedie_power
     )
+    notes += rows_left_out(train, frame)
 
     target = as_numbers(frame[target_name], positive).to_numpy()
     objective.check(target)

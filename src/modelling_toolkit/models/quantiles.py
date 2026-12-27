@@ -34,6 +34,7 @@ from modelling_toolkit.models.engines import (
 )
 from modelling_toolkit.models.fit import (
     choose_columns,
+    rows_left_out,
     usable_rows,
     validation_rows,
     with_directions,
@@ -187,7 +188,7 @@ def _fit(
     if not frame[target_name].dtype.is_numeric() or frame[target_name].n_unique() < 3:
         raise ValueError(f"{target_name} is not an amount, so it has no useful quantiles.")
     target = frame[target_name].cast(pl.Float64).to_numpy()
-    notes, features = [], choose_columns(train, params)
+    notes, features = rows_left_out(train, frame), choose_columns(train, params)
     if exposure is not None:
         features.append(exposure)
         notes.append(f"{exposure} is used as a feature, because quantiles do not scale with it.")

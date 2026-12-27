@@ -47,7 +47,8 @@ multiplies the GLM's prediction. Add more steps with another `then`.
 The corrections are rebalanced inside the limit, so total expected still equals total actual on the training data.
 `model.meta["notes"]` says how far the corrections move a typical prediction, and how many the limit holds back.
 
-A limit gives up accuracy. On 406,808 French motor policies, the GLM explained 4.9% of deviance, and the chain:
+A limit gives up accuracy. On 406,808 French motor policies, the GLM explained 4.9% of deviance, and the chain as below. A later run
+gave 6.4% with no limit, so compare these with each other and not with other guides:
 
 | Within 5% | Within 10% | Within 20% | Within 50% | No limit |
 | --- | --- | --- | --- | --- |

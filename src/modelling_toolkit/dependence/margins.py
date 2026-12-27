@@ -90,6 +90,13 @@ def as_margin(name: str, given: Any) -> Any:
     return _from_draws(draws)
 
 
+def average_of(given: Any) -> float:
+    """The average of what ``as_margin`` takes, if its formula could be infinite, or else 0."""
+    if hasattr(given, "ppf"):
+        return float(given.mean()) if hasattr(given, "mean") else 0.0
+    return float(given.limited_mean()) if hasattr(given, "limited_mean") else 0.0
+
+
 def _from_draws(draws: np.ndarray) -> Any:
     ordered = np.sort(draws.astype(float))
     places = (np.arange(len(ordered)) + 0.5) / len(ordered)
