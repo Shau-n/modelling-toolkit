@@ -90,7 +90,7 @@ class WithInteractions:
     def predict(
         self, state: bytes, inputs: Inputs, encoding: Encoding, objective: Objective
     ) -> np.ndarray:
-        tables, state = _separate(state)
+        tables, state = separate_pairs(state)
         expected = super().predict(state, inputs, encoding, objective)
         if not tables:
             return expected
@@ -177,7 +177,7 @@ def _join(tables: list[dict[str, Any]], state: bytes) -> bytes:
     return _CORRECTED + json.dumps(tables).encode() + b"\n" + state
 
 
-def _separate(state: bytes) -> tuple[list[dict[str, Any]], bytes]:
+def separate_pairs(state: bytes) -> tuple[list[dict[str, Any]], bytes]:
     if not state.startswith(_CORRECTED):
         return [], state
     header, state = state.removeprefix(_CORRECTED).split(b"\n", 1)

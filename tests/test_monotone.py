@@ -291,6 +291,73 @@ def test_a_surface_cannot_have_a_direction():
         FitModel(data, "glm + spatial", monotone={"lat": "increasing"})
 
 
+# --- Engines joined together ----------------------------------------------------------------------
+
+JOINED = [
+    ("glm then xgboost", {}),
+    ("glm then xgboost", {"limit": 0.1}),
+    ("glm then xgboost", {"limit": (-0.05, 0.2)}),
+    ("glm then xgboost + interactions", {"limit": 0.1}),
+    ("xgboost then glm", {}),
+    ("glm and xgboost", {}),
+    ("glm and xgboost", {"weights": [0.3, 0.7]}),
+    ("(glm then xgboost) and lightgbm", {"weights": "equal"}),
+]
+FEW_TREES = {"xgboost.n_estimators": 30, "lightgbm.n_estimators": 30}
+
+
+def few(engine, params):
+    return {**{name: n for name, n in FEW_TREES.items() if name.split(".")[0] in engine}, **params}
+
+
+@pytest.mark.parametrize(("name", "params"), JOINED)
+@pytest.mark.parametrize("objective", ["poisson", "binary"])
+def test_joined_engines_keep_directions(name, params, objective):
+    """The true effect of age goes both ways, and every part is told that it may not."""
+    frame = simulate(objective)
+    data, params = LoadData(frame, "y", keep=[*WAYS, "other"]), few(name, params)
+    free = FitModel(data, name, params=params)
+    held = FitModel(data, name, params=params, monotone=WAYS)
+    assert wrong_way(free, frame, "age", "increasing") > 0.01, "or this shows nothing"
+    for feature, way in WAYS.items():
+        assert wrong_way(held, frame, feature, way) < 1e-6
+    assert held.monotone == WAYS
+
+
+@pytest.mark.parametrize("name", ["glm then xgboost", "glm and xgboost"])
+@pytest.mark.parametrize("objective", ["gamma", "gaussian"])
+def test_joined_engines_keep_directions_for_amounts(name, objective):
+    frame = simulate(objective)
+    params = few(name, {"limit": 0.1} if "then" in name else {})
+    model = FitModel(LoadData(frame, "y"), name, params=params, monotone=WAYS)
+    for feature, way in WAYS.items():
+        assert wrong_way(model, frame, feature, way) < 1e-6
+
+
+def test_a_part_that_cannot_keep_a_direction_is_corrected_once(wavy):
+    """The part is corrected as it predicts, and the whole is not corrected again."""
+    wavy()
+    frame = simulate()
+    model = FitModel(LoadData(frame, "y"), "glm then wavy", monotone={"age": "increasing"})
+    assert wrong_way(model, frame, "age", "increasing") < 1e-9
+    assert not model._state.startswith(b"monotone ")
+    assert model.parts[1]._state.startswith(b"monotone ")
+
+
+def test_parts_say_which_directions_they_keep():
+    params = few("glm then xgboost", {"xgboost.without": "age"})
+    model = FitModel(LoadData(simulate(), "y"), "glm then xgboost", params=params, monotone=WAYS)
+    glm_part, correction = model.parts
+    assert glm_part.monotone == WAYS
+    assert correction.monotone == {"size": "decreasing"}
+
+
+def test_a_part_cannot_have_the_library_s_own_directions_as_well():
+    params = {"xgboost.monotone_constraints": (1, 0, 0, 0)}
+    with pytest.raises(ValueError, match="own xgboost.monotone_constraints, not both"):
+        FitModel(LoadData(simulate(n=300), "y"), "glm then xgboost", params=params, monotone=WAYS)
+
+
 # --- Engines from outside the toolkit -------------------------------------------------------------
 
 

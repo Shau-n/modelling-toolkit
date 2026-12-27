@@ -31,3 +31,7 @@
   bonus-malus, where most rows share one value, was left with few points, and the same test gave 4.5%.
 - **The boosting defaults do not change.** Deeper trees helped held models on Miami and hurt them on motor claims. Use
   `+ tuning`, which searches with the directions in place.
+- **Joined engines hold every part.** The parts of a chain add up on the link scale, and an average has no weight below
+  0, so the whole goes one way if each part does. A `limit` in shares of the first model moves with it. Correcting the
+  whole as it predicts would be slower, and would stop at three features. As with IBLM, a chain's correction can make
+  the first model's curve steeper but not flatter.

@@ -78,8 +78,9 @@ def check_directions(params: dict[str, Any], columns: list[str], used: list[str]
     directions = read_directions(params.get("monotone"))
     if not directions:
         return
-    if OWN_NAME in params:
-        raise ValueError(f"Pass monotone or the library's own {OWN_NAME}, not both.")
+    # In a combination, the library's own option is one part's, as "xgboost.monotone_constraints"
+    if own := [name for name in params if name.rpartition(".")[2] == OWN_NAME]:
+        raise ValueError(f"Pass monotone or the library's own {own[0]}, not both.")
     made = params.get("features") or []
     made = [] if isinstance(made, str) else list(made)
     expect_columns([name for name in directions if name not in made], columns)

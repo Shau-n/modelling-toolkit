@@ -70,6 +70,11 @@ with and without it, and keep the plain one unless the gap is clear.
 | [`+ spatial`](spatial.md) | Smooths over latitude and longitude | A GLM |
 | [`+ tuning`](tuning.md) | Searches for better settings | The engine you have settled on, or a GLM on categories with many detailed levels |
 
+## Combine engines
+
+`"glm then xgboost"` corrects one model with another, and `"glm and xgboost"` averages them. Either is one model to the
+rest of the toolkit. See [Combining models](combining.md).
+
 ## Reading a comparison
 
 ```python
@@ -124,6 +129,7 @@ settings, distribution and seed that were compared.
 - **Settings** can be any of the library's own. A misspelt name stops the fit. The GLM takes `prior_sd`, where a
   smaller value pulls levels closer to the average, and `knot_quantiles`, which places the bends in its
   curves. `iblm` takes the settings of both of its models.
+- **In a combination,** put the engine first, as in `{"xgboost.max_depth": 3}`.
 - **Columns** for one model are chosen with `only` or `without`. To leave a column out of everything, use `exclude` in
   `LoadData`.
 - **Directions** are set with `monotone`, as in `{"BonusMalus": "increasing"}`, so that raising a feature never lowers

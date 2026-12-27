@@ -20,6 +20,7 @@ from modelling_toolkit.models.encoding import Encoding, encode
 from modelling_toolkit.models.engines import find_engine
 from modelling_toolkit.models.features import Feature, add_features
 from modelling_toolkit.models.objectives import Objective, as_numbers
+from modelling_toolkit.models.parts import open_parts, predict_stages
 from modelling_toolkit.models.spatial import predict_with_surface, surface_effect
 
 if TYPE_CHECKING:
@@ -56,6 +57,15 @@ class Model:
     def added_features(self) -> list[str]:
         """Features made by ``params={"features": ...}``, which also accepts this list."""
         return [Feature.from_dict(item).name for item in self.meta.get("added", [])]
+
+    @property
+    def parts(self) -> list[Model]:
+        """The models inside one such as "glm then xgboost", in order. Empty if it is one model.
+
+        Each has its own ``terms`` and charts. The first in a chain is a complete model. A later one
+        is a correction, so its predictions are multipliers for counts and amounts.
+        """
+        return open_parts(self)
 
     @property
     def tuned(self) -> dict[str, Any]:
@@ -127,6 +137,25 @@ class Model:
         for note in notes:
             announce(f"Scoring: {note}")
         return expected
+
+    def predict_parts(
+        self, data: Dataset | pl.DataFrame | Any, *, per_unit: bool = False
+    ) -> pl.DataFrame:
+        """What each model inside this one expects, and the final prediction, for each row.
+
+        For a chain, a column such as "then xgboost" is the prediction after that correction, so the
+        correction is its ratio to the column before.
+
+        Args:
+            data: rows to score.
+            per_unit: return rates per unit of exposure, not expected totals.
+        """
+        frame = data.frame if isinstance(data, Dataset) else as_frame(data)
+        stages = predict_stages(self, frame)
+        if not per_unit and self.exposure in frame.columns:
+            exposure = frame[self.exposure].cast(pl.Float64, strict=False)
+            stages = stages.with_columns(pl.all() * exposure)
+        return stages.with_columns(expected=self.predict(data, per_unit=per_unit))
 
     def place_effect(self, frame: pl.DataFrame) -> pl.Series:
         """What ``+ spatial`` adds at each row's location, such as one row for each postcode.
@@ -277,7 +306,7 @@ class Model:
         lines = [
             f"Model {self.engine} ({self.objective.name}): {self.target}{per}, "
             f"{len(self.features)} features, {meta['n_rows']:,} rows",
-            f"  {settings}",
+            *([f"  {settings}"] if settings else []),
             f"  on its own training rows: {format_metrics(self.metrics)}",
         ]
         return "\n".join([*lines, *(f"  note: {note}" for note in meta["notes"])])

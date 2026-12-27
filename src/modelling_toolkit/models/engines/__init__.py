@@ -13,7 +13,8 @@ from __future__ import annotations
 import importlib
 import inspect
 import pkgutil
-from collections.abc import Callable, Iterable, Mapping
+import re
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from types import ModuleType
 from typing import Any
@@ -51,6 +52,8 @@ class Task:
     # Features that may only move the prediction one way: 1 to raise it, -1 to lower it. An engine
     # that sets ``keeps_directions`` must do so. Others are corrected.
     monotone: dict[str, int] = field(default_factory=dict)
+    # A linear predictor for the model to add to, for engines with ``can_start``
+    start: np.ndarray | None = None
 
     def take(self, rows: np.ndarray) -> Task:
         """The same task on the marked rows only."""
@@ -59,6 +62,7 @@ class Task:
             inputs=self.inputs.take(rows),
             target=self.target[rows],
             weight=self.weight[rows],
+            start=None if self.start is None else self.start[rows],
             validation=lambda fold=0: self.validation(fold)[rows],
         )
 
@@ -108,8 +112,13 @@ class Engine:
     keeps_directions = False
     # True if the engine splits columns itself, and so has no use for averages of the target
     trees = False
+    # True if the engine can add to ``Task.start``. It is then given one for a yes or no target when
+    # it corrects another model. Its own prediction must leave the start out.
+    can_start = False
     # A fingerprint of the code of an engine from outside the toolkit, set when it is registered
     source = ""
+    # The engines that this one is made of, for a combination such as "glm then xgboost"
+    parts: Sequence[Any] = ()
 
     @property
     def depends_on(self) -> tuple[str, ...]:
@@ -173,6 +182,11 @@ def engine(name: str) -> Callable[[type[Engine]], type[Engine]]:
 
 
 def find_engine(name: str) -> Engine:
+    """The engine with this name, or several as one for a name like "glm then xgboost"."""
+    if name not in ENGINES and is_combination(name):
+        from modelling_toolkit.models import combined  # it is made of engines
+
+        return combined.read(name)[0]
     if name not in ENGINES:
         private.refresh(ENGINES)
     if name not in ENGINES:
@@ -184,6 +198,18 @@ def find_engine(name: str) -> Engine:
     return ENGINES[name]
 
 
+def is_combination(name: str) -> bool:
+    return not {"then", "and"}.isdisjoint(re.split(r"[\s()+]+", name))
+
+
+def read_combination(text: str) -> tuple[str, list[str]]:
+    """The name of a combination in its usual form, and what is added to all of it with "+"."""
+    from modelling_toolkit.models import combined
+
+    whole, extras = combined.read(text)
+    return whole.name, extras
+
+
 def libraries_for(name: str, params: dict[str, Any]) -> tuple[str, ...]:
     """Every package that can change a fit with these params."""
     search = ("optuna",) if params.get("tuning") else ()
@@ -191,10 +217,15 @@ def libraries_for(name: str, params: dict[str, Any]) -> tuple[str, ...]:
 
 
 def read_specification(engine: str, params: dict[str, Any] | None) -> tuple[str, dict[str, Any]]:
-    """Read "glm + features" as the glm engine with ``features="auto"`` among its params."""
+    """Read "glm + features" as the glm engine with ``features="auto"`` among its params.
+
+    What is added at the end of a combination, as in "glm then xgboost + tuning", is for all of it.
+    """
     name, *extras = (part.strip() for part in engine.split("+"))
     if name not in BUILT_IN:
         private.refresh(ENGINES)  # only here, so that an edit cannot change an engine mid-fit
+    if is_combination(engine) and not (name in ENGINES and set(extras) <= set(EXTRAS)):
+        name, extras = read_combination(engine)
     find_engine(name)
     if unknown := [extra for extra in extras if extra not in EXTRAS]:
         hint = did_you_mean(unknown[0], EXTRAS)
@@ -209,8 +240,11 @@ def read_specification(engine: str, params: dict[str, Any] | None) -> tuple[str,
 
 def check_installed(name: str, params: dict[str, Any]) -> None:
     """Stop before anything is fitted if an optional package that will be needed is absent."""
+    wrapper = find_engine(name)
+    for part in wrapper.parts:
+        check_installed(part.name, {})
     for library in libraries_for(name, params):
-        extra = "tuning" if library == "optuna" else find_engine(name).extra
+        extra = "tuning" if library == "optuna" else wrapper.extra
         if extra is not None and library_version(library) is None:
             raise ImportError(_how_to_install(library, extra))
 
@@ -225,7 +259,11 @@ def check_settings(name: str, params: dict[str, Any]) -> None:
     usual = {*EXTRAS, *COLUMN_CHOICES, *SHARED, *wrapper.tunable, *wrapper.quick}
     given = {key: value for key, value in given.items() if key not in usual}
     if given and (unknown := wrapper.unknown_settings(given)):
-        hint = did_you_mean(unknown, {*(wrapper.settings() or ()), *usual})
+        known = {*(wrapper.settings() or ()), *usual}
+        # In a combination each part has its own: "max_depth" is "xgboost.max_depth"
+        owned = [option for option in sorted(known) if option.partition(".")[2] in unknown]
+        hint = f" Did you mean {' or '.join(map(repr, owned))}?" if owned else ""
+        hint = hint or did_you_mean(unknown, known)
         raise ValueError(f"{name} has no setting called {', '.join(map(repr, unknown))}.{hint}")
 
 
@@ -233,6 +271,7 @@ def list_engines() -> pl.DataFrame:
     """Every engine, what it is good for, and how to install the ones that are not yet.
 
     Any of them can be followed by " + features", " + interactions", " + spatial" or " + tuning".
+    Join several with "then", for each to correct the one before, or "and", to average them.
     """
     private.refresh(ENGINES)
     rows = []

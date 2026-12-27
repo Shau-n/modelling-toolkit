@@ -94,6 +94,7 @@ Imports go one way. The last column says which folders each one uses, besides `c
 | `models/corrections.py` | Adds interactions to every engine that does not handle them itself | |
 | `models/monotone.py` | Holding features to one direction: reading the option, and trying the finished model | |
 | `models/projection.py` | Corrects engines that cannot keep a direction themselves | |
+| `models/combined.py`, `parts.py` | Engines joined with `then` and `and`, and looking inside the result | |
 | `models/spatial.py` | What `+ spatial` does: a surface over latitude and longitude, for any engine | |
 | `models/tuning.py` | What `+ tuning` does: the search for settings, for any engine | |
 | `models/ridge.py` | The penalised regression that fits the GLM and interactions | |

@@ -14,11 +14,11 @@ from typing import Any
 import numpy as np
 import polars as pl
 
-from modelling_toolkit.models.boosting import Boosting, separate_states
+from modelling_toolkit.models.boosting import Boosting, missed, separate_states
 from modelling_toolkit.models.encoding import Encoding, Inputs
 from modelling_toolkit.models.engines import Engine, Fitted, Task, engine
 from modelling_toolkit.models.engines.glm import Glm, linear_predictor
-from modelling_toolkit.models.engines.xgb import XGBoost, boost, importance, read
+from modelling_toolkit.models.engines.xgb import XGBoost, read
 from modelling_toolkit.models.interactions import Axis
 from modelling_toolkit.models.objectives import Objective
 
@@ -48,7 +48,8 @@ class Iblm(Engine):
         others = {name: value for name, value in task.params.items() if name not in chosen}
         glm = Glm().fit(replace(task, params=chosen))
         eta = linear_predictor(glm.state, task.inputs)
-        trees = _Correction(eta).fit(replace(task, params=others))
+        left = missed(task, task.objective.inverse_link(eta), can_start=True)
+        trees = XGBoost().fit(replace(left, params=others))
         info = {**trees.info, "prior_sd": glm.info["prior_sd"]}
         state = glm.state + b"\n" + trees.state
         return Fitted(state, _adjusted(glm, trees.state, task), info)
@@ -59,36 +60,6 @@ class Iblm(Engine):
         glm, trees = state.split(b"\n", 1)
         eta = linear_predictor(glm, inputs)
         return objective.inverse_link(eta + _corrections(trees, inputs, encoding))
-
-
-class _Correction(Boosting):
-    """The trees, each fit starting from the same GLM."""
-
-    def __init__(self, eta: np.ndarray) -> None:
-        self.eta = eta  # the GLM's linear predictor
-
-    def fit_once(self, task: Task) -> Fitted:
-        if task.objective.name == "binary":
-            unchanged = {"base_score": 0.5, **task.params}
-            booster, info = boost(replace(task, params=unchanged), start=self.eta)
-        else:
-            booster, info = boost(_missed(task, self.eta))
-        table = importance(booster, task.encoding)
-        return Fitted(bytes(booster.save_raw("ubj")), table, info)
-
-
-def _missed(task: Task, eta: np.ndarray) -> Task:
-    """What is left for the trees: actual / expected, or actual - expected for a gaussian target.
-
-    With these weights, the gradients equal those of trees that start from ``eta``. Giving XGBoost
-    ``eta`` itself makes it score every earlier tree again in each round, which is far slower. For a
-    yes or no there is no such equivalent.
-    """
-    if task.objective.link == "identity":
-        return replace(task, target=task.target - eta)
-    expected = np.exp(eta)
-    weight = task.weight * expected ** (2 - task.objective.power)
-    return replace(task, target=task.target / expected, weight=weight)
 
 
 def _corrections(
