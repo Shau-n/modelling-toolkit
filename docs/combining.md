@@ -64,24 +64,23 @@ the ratio to use:
 import math
 
 
-def fade(ratio):  # Gaussian dampening
-    return 1 + (ratio - 1) * math.exp(-0.5 * ((ratio - 1) / 0.2) ** 2)
+def ease(ratio):  # nears 10% smoothly, and never passes it
+    return 1.1 ** math.tanh(math.log(ratio) / math.log(1.1))
 
 
-model = FitModel(train, "glm then xgboost", params={"limit": fade})
+model = FitModel(train, "glm then xgboost", params={"limit": ease})
 ```
 
 | Function | Effect |
 | --- | --- |
 | `lambda r: min(max(r, 0.9), 1.1)` | The same as `0.1` |
-| `lambda r: 1.1 ** math.tanh(math.log(r) / math.log(1.1))` | Nears 10% smoothly, and never passes it |
-| `fade`, above | Keeps small corrections, and ignores large ones. The most it moves is 12% |
+| `ease`, above | Nearly all of a small correction, and never more than 10% |
 | `lambda r: r**0.5` | About half of every correction, with no end |
 
 - **It must leave 1 as it is** and give ratios above 0, or the fit stops.
 - **It is stored as numbers, not code,** measured at 2,001 ratios. So the model still loads anywhere.
-- **Gaussian dampening trusts large corrections least,** so two similar rows can end up in the opposite order. On the French
-  policies it did worse than a plain limit with the same largest change: 5.1% against 5.4% at 10%.
+- **It should not fall as the ratio rises.** A function that ignores large corrections can put two similar rows in the
+  opposite order.
 
 ## Average several models
 
