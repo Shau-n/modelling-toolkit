@@ -12,7 +12,7 @@
   French drivers under 26 from an A/E of 1.00 to 0.91, because the two overlap.
 - **One customer's rows count as one result.** In 50 simulated datasets with nothing wrong, but five rows for each customer that
   shared a hidden multiplier, 24 had a false correction when rows counted separately. Now 2 in 75 do.
-- **Most corrections hold up.** On 40 random samples of 200,000 French motor policies, 149 of 156
+- **Most corrections hold up.** On 40 random samples of 200,000 French motor policies, 150 of 156
   corrections lowered the deviance of the policies left out. A stricter test would have lost more good ones than bad: all 10 with
   between 3.6 and 3.9 standard errors helped. The correction for the least dense areas in the usual split is one of the bad ones.
   Those areas had 108 claims in training where the GLM expected 74, and 13 in the test set where it expected 23.
@@ -34,7 +34,7 @@
   should be, not 1.5.
 - **The shares are solved for, not approached.** The usual EM algorithm was stopped at 300 steps, far from its answer. With averages corrected
   it gave 80 French policies with three or more claims in the training data, which had 46. An interior point method
-  gets to the answer (52) in about 30 steps, and is about ten times as fast.
+  gets to the answer (52) in about 30 steps, and is several times as fast.
 - **Amounts may need a much narrower distribution around each multiplier.** With a quarter of the usual dispersion as the narrowest, 112
   French claims were expected above 16,375 and 53 were. Going down to 3% gives 53.
 - **Counts that stray less than a Poisson use a binomial.** Multipliers can only add spread. On 20,000 made-up counts of about 6 that

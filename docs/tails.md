@@ -117,7 +117,7 @@ Share of deviance explained on rows left out, in five folds:
 - **Capping losses helps most when they are very heavy.** It never gave a clear gain on these datasets, which are too noisy to
   show one. On simulated losses with a known answer, it cut the squared error of a GLM by a quarter to three quarters when losses had a
   Pareto tail, and did no harm when they did not.
-- **A single correction can still be wrong.** On 40 random splits of French motor claims, 149 of 156 corrections helped on policies
+- **A single correction can still be wrong.** On 40 random splits of French motor claims, 150 of 156 corrections helped on policies
   left out. Look at the chart below before you rate on one.
 
 ## Changing it
