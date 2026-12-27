@@ -73,6 +73,7 @@ def BuildModel(
     models: Sequence[str] | Mapping[str, Specification] = ("glm", "xgboost"),
     objective: str = "auto",
     tweedie_power: float = 1.5,
+    monotone: Mapping[str, str] | None = None,
     method: str = "auto",
     test: float = 0.2,
     holdout: float = 0.2,
@@ -93,6 +94,7 @@ def BuildModel(
         models: what to compare, as in ``CompareModels``.
         objective, tweedie_power: the distribution of the target, as in ``FitModel``. The default is
             inferred from the target.
+        monotone: features that may only move predictions one way, as in ``CompareModels``.
         method: how to split the data and to make folds: "auto", "time", "group" or "random".
         test, holdout: shares of rows. The rest is training data.
         folds: how many times each model is fitted in the comparison.
@@ -125,7 +127,7 @@ def BuildModel(
     parts = SplitData(cleaned, test=test, holdout=holdout, method=method, seed=seed, force=force)
     comparison = CompareModels(
         parts[0], models, folds=folds, method=method, objective=objective,
-        tweedie_power=tweedie_power, seed=seed, force=force,
+        tweedie_power=tweedie_power, monotone=monotone, seed=seed, force=force,
     )  # fmt: skip
     model = comparison.fit(force=force)
     build = Build(data, *parts, comparison, model, EvaluateModel(model, parts[1]))

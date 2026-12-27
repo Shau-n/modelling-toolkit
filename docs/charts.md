@@ -142,12 +142,16 @@ Pictures use made-up data or a published triangle. Click one to enlarge it.
 | --- | --- | --- |
 | Which features fit worst? | `results.plot()` | <img src="../tests/images/evaluation_worst_features.png" width="260" alt="Features ranked by gap, beside what chance gives"> |
 | Does it fit across a feature? | `results.plot_ae("DrivAge")` | <img src="../tests/images/ae_bands.png" width="260" alt="Actual dots with ranges around an expected line"> |
+| Does it hold at the extremes? | `results.plot_tails()` | <img src="../tests/images/evaluation_tails.png" width="260" alt="A dot with a range for each end of each feature"> |
+| What did a change do there? | `after.plot_tails(before=results)` | <img src="../tests/images/evaluation_tails_before.png" width="260" alt="Two dots for each tail, before and after"> |
+| Did `+ tails` correct by the right amount? | `results.plot_tail_corrections()` | <img src="../tests/images/evaluation_tail_corrections.png" width="260" alt="Correction needed against correction applied, by segment"> |
 | Do two features miss together? | `results.plot_ae_pair("DrivAge", "Body")` | <img src="../tests/images/evaluation_pair.png" width="260" alt="Heatmap of actual over expected"> |
 | Does it still hold? | `results.plot_over_time()` | <img src="../tests/images/evaluation_over_time.png" width="260" alt="Actual over expected by month"> |
 | Does it rank risks well? | `results.plot_lift()` | <img src="../tests/images/lift.png" width="260" alt="Actual and expected in ten bins, low to high"> |
 | Is it right at every level? | `results.plot_calibration()` | <img src="../tests/images/evaluation_calibrated.png" width="260" alt="Curve of actual against predicted"> |
 | How much does it separate risks? | `results.plot_gini()` | <img src="../tests/images/evaluation_gini.png" width="260" alt="Lorenz curve"> |
 | Is the distribution right? | `results.plot_residuals()` | <img src="../tests/images/evaluation_residuals.png" width="260" alt="Residuals against what the distribution gives"> |
+| Did `+ tails` correct the distribution? | `results.plot_residuals()` | <img src="../tests/images/evaluation_residuals_corrected.png" width="260" alt="Residuals before and after, against what each distribution gives"> |
 
 ### Comparing models
 

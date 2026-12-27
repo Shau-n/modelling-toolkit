@@ -10,13 +10,15 @@ from dataclasses import dataclass
 import numpy as np
 import polars as pl
 from scipy.optimize import isotonic_regression
-from scipy.special import gammainc, gammaincc
-from scipy.stats import beta, norm, poisson
+from scipy.stats import beta, norm
 
 from modelling_toolkit.evaluation.ranges import LEVEL, SEED, likely_totals, simulate_totals
+from modelling_toolkit.models.distribution import Distribution
 from modelling_toolkit.models.objectives import Objective
 
 _TIMES = 1000
+_MOST_COMPARED = 20_000  # rows that say how much is left to chance
+_LEAST_LEFT = 0.01
 _TAIL = (1 - LEVEL) / 2
 _FURTHEST = 8.0  # standard normal values beyond this cannot be told apart
 _MOST_POINTS = 120
@@ -119,15 +121,32 @@ class Residuals:
 
 
 def quantile_residuals(
-    objective: Objective, actual: np.ndarray, expected: np.ndarray, weight: np.ndarray
+    objective: Objective,
+    actual: np.ndarray,
+    expected: np.ndarray,
+    weight: np.ndarray,
+    distribution: Distribution | None = None,
 ) -> Residuals:
-    """Randomised quantile residuals (Dunn and Smyth, 1996), in order, beside a standard normal."""
+    """Randomised quantile residuals (Dunn and Smyth, 1996), in order, beside a standard normal.
+
+    ``distribution`` is a corrected one. The default is what the objective assumes.
+    """
     if objective.name == "binary":
         raise ValueError(
             "A yes or no target has only one possible distribution, so there is nothing to check. "
             "Use plot_calibration to check the predicted chances."
         )
-    residuals = np.sort(_residuals(objective, actual, expected, weight))
+    rate, mean = actual / weight, expected / weight
+    distribution = distribution or Distribution.usual(objective, rate, mean, weight)
+    return place_residuals(distribution.chances(rate, mean, weight))
+
+
+def place_residuals(chances: tuple[np.ndarray, np.ndarray, np.ndarray]) -> Residuals:
+    """Where each residual should be, and the range by chance.
+
+    ``chances`` are those of less than each result, of exactly that, and of more.
+    """
+    residuals = np.sort(residuals_of(chances))
     count = len(residuals)
     # Every result in the tails, and evenly spaced ones between them.
     ranks = np.arange(1, count + 1)
@@ -136,61 +155,59 @@ def quantile_residuals(
         ends = 6
         chosen = [ranks[:ends], np.ceil(middle).astype(int), ranks[-ends:]]
         ranks = np.unique(np.clip(np.concatenate(chosen), 1, count))
+    left = _left_to_chance(chances, (ranks - 0.5) / count)
+    among = [ranks / left, (count + 1 - ranks) / left]
     table = pl.DataFrame({
         "expected": norm.ppf((ranks - 0.5) / count), "residual": residuals[ranks - 1],
-        "low_by_chance": norm.ppf(beta.ppf(_TAIL, ranks, count + 1 - ranks)),
-        "high_by_chance": norm.ppf(beta.ppf(1 - _TAIL, ranks, count + 1 - ranks)),
+        "low_by_chance": norm.ppf(beta.ppf(_TAIL, *among)),
+        "high_by_chance": norm.ppf(beta.ppf(1 - _TAIL, *among)),
     })  # fmt: skip
     one_in = 1000 if count >= 1000 * _FEWEST_IN_TAIL else 100
     tails = pl.DataFrame()
     if count >= one_in * _FEWEST_IN_TAIL:
         cut, usual = norm.isf(1 / one_in), np.full(2, count / one_in)
         seen = np.array([(residuals < -cut).sum(), (residuals > cut).sum()], dtype=float)
-        low, high = likely_totals(seen, usual, usual)
+        left = _left_to_chance(chances, np.array([1 / one_in, 1 - 1 / one_in]))
+        low, high = likely_totals(seen, usual, usual * left)
         tails = pl.DataFrame({"tail": ["low", "high"], "times": seen / usual,
                               "low": low / usual, "high": high / usual})  # fmt: skip
     return Residuals(table, tails, one_in)
 
 
-def _residuals(
-    objective: Objective, actual: np.ndarray, expected: np.ndarray, weight: np.ndarray
+def _left_to_chance(
+    chances: tuple[np.ndarray, np.ndarray, np.ndarray], levels: np.ndarray
 ) -> np.ndarray:
-    rate, mean = actual / weight, expected / weight
-    if objective.name == "poisson":
-        # A whole number covers a range of the distribution, so take a random place inside it.
-        inside = np.random.default_rng(SEED).random(len(actual)) * poisson.pmf(actual, expected)
-        return _normal(poisson.cdf(actual - 1, expected) + inside,
-                       poisson.sf(actual - 1, expected) - inside)  # fmt: skip
-    size = float(np.mean(weight * (rate - mean) ** 2 / objective.variance(mean)))
-    if objective.name == "gaussian":
-        return np.clip((rate - mean) * np.sqrt(weight / size), -_FURTHEST, _FURTHEST)
-    if objective.name == "gamma":
-        shape = weight / size
-        return _normal(gammainc(shape, shape * rate / mean), gammaincc(shape, shape * rate / mean))
-    return _normal(*_tweedie(rate, mean, size / weight, objective.power))
+    """How much the number of results below each level varies, as a share of what is usual.
+
+    It is 1 for amounts. A result that covers a range of the distribution, such as no claims, has
+    evenly spaced places in it, so less is left to chance: 1 - p at the low end if all have a chance
+    p of no claims. In general, the variance is that of an average of ``level - min(a, b)``, where
+    ``a`` and ``b`` are how much of any two results is below the level.
+    """
+    count = len(chances[0])
+    some = slice(None)
+    if count > _MOST_COMPARED:
+        some = np.random.default_rng(SEED).choice(count, _MOST_COMPARED, replace=False)
+    below, at, above = (part[some] for part in chances)
+    ranks, found = 2 * np.arange(len(at))[::-1] + 1, []
+    for level in levels:
+        tail = min(level, 1 - level)  # the two ends mirror each other
+        start = below if level <= 0.5 else above
+        inside = np.divide(tail - start, at, out=(start < tail) * 1.0, where=at > 0)
+        inside = np.sort(np.clip(inside, 0, 1))
+        shared = inside @ ranks / len(at) ** 2
+        found.append((tail - shared) / (tail * (1 - tail)))
+    return np.clip(found, _LEAST_LEFT, 1)
 
 
-def _tweedie(
-    rate: np.ndarray, mean: np.ndarray, size: np.ndarray, power: float
-) -> tuple[np.ndarray, np.ndarray]:
-    """The chances of less and of more than ``rate``: a Poisson number of gamma amounts."""
-    claims = mean ** (2 - power) / (size * (2 - power))
-    shape, scale = (2 - power) / (power - 1), size * (power - 1) * mean ** (power - 1)
-    none = np.exp(-claims)
-    below = none * np.random.default_rng(SEED).random(len(rate))
-    above = 1 - below
-    some = np.flatnonzero(rate > 0)
-    claims, amount = claims[some], rate[some] / scale[some]
-    # Sum over the likely numbers of claims for each row.
-    first = np.maximum(np.floor(claims - 9 * np.sqrt(claims) - 9), 1)
-    under, over = none[some].copy(), np.zeros(len(some))
-    for step in range(int(np.ceil(18 * np.sqrt(claims.max(initial=0)))) + 40):
-        number = first + step
-        chance = poisson.pmf(number, claims)
-        under += chance * gammainc(number * shape, amount)
-        over += chance * gammaincc(number * shape, amount)
-    below[some], above[some] = under, over
-    return below, above
+def residuals_of(chances: tuple[np.ndarray, np.ndarray, np.ndarray]) -> np.ndarray:
+    """A place on the scale of a standard normal for each result."""
+    below, at, above = chances
+    # A whole number, or nothing, covers a range of the distribution, so each needs a place in it.
+    # Deal out evenly spaced places at random. Independent ones would add noise of their own, which
+    # is all there is to see at the low end if most results are 0.
+    inside = (np.random.default_rng(SEED).permutation(len(at)) + 0.5) / len(at)
+    return _normal(below + inside * at, above + (1 - inside) * at)
 
 
 def _normal(below: np.ndarray, above: np.ndarray) -> np.ndarray:

@@ -80,6 +80,9 @@ def test_yes_or_no_links(link, tmp_path):
         ("glm", {"link": "probit"}, "an amount or a count"),
         ("glm + features + interactions", {"link": "root"}, "link"),
         ("gam", {"link": "identity"}, "link"),
+        ("glm + tails", {"link": "root"}, "a GLM on its own"),
+        ("glm", {"link": "root", "monotone": {"Age": "increasing"}}, "a GLM on its own"),
+        ("glm and xgboost", {"glm.link": "root"}, "a GLM on its own"),
     ],
 )
 def test_says_what_is_wrong(engine, params, message):

@@ -22,6 +22,7 @@ MAX_TREES = 3000
 PATIENCE = 50
 MANY_ROWS = 50_000  # from here, trees are not fitted again on all rows. See docs/design/engines.md
 _AVERAGED = b"averaged "
+_CERTAIN = 1e-6  # probabilities are kept this far from 0 and 1
 
 
 class Boosting(Engine):
@@ -80,6 +81,31 @@ class Boosting(Engine):
         self, state: bytes, inputs: Inputs, encoding: Encoding, objective: Objective
     ) -> np.ndarray:
         raise NotImplementedError
+
+
+def missed(task: Task, expected: np.ndarray, can_start: bool = False) -> Task:
+    """What is left for another model to explain, given what one expects, as a task for any engine.
+
+    For counts and amounts it is actual / expected, and for a gaussian target actual - expected.
+    With these weights, the gradients equal those of a model that starts from ``expected``. Giving
+    XGBoost a start makes it score every earlier tree again in each round, which is far slower.
+
+    For a yes or no there is no such equivalent. An engine that ``can_start`` is given one. Any
+    other gets each yes weighted by 1 - p and each no by p, for an expected probability p. If p is
+    right, every group then has as many of each. Otherwise, the odds that are left are what p has to
+    be corrected by. The 2 keeps the information in a row the same as in the usual fit.
+    """
+    objective = task.objective
+    if objective.link == "identity":
+        return replace(task, target=task.target - expected)
+    if objective.link == "log":
+        weight = task.weight * expected ** (2 - objective.power)
+        return replace(task, target=task.target / expected, weight=weight)
+    expected = np.clip(expected, _CERTAIN, 1 - _CERTAIN)
+    if can_start:
+        return replace(task, start=objective.link_of(expected))
+    share = np.where(task.target > 0, 1 - expected, expected)
+    return replace(task, weight=2 * task.weight * share)
 
 
 def is_enough(task: Task) -> bool:

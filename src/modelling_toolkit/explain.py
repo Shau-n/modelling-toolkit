@@ -9,10 +9,12 @@ from typing import TYPE_CHECKING
 import polars as pl
 
 from modelling_toolkit.evaluation.compare import BASELINE
+from modelling_toolkit.models.effects import importance
 from modelling_toolkit.models.engines import find_engine
 
 if TYPE_CHECKING:
     from modelling_toolkit.evaluation.evaluate import Evaluation
+    from modelling_toolkit.models.model import Model
     from modelling_toolkit.workflow import Build
 
 _ENOUGH_FOR_TENTHS = 500  # rows
@@ -31,7 +33,7 @@ def explain_build(build: Build) -> str:
         f"On {results.frame.height:,} rows it had not seen:",
         *(f"- {finding}" for finding in findings(build)),
     ]
-    if build.comparison.best != BASELINE and (top := _strongest_features(model.terms)):
+    if build.comparison.best != BASELINE and (top := _what_matters(model)):
         parts.append(f"- What matters most to it: {', '.join(top)}.")
     parts += ["", "Next:", *(f"{i}. {step}" for i, step in enumerate(_next_steps(build), 1))]
     return "\n".join(parts)
@@ -125,6 +127,11 @@ def _gaps(results: Evaluation, name: _Names) -> str:
     return f"It is off by more than chance for {_join(named)}."
 
 
+def _what_matters(model: Model) -> list[str]:
+    """The features that move predictions most, with the parts of a combination taken together."""
+    return _strongest_features(importance(model)[0] if model.parts else model.terms)
+
+
 def _strongest_features(terms: pl.DataFrame) -> list[str]:
     """The features that move predictions most."""
     if {"exposure_share", "coefficient"} <= set(terms.columns):
@@ -158,7 +165,7 @@ def _next_steps(build: Build) -> list[str]:
             f"Check that {_join(top)} would be known in time to use. "
             f"Leave out any that would not, with exclude=."
         )
-    named = [name for name in _strongest_features(model.terms) if name in train.features]
+    named = [name for name in _what_matters(model) if name in train.features]
     feature = next(iter(named), train.features[0])
     steps.append(f'See how it does by group: show(build.results.ae_by("{feature}")).')
     steps.append(

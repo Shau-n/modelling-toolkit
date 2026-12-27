@@ -68,7 +68,13 @@ with and without it, and keep the plain one unless the gap is clear.
 | [`+ interactions`](interactions.md) | Finds up to five pairs of features that matter together | A GLM |
 | [`+ features`](features.md) | Finds ratios, group comparisons and target averages | A GLM, on data other than motor |
 | [`+ spatial`](spatial.md) | Smooths over latitude and longitude | A GLM |
+| [`+ tails`](tails.md) | Corrects the ends of features, the largest losses and the chance of extreme results | A GLM |
 | [`+ tuning`](tuning.md) | Searches for better settings | The engine you have settled on, or a GLM on categories with many detailed levels |
+
+## Combine engines
+
+`"glm then xgboost"` corrects one model with another, and `"glm and xgboost"` averages them. Either is one model to the
+rest of the toolkit. See [Combining models](combining.md).
 
 ## Reading a comparison
 
@@ -124,8 +130,11 @@ settings, distribution and seed that were compared.
 - **Settings** can be any of the library's own. A misspelt name stops the fit. The GLM takes `prior_sd`, where a
   smaller value pulls levels closer to the average, and `knot_quantiles`, which places the bends in its
   curves. It also takes a [`link`](transforms.md#links). `iblm` takes the settings of both of its models.
+- **In a combination,** put the engine first, as in `{"xgboost.max_depth": 3}`.
 - **Columns** for one model are chosen with `only` or `without`. To leave a column out of everything, use `exclude` in
   `LoadData`.
+- **Directions** are set with `monotone`, as in `{"BonusMalus": "increasing"}`, so that raising a feature never lowers
+  the prediction. See [One-way effects](monotone.md).
 - **The distribution** is inferred from the target. Set it with `objective`: `poisson`, `gamma`, `tweedie`,
   `gaussian` or `binary`. A target with a few whole numbers, such as 1 to 5, stops and asks for it, because
   it could be classes, ratings or counts.
