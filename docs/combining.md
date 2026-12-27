@@ -42,6 +42,7 @@ multiplies the GLM's prediction. Add more steps with another `then`.
 | Left out | Wherever the corrections take it |
 | `0.1` | Within 10% of the first model's |
 | `(-0.05, 0.1)` | From 5% below to 10% above |
+| A function | Wherever your function puts it. See [below](#a-limit-of-your-own) |
 
 The corrections are rebalanced inside the limit, so total expected still equals total actual on the training data.
 `model.meta["notes"]` says how far the corrections move a typical prediction, and how many the limit holds back.
@@ -53,6 +54,34 @@ A limit gives up accuracy. On 406,808 French motor policies, the GLM explained 4
 | 5.2% | 5.4% | 5.7% | 6.1% | 6.3% |
 
 With `"glm + interactions then xgboost"`, a limit of 10% explained as much as 20% did without them.
+
+### A limit of your own
+
+Pass a function of the ratio of the corrected prediction to the first model's, so 1.2 is 20% above it. It gives back
+the ratio to use:
+
+```python
+import math
+
+
+def fade(ratio):  # Gaussian dampening
+    return 1 + (ratio - 1) * math.exp(-0.5 * ((ratio - 1) / 0.2) ** 2)
+
+
+model = FitModel(train, "glm then xgboost", params={"limit": fade})
+```
+
+| Function | Effect |
+| --- | --- |
+| `lambda r: min(max(r, 0.9), 1.1)` | The same as `0.1` |
+| `lambda r: 1.1 ** math.tanh(math.log(r) / math.log(1.1))` | Nears 10% smoothly, and never passes it |
+| `fade`, above | Keeps small corrections, and ignores large ones. The most it moves is 12% |
+| `lambda r: r**0.5` | About half of every correction, with no end |
+
+- **It must leave 1 as it is** and give ratios above 0, or the fit stops.
+- **It is stored as numbers, not code,** measured at 2,001 ratios. So the model still loads anywhere.
+- **Gaussian dampening trusts large corrections least,** so two similar rows can end up in the opposite order. On the French
+  policies it did worse than a plain limit with the same largest change: 5.1% against 5.4% at 10%.
 
 ## Average several models
 
@@ -84,23 +113,23 @@ model = FitModel(train, "glm then xgboost", params=params)
   part is no exception, so give it interactions with brackets: `"glm then (gam + interactions)"`.
 - **Only `+ interactions` can go on one part,** as in `"glm + interactions then xgboost"`. This leaves less for
   XGBoost to correct, and more in the part you can explain.
-- **Whatever is added at the end comes after the limit,** so `+ interactions` or `+ spatial` can move a price beyond it.
+- **Whatever is added at the end comes after the limit,** so `+ interactions`, `+ spatial` or `+ tails` can
+  move a price beyond it.
 
 Use brackets to mix the two words: `"(glm then xgboost) and catboost"`.
 
 ## Look inside
 
 ```python
-model.predict_parts(
-    test
-)  # each part's prediction, or the price after each step, beside the final one
+model.predict_parts(test)  # each model's prediction, or the price after each step
 glm, correction = model.parts  # each is a model, with its own terms and charts
 glm.plot_effect("DrivAge")
 correction.plot()  # where the GLM needed the most correction
 ```
 
 - **The first part of a chain is the model you would get alone.** The parts multiply to the final prediction for counts
-  and amounts, unless a limit holds it back.
+  and amounts, before any limit.
+- **What is added at the end is only in the last column** of `predict_parts`, named `expected`, as is any limit.
 - **`model.plot()` weighs each part** by its weight in the average, or by how far it moves predictions in a chain.
 - **`plot_effect` needs data,** because a combination has no single table of relativities.
 

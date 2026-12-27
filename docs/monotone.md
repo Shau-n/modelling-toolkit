@@ -65,7 +65,7 @@ Deviance explained, over three folds with one fit each:
 | `ebm` | The curve is corrected after fitting, and held features are left out of pairs |
 | `neural_network`, `tabm` | A held feature adds steps that cannot be negative, and their size depends on the others |
 | `kumo`, `bayesian_network`, your own | Corrected when it predicts, at up to three features |
-| [Joined engines](combining.md) | Every part keeps it, so the whole does, within a `limit` too |
+| [Joined engines](combining.md) | Every part keeps it, so the whole does, within a plain `limit` too |
 
 - **`kumo`, `bayesian_network` and your own are slower to score,** because each row is predicted at 15 values of one
   held feature, or at 49 or 64 combinations of two or three.
@@ -81,6 +81,11 @@ Deviance explained, over three folds with one fit each:
   that is free can still move the prediction the other way.
 - **Features made from others.** `+ features` skips any that use a held column, and `+ spatial` refuses to hold a
   coordinate. If you name a feature yourself, such as a ratio, hold the ratio and not its parts.
+- **A limit of your own.** A [function](combining.md#a-limit-of-your-own) that could turn a direction round is refused
+  before the fit. Gaussian dampening is one. A plain limit is not, unless it more than doubles amounts that can be
+  negative.
+- **`+ tails` corrects less.** At the end of a held feature it may only add to the direction, and a held feature does
+  not divide other tails into groups.
 - **`+ interactions` may find less,** because a pair with a held feature must keep the direction too. In engines other
   than the GLM and GAM, the pair has to keep it by itself.
 - **The GAM's intervals are only approximate,** because they do not allow for the direction.

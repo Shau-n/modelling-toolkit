@@ -41,6 +41,9 @@ and only if it helps on rows left out.
 The total predicted for the training data does not change. `model.terms` lists every correction, and the notes say
 what was tried.
 
+**With [joined engines](combining.md),** `"glm then xgboost + tails"` corrects the whole model, after any limit, so it can move
+a price beyond the limit. **With [one-way effects](monotone.md),** no correction goes against a direction.
+
 ## The distribution
 
 An objective such as Poisson also says how far results stray from the average. Real ones often stray further, so points leave

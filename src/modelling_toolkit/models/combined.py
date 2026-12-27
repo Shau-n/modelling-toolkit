@@ -37,6 +37,18 @@ from modelling_toolkit.models.engines import (
     find_engine,
 )
 from modelling_toolkit.models.interactions import divide
+from modelling_toolkit.models.limits import (
+    Curve,
+    Ends,
+    check_order,
+    find_shift,
+    from_saved,
+    hold,
+    is_number,
+    read_limit,
+    to_saved,
+)
+from modelling_toolkit.models.monotone import held as held_features
 from modelling_toolkit.models.objectives import Objective
 
 THEN, AND = "then", "and"
@@ -44,7 +56,6 @@ LIMIT, WEIGHTS = "limit", "weights"
 INSIDE = ("interactions",)  # what "+" can add to one part. The rest apply to the whole model.
 LEAST_T = 1.0  # learned weights must beat equal ones by this many standard errors
 _FOLDS = 5
-_FURTHEST = 8.0  # on the link scale, for the shift that keeps the total right
 _TOKEN = re.compile(r"[()+]|[^\s()+]+")
 
 
@@ -244,27 +255,13 @@ class _Chain(Combination):
 
     word, option = THEN, LIMIT
 
-    def read_option(self, params: dict[str, Any]) -> tuple[float, float] | None:
-        """How far below and above the first model's prediction the final one may go."""
-        given = params.get(LIMIT)
-        if given is None:
-            return None
-        ends = (-given, given) if _is_number(given) else given
-        if (
-            not isinstance(ends, Sequence)
-            or len(ends) != 2
-            or not all(map(_is_number, ends))
-            or not -1 < ends[0] <= 0 <= ends[1]
-            or ends[0] == ends[1]
-        ):
-            raise ValueError(
-                "limit must be a share between 0 and 1, such as 0.1 to stay within 10% of the "
-                f"first model, or a pair such as (-0.05, 0.1), not {given!r}."
-            )
-        return float(ends[0]), float(ends[1])
+    def read_option(self, params: dict[str, Any]) -> Ends | Curve | None:
+        return read_limit(params.get(LIMIT))
 
     def fit(self, task: Task) -> Fitted:
         limit = self.read_option(task.params)
+        if held_features(task):
+            check_order(limit, task.objective)
         fits, first, expected, moves, sizes = [], None, None, [], []
         total = float(task.target @ task.weight)
         for part, params, columns in self.views(task):
@@ -287,24 +284,44 @@ class _Chain(Combination):
                 first = expected = task.objective.inverse_link(change + fit.level)
             else:
                 before = task.objective.link_of(expected)
-                if task.objective.link == "log" or limit is not None:
+                if limit is not None and part is self.parts[-1]:
                     fit.level = _shift(task, before + change, total, first, limit)
-                after = _hold(task.objective, before + change + fit.level, first, limit)
+                elif task.objective.link == "log":
+                    fit.level = _shift(task, before + change, total)
+                after = task.objective.inverse_link(before + change + fit.level)
                 moves.append(_typical_move(task, expected, after))
                 eta, expected = task.objective.link_of(after) - before, after
             sizes.append(float(np.average(np.abs(eta), weights=task.weight)))
             fits.append(fit)
         info, note = {}, self._describe(moves, task.objective)
         if limit is not None:
-            low, high = _ends(first, limit)
-            held = np.isclose(expected, low, rtol=1e-9) | np.isclose(expected, high, rtol=1e-9)
-            info["held_back"] = share = float(np.average(held, weights=task.weight))
-            note += (
-                f" The limit of {limit[0]:+.0%} to {limit[1]:+.0%} from {self.labels[0]} holds "
-                f"back {share:.0%} of predictions."
-            )
-        found = self.pack(fits, sizes, {"limit": limit}, info)
+            held = hold(task.objective, expected, first, limit)
+            kept, said = self._effect_of(limit, task, first, expected, held)
+            sizes = [sizes[0], *(size * kept for size in sizes[1:])]
+            stopped = ~np.isclose(held, expected, rtol=1e-3, atol=0)
+            info["held_back"] = share = float(np.average(stopped, weights=task.weight))
+            note += f" The limit {said}, and holds back {share:.0%} of predictions."
+        found = self.pack(fits, sizes, {"limit": to_saved(limit)}, info)
         return replace(found, notes=[note, *found.notes])
+
+    def _effect_of(
+        self,
+        limit: Ends | Curve,
+        task: Task,
+        first: np.ndarray,
+        expected: np.ndarray,
+        held: np.ndarray,
+    ) -> tuple[float, str]:
+        """The share of the corrections that a limit keeps, and what it does in words."""
+        moved, left = (_typical_move(task, first, after) for after in (expected, held))
+        kept = left / moved if moved else 1.0
+        if not isinstance(limit, Curve):
+            return kept, f"is {limit[0]:+.0%} to {limit[1]:+.0%} from {self.labels[0]}"
+        change = (held - first) / np.maximum(np.abs(first), 1e-300)
+        return kept, (
+            f"function keeps {kept:.0%} of the typical correction, leaves training predictions "
+            f"{change.min():+.0%} to {change.max():+.0%} from {self.labels[0]}"
+        )
 
     def _describe(self, moves: list[float], objective: Objective) -> str:
         adds = objective.link == "identity"
@@ -325,9 +342,10 @@ class _Chain(Combination):
             if expected is None:
                 first = expected = objective.inverse_link(change)
             else:
-                eta = objective.link_of(expected) + change
-                expected = _hold(objective, eta, first, header["limit"])
+                expected = objective.inverse_link(objective.link_of(expected) + change)
             yield expected
+        if header["limit"] is not None:
+            yield hold(objective, expected, first, from_saved(header["limit"]))
 
 
 class _Average(Combination):
@@ -344,7 +362,7 @@ class _Average(Combination):
             isinstance(given, str)
             or not isinstance(given, Sequence)
             or len(given) != count
-            or not all(_is_number(weight) and weight >= 0 for weight in given)
+            or not all(is_number(weight) and weight >= 0 for weight in given)
             or not sum(given) > 0
         ):
             raise ValueError(
@@ -472,36 +490,17 @@ def _shift(
     eta: np.ndarray,
     total: float,
     first: np.ndarray | None = None,
-    limit: tuple[float, float] | None = None,
+    limit: Ends | Curve | None = None,
 ) -> float:
     """What to add to every row, on the link scale, for total expected to equal ``total``."""
+    if limit is None:
+        return float(np.log(total / (np.exp(eta) @ task.weight)))
 
     def excess(shift: float) -> float:
-        return float(_hold(task.objective, eta + shift, first, limit) @ task.weight - total)
+        expected = task.objective.inverse_link(eta + shift)
+        return float(hold(task.objective, expected, first, limit) @ task.weight - total)
 
-    if task.objective.link == "log" and limit is None:
-        return float(np.log(total / (np.exp(eta) @ task.weight)))
-    from scipy.optimize import brentq
-
-    if not excess(-_FURTHEST) < 0 < excess(_FURTHEST):
-        return 0.0  # the limit does not reach that far
-    return float(brentq(excess, -_FURTHEST, _FURTHEST, xtol=1e-12))
-
-
-def _hold(
-    objective: Objective,
-    eta: np.ndarray,
-    first: np.ndarray | None,
-    limit: tuple[float, float] | None,
-) -> np.ndarray:
-    """The prediction, no further from the first model's than the limit."""
-    expected = objective.inverse_link(eta)
-    return expected if limit is None else np.clip(expected, *_ends(first, limit))
-
-
-def _ends(first: np.ndarray, limit: tuple[float, float]) -> tuple[np.ndarray, np.ndarray]:
-    size = np.abs(first)  # an amount can be negative
-    return first + limit[0] * size, first + limit[1] * size
+    return find_shift(excess)
 
 
 def _typical_move(task: Task, before: np.ndarray, after: np.ndarray) -> float:
@@ -619,8 +618,3 @@ def _label_terms(terms: pl.DataFrame, label: str) -> pl.DataFrame:
 
 def _listed(names: Any) -> list[str] | None:
     return names if names is None else [names] if isinstance(names, str) else list(names)
-
-
-def _is_number(value: Any) -> bool:
-    real = isinstance(value, (int, float)) and not isinstance(value, bool)
-    return real and math.isfinite(value)

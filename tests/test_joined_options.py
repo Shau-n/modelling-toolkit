@@ -1,10 +1,15 @@
 """Options that change the same prediction, used together: directions, tails and joined engines."""
 
+import math
+
 import numpy as np
 import polars as pl
 import pytest
 
 from modelling_toolkit import CompareModels, EvaluateModel, FitModel, LoadData, LoadModel, SplitData
+from modelling_toolkit.models.limits import check_order, hold, read_limit
+from modelling_toolkit.models.objectives import Objective
+from test_monotone import simulate as against
 from test_monotone import wrong_way
 
 SHARE = 0.1  # of exposure at each end, so that few rows are enough
@@ -101,10 +106,12 @@ def test_tails_correct_a_whole_combination(engine, tmp_path):
 
     # The parts are what they were without tails, and only the final prediction has them
     stages = model.predict_parts(test)
-    joined = stages.to_series(-2) if engine == CHAIN else stages.to_numpy()[:, :2].mean(axis=1)
-    added = stages["expected"].to_numpy() / np.asarray(joined)
-    if engine == CHAIN:
-        assert np.asarray(joined) / stages["glm"].to_numpy() == pytest.approx(1, abs=0.0501)
+    if engine == CHAIN:  # the limit comes between the last step and the tails
+        first = stages["glm"].to_numpy()
+        joined = np.clip(stages["then xgboost"].to_numpy(), 0.95 * first, 1.05 * first)
+    else:
+        joined = stages.to_numpy()[:, :2].mean(axis=1)
+    added = stages["expected"].to_numpy() / joined
     top = test.frame.select((pl.col("x") > 95) & (pl.col("segment") == "a")).to_series().to_numpy()
     inside = test.frame.select(pl.col("x", "z").is_between(15, 85)).to_numpy().all(axis=1)
     assert np.median(added[top]) > 1.2 * np.median(added[inside])
@@ -120,3 +127,83 @@ def test_a_comparison_can_have_all_of_them():
         load(simulate(-1.0, 4000)), models, folds=2, monotone={"x": "increasing"}
     )
     assert comparison.fit("all").monotone == {"x": "increasing"}
+
+
+# --- Limits and directions ------------------------------------------------------------------------
+
+
+def smooth(ratio):
+    return 1.1 ** math.tanh(math.log(ratio) / math.log(1.1))
+
+
+def fading(ratio):
+    return 1 + (ratio - 1) * math.exp(-0.5 * ((ratio - 1) / 0.2) ** 2)
+
+
+def late(ratio):
+    """Ignores corrections until they are large, and then takes them up at once."""
+    return 1 + 0.3 * min(max((ratio - 1.8) / 0.05, 0), 1)
+
+
+LIMITS = {
+    "plain": 0.1, "uneven": (-0.05, 0.2), "double": (-0.5, 3.0), "smooth": smooth,
+    "half": lambda r: r**0.5, "late": late, "fading": fading,
+}  # fmt: skip
+UNSAFE = {
+    "poisson": {"fading"},
+    "binary": {"fading", "late"},
+    "gaussian": {"fading", "late", "double", "half"},
+}
+
+
+@pytest.mark.parametrize("name", LIMITS)
+@pytest.mark.parametrize("objective", UNSAFE)
+def test_only_limits_that_could_turn_a_feature_round_are_refused(objective, name):
+    """A search for cases where the first model and the correction rise, but not the result."""
+    limit, kind = read_limit(LIMITS[name]), Objective.named(objective)
+    rng = np.random.default_rng(0)
+    rises = rng.exponential(size=(2, 40_000, 2)) * rng.choice([0, 0.01, 0.3, 3], (2, 40_000, 2))
+    start = rng.normal(size=(2, 40_000, 1)) * rng.choice([0.1, 1, 4], (2, 40_000, 1))
+    first, change = np.concatenate([start, start + rises[..., :1]], axis=2)
+    before, after = (
+        hold(kind, kind.inverse_link(first[:, i] + change[:, i]), kind.inverse_link(first[:, i]),
+             limit)
+        for i in (0, 1)
+    )  # fmt: skip
+    falls = ((before - after) / np.maximum(np.abs(before), 1e-3)).max() > 1e-6
+    assert falls == (name in UNSAFE[objective])
+    if falls:
+        with pytest.raises(ValueError, match="cannot be used with monotone"):
+            check_order(limit, kind)
+    else:
+        check_order(limit, kind)
+
+
+@pytest.mark.parametrize("objective", ["poisson", "binary", "gaussian"])
+def test_a_limit_function_keeps_directions(objective):
+    frame, ways = against(objective), {"age": "increasing", "size": "decreasing"}
+    data = LoadData(frame, "y", keep=[*ways, "other"])
+    model = FitModel(data, CHAIN, params={**FEW, "limit": smooth}, monotone=ways)
+    for feature, way in ways.items():
+        assert wrong_way(model, frame, feature, way) < 1e-6
+
+
+def test_a_limit_function_that_could_break_a_direction_stops_the_fit():
+    data = load(simulate(0.0, 500))
+    params = {**FEW, "limit": fading}
+    FitModel(data, CHAIN, params=params)  # it is only refused with a direction
+    with pytest.raises(ValueError, match="lower ratio for some larger corrections"):
+        FitModel(data, CHAIN, params=params, monotone={"x": "increasing"})
+
+
+def test_a_part_without_the_held_feature_leaves_the_other_to_keep_it():
+    frame = against()
+    params = {**FEW, "glm.without": "age", "limit": 0.1}
+    data = LoadData(frame, "y", keep=["age", "size", "other"])
+    model = FitModel(data, CHAIN, params=params, monotone={"age": "increasing"})
+    assert wrong_way(model, frame, "age", "increasing") < 1e-6
+
+
+def test_tails_go_on_the_whole_and_not_on_one_part():
+    with pytest.raises(ValueError, match="Put the rest at the end"):
+        FitModel(load(simulate(0.0, 500)), "glm + tails then xgboost")

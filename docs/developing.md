@@ -94,7 +94,7 @@ Imports go one way. The last column says which folders each one uses, besides `c
 | `models/corrections.py` | Adds interactions to every engine that does not handle them itself | |
 | `models/monotone.py` | Holding features to one direction: reading the option, and trying the finished model | |
 | `models/projection.py` | Corrects engines that cannot keep a direction themselves | |
-| `models/combined.py`, `parts.py` | Engines joined with `then` and `and`, and looking inside the result | |
+| `models/combined.py`, `limits.py`, `parts.py` | Engines joined with `then` and `and`, how far a chain may move, and looking inside the result | |
 | `models/spatial.py` | What `+ spatial` does: a surface over latitude and longitude, for any engine | |
 | `models/tails.py` | What `+ tails` does: corrections at the ends of features, for the largest losses and to the distribution, for any engine | |
 | `models/distribution.py` | How results are spread around a prediction, and the correction that `+ tails` learns | |

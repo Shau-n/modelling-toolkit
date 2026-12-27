@@ -32,6 +32,12 @@
 - **The boosting defaults do not change.** Deeper trees helped held models on Miami and hurt them on motor claims. Use
   `+ tuning`, which searches with the directions in place.
 - **Joined engines hold every part.** The parts of a chain add up on the link scale, and an average has no weight below
-  0, so the whole goes one way if each part does. A `limit` in shares of the first model moves with it. Correcting the
+  0, so the whole goes one way if each part does. A plain `limit` moves with the first model. Correcting the
   whole as it predicts would be slower, and would stop at three features. As with IBLM, a chain's correction can make
   the first model's curve steeper but not flatter.
+- **A limit function is checked, not corrected.** The final price is the first model's times a function of the
+  correction. Both rise along a held feature, so for counts the function only has to rise as well. Yes or no targets and
+  amounts below 0 need more, because the ratio then also depends on the first prediction. It is stored as straight
+  pieces, so the check is exact and comes before the fit. For yes or no targets it is slightly stricter than necessary.
+- **Tails are solved under the direction too,** with the same method as the GLM. Held features do not form groups for other
+  tails or for large losses, because each group would need its own rule. The finished model is tried with its tails on.

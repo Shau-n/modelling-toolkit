@@ -233,6 +233,10 @@ def read_specification(engine: str, params: dict[str, Any] | None) -> tuple[str,
             f"Cannot add {unknown[0]!r} to {name}.{hint} Available: {', '.join(EXTRAS)}."
         )
     params = {**{extra: "auto" for extra in extras}, **(params or {})}
+    if is_combination(name) and callable(params.get("limit")):
+        from modelling_toolkit.models.limits import read_limit
+
+        params["limit"] = read_limit(params["limit"])  # as numbers, which can be saved and cached
     check_installed(name, params)
     check_settings(name, params)
     return name, params
