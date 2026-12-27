@@ -67,8 +67,8 @@ Deviance explained, over three folds with one fit each:
 | `kumo`, `bayesian_network`, your own | Corrected when it predicts, at up to three features |
 | [Joined engines](combining.md) | Every part keeps it, so the whole does, within a `limit` too |
 
-- **`kumo`, `bayesian_network` and your own are slower to score,** because each row is predicted at 15 values of one held feature, or at 49 or 64
-  combinations of two or three.
+- **`kumo`, `bayesian_network` and your own are slower to score,** because each row is predicted at 15 values of one
+  held feature, or at 49 or 64 combinations of two or three.
 - **Every finished model is tried.** Each held feature is moved through its range on up to 200 training rows, and the
   fit stops if a direction is broken. A note says if a held feature has almost no effect left, which often means that
   the data points the other way.
