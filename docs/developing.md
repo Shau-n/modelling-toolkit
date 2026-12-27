@@ -101,6 +101,7 @@ Imports go one way. The last column says which folders each one uses, besides `c
 | `models/tuning.py` | What `+ tuning` does: the search for settings, for any engine | |
 | `models/ridge.py` | The penalised regression that fits the GLM and interactions | |
 | `models/boosting.py` | What the boosting engines share, and averaging of fits | |
+| `models/pretrained.py` | What `kumo`, `tabicl` and `tabfm` share: the choice of rows they read, and scoring | |
 | `models/fit.py`, `models/model.py` | `FitModel`, and the `Model` it returns | |
 | `models/quantiles.py` | `FitQuantiles`, and the `QuantileModel` it returns | |
 | `models/metrics.py` | Gini, deviance and other summary statistics | |
