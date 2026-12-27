@@ -84,6 +84,8 @@ Deviance explained, over three folds with one fit each:
 - **A limit of your own.** A [function](combining.md#a-limit-of-your-own) that could turn a direction round is refused
   before the fit. Gaussian dampening is one. A plain limit is not, unless it more than doubles amounts that can be
   negative.
+- **Only predictions are held.** `chance_above` can still move the other way, because how far results stray also depends on
+  the prediction.
 - **`+ tails` corrects less.** At the end of a held feature it may only add to the direction, and a held feature does
   not divide other tails into groups.
 - **`+ interactions` may find less,** because a pair with a held feature must keep the direction too. In engines other

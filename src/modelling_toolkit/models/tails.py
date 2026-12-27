@@ -261,14 +261,17 @@ def learn_tails(
     whole: Inputs,
     cap: Cap | None,
     make_folds: Callable[[int], np.ndarray],
+    cluster: np.ndarray | None = None,
 ) -> tuple[dict[str, Any] | None, np.ndarray, np.ndarray, list[str]]:
     """What to save with the model, before ``settle``. Also what rows left out are expected to have,
     which rows those are, and notes.
 
     ``task`` is what the engine was fitted to: capped losses, and no coordinates if there is a
-    ``surface``. ``whole`` has every feature.
+    ``surface``. ``whole`` has every feature. ``cluster`` has a number for each row's customer, if
+    some have several rows.
     """
     rows = _some_rows(engine, task)
+    cluster = None if cluster is None else cluster[rows]
     part, inputs = task.take(rows), whole.take(rows)
     unseen = predict_unseen(engine, part, make_folds(_FITS)[rows], interactions=True)
     eta = task.objective.link_of(unseen)
@@ -278,14 +281,14 @@ def learn_tails(
 
     ends = []
     if options.features != []:
-        ends, eta = _correct_ends(options, part, eta, folds)
+        ends, eta = _correct_ends(options, part, eta, folds, cluster)
         names = ", ".join(_name_end(item) for item in ends)
         notes.append(f"Tails corrected: {names}." if ends else "No feature needed a correction.")
         if missed := set(options.features or []) - {item["feature"] for item in ends}:
             notes.append(f"No clear miss at either end of {', '.join(sorted(missed))}.")
     large = None
     if cap:
-        large = _load_large(part, eta, folds, cap, rows)
+        large = _load_large(part, eta, folds, cap, rows, cluster)
         by = ", ".join(item["axis"][0] for item in large["groups"])
         notes.append(
             f"The loading for larger losses {f'differs by {by}' if by else 'is the same for all'}."
@@ -299,7 +302,7 @@ def learn_tails(
 
 
 def _correct_ends(
-    options: Options, task: Task, eta: np.ndarray, folds: np.ndarray
+    options: Options, task: Task, eta: np.ndarray, folds: np.ndarray, cluster: np.ndarray | None
 ) -> tuple[list[dict[str, Any]], np.ndarray]:
     """The strongest correction is added first, and the rest are tested on what is left."""
     numeric, tails = task.inputs.numeric, []
@@ -314,7 +317,7 @@ def _correct_ends(
                         if wanted[method] not in tails:  # with one stretch, they are the same
                             tails.append(wanted[method])
     axes = _group_axes(task)
-    search = _Search(task, eta, folds)
+    search = _Search(task, eta, folds, cluster)
     alone = [(tail, None) for tail in tails]
     grouped = [(tail, name) for tail in tails for name in axes if name != tail.feature]
     limits = {None: _limit(len(alone) * 2)} | dict.fromkeys(axes, _limit(len(grouped) * 2))
@@ -348,7 +351,12 @@ def _correct_ends(
 
 
 def _load_large(
-    task: Task, eta: np.ndarray, folds: np.ndarray, cap: Cap, rows: np.ndarray
+    task: Task,
+    eta: np.ndarray,
+    folds: np.ndarray,
+    cap: Cap,
+    rows: np.ndarray,
+    cluster: np.ndarray | None,
 ) -> dict[str, Any]:
     """How often losses go past the cap in each group, against what capped losses suggest."""
     over = cap.over[rows].astype(float)
@@ -358,7 +366,7 @@ def _load_large(
         task, objective=Objective.named("poisson"), target=over / expected, weight=expected
     )
     axes = _group_axes(task)
-    search = _Search(counts, np.zeros(len(over)), folds, spread=1.0)
+    search = _Search(counts, np.zeros(len(over)), folds, cluster, spread=1.0)
     left, found, limit = list(axes), [], _limit(len(axes))
     all_rows = np.arange(len(over))
     while left and len(found) < MOST_KEPT:
@@ -497,7 +505,8 @@ def _name_large(large: dict[str, Any]) -> str:
 class _Tested:
     """``gain`` is the share of deviance removed on rows left out, and ``eta`` what they become.
 
-    ``z`` asks if the errors of rows left out lie the way that the others said they would.
+    ``z`` asks if the errors of rows left out lie the way that the others said they would. One
+    customer's rows count as one, because their errors go together.
     """
 
     gain: float
@@ -509,9 +518,14 @@ class _Search:
     """Tests columns as a correction to a linear predictor, and adds those worth having."""
 
     def __init__(
-        self, task: Task, eta: np.ndarray, folds: np.ndarray, spread: float | None = None
+        self,
+        task: Task,
+        eta: np.ndarray,
+        folds: np.ndarray,
+        cluster: np.ndarray | None,
+        spread: float | None = None,
     ) -> None:
-        self.task, self.eta, self.folds = task, eta.copy(), folds
+        self.task, self.eta, self.folds, self.cluster = task, eta.copy(), folds, cluster
         self._dispersion = dispersion(task) if spread is None else spread
         self._baseline = _losses(task, np.full(len(eta), _average(task))).sum()
 
@@ -539,6 +553,8 @@ class _Search:
         back = task.objective.inverse_link
         gain = (_losses(task, back(before)) - _losses(task, back(after))).sum()
         pull = (after - before) * working(task, before)[0]
+        if self.cluster is not None:
+            pull = np.bincount(self.cluster[rows], pull)
         spread = np.sqrt(pull @ pull)
         z = float(pull.sum() / spread) if spread > 0 else 0.0
         return _Tested(float(gain / self._baseline), z, after)

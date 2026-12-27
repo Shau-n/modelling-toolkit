@@ -66,6 +66,24 @@ def test_corrects_nothing_when_nothing_is_wrong(seed):
     assert "No feature needed a correction." in model.meta["notes"]
 
 
+def test_rows_of_one_customer_do_not_look_like_a_tail():
+    """Each customer's five rows share luck that no feature explains, so they are one result."""
+    found = {None: 0, "customer": 0}
+    for seed in range(6):
+        rng, each = np.random.default_rng(seed), np.repeat(np.arange(1200), 5)
+        hidden, frame = rng.gamma(1, 1, 1200)[each], simulate(1200, bias=0, seed=seed)[0][each]
+        mean = np.exp(0.004 * frame["insured"].to_numpy()) * hidden
+        frame = frame.with_columns(y=pl.Series(rng.poisson(mean)), customer=pl.Series(each))
+        for group in found:
+            data = LoadData(
+                frame.drop("exposure"), "y", keep=COLUMNS, group=group,
+                exclude=[] if group else ["customer"],
+            )  # fmt: skip
+            model = FitModel(data, "glm", params={"tails": "features"})
+            found[group] += model.meta["tails"] is not None
+    assert found["customer"] <= 1 < found[None]
+
+
 @pytest.mark.parametrize("engine", EXAMPLES)
 def test_every_engine_can_have_tails(engine, tmp_path):
     train, test, _ = SplitData(load(simulate(3000, bias=2)[0]))
