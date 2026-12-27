@@ -84,13 +84,17 @@ Imports go one way. The last column says which folders each one uses, besides `c
 | `data/derive.py` | `Dataset.with_frame` | |
 | `data/profile.py` | Facts about each column, for the first look at a file | |
 | `data/summaries.py`, `plots.py` | Charts of a dataset, and the tables behind them | |
-| **`models/`** | **Fitting, every engine, and what `+` adds to them** | `data` |
+| **`transforms/`** | **Moving values to another scale and back** | `core` |
+| `transforms/ways.py` | Each transform: what it learns, there and back | |
+| `transforms/fit.py`, `plot.py` | `FitTransform`, the `Transform` it returns, and the charts | |
+| **`models/`** | **Fitting, every engine, and what `+` adds to them** | `data`, `transforms` |
 | `models/objectives.py` | Target distributions, their deviance, and how one is inferred | |
 | `models/encoding.py` | What is learned about features, and matching new data to it | |
 | `models/features.py` | Features made from other columns: their names, what they learn, and rebuilding them | |
 | `models/feature_search.py` | What `+ features` does: finding the ones an engine needs | |
 | `models/engines/` | `Engine`, the interface for modelling libraries, and every engine, one to a file | |
 | `models/private.py` | Engines kept outside the toolkit, and noticing when they are edited | |
+| `models/links.py`, `link_search.py`, `link_plots.py` | The links a GLM can use, `CompareLinks` and its charts | |
 | `models/interactions.py` | What `+ interactions` does: the search for pairs, and their effects | |
 | `models/corrections.py` | Adds interactions to every engine that does not handle them itself | |
 | `models/monotone.py` | Holding features to one direction: reading the option, and trying the finished model | |
@@ -155,6 +159,12 @@ Imports go one way. The last column says which folders each one uses, besides `c
 | `severity/estimate.py` | Fitting them with limits and deductibles, and the draws behind each range | |
 | `severity/checks.py` | How well the curve fits, and where large claims start, for the charts | |
 | `severity/fit.py`, `plot.py` | `FitSeverity`, the `Severity` it returns, and the charts | |
+| **`dependence/`** | **Copulas, and totals of several risks** | `core` |
+| `dependence/pairs.py` | The copulas for two columns, with ranges for zeros and limits | |
+| `dependence/vine.py` | Copulas for any number of columns, built from pairs | |
+| `dependence/margins.py` | Ranks, and the way back from shares to amounts | |
+| `dependence/tails.py` | How often two columns are extreme together, against chance | |
+| `dependence/fit.py`, `combine.py`, `plot.py` | `FitCopula`, `CombineRisks`, what they return, and the charts | |
 | **`ruin/`** | **Capital and the chance of ruin** | `core`, `severity` |
 | `ruin/methods.py` | The calculation on a grid, by a date and for ever | |
 | `ruin/estimate.py`, `plot.py` | `EstimateRuin`, the `Ruin` it returns, and the charts | |

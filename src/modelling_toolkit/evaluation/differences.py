@@ -24,9 +24,9 @@ def rate_range(
     It stays inside what the target allows. A rate that cannot be negative takes the exact range of
     a Poisson count with the same relative error, and a share takes Wilson's.
     """
-    if objective.link == "identity":
+    if objective.usual_link == "identity":
         return (rate - _Z * error, rate + _Z * error) if np.isfinite(error) else (None, None)
-    if objective.link == "logit":
+    if objective.usual_link == "logit":
         # ``exposure`` is the number of rows here.
         count = rate * (1 - rate) / error**2 if error > 0 else exposure
         if count <= 0:

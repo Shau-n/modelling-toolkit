@@ -30,6 +30,7 @@ from modelling_toolkit.models.engines import (
 )
 from modelling_toolkit.models.feature_search import find_features
 from modelling_toolkit.models.features import Feature, as_column, parse
+from modelling_toolkit.models.links import LINK_ALONE
 from modelling_toolkit.models.metrics import summarise
 from modelling_toolkit.models.model import CODE, Model
 from modelling_toolkit.models.monotone import (
@@ -104,10 +105,11 @@ def FitModel(
             inferred from the target.
         tweedie_power: the variance power of a tweedie objective.
         params: which columns to use, with ``{"without": "Region"}`` or ``{"only": ["DrivAge"]}``,
-            and settings passed to the library, over the defaults. "glm" and "iblm" also
-            take ``prior_sd``, and those and "gam" take ``knot_quantiles``. Most others average
-            ``fits`` models, 5 by default. For boosting, ``n_estimators`` turns off early stopping
-            and averaging. All take
+            and settings passed to the library, over the defaults. "glm" takes ``link``: "log",
+            "identity", "root" or a power, or "logit", "probit" or "cloglog" for a yes or no
+            (docs/transforms.md). "glm" and "iblm" also take ``prior_sd``, and those and "gam" take
+            ``knot_quantiles``. Most others average ``fits`` models, 5 by default. For boosting,
+            ``n_estimators`` turns off early stopping and averaging. All take
             ``features``: "auto", or a list of features to add, such as ``["income / debt"]``, and
             ``interactions``: "auto", or a list of pairs of features. ``spatial`` is "auto",
             "thin plate", "kriging", or a dictionary (docs/spatial.md). ``tails`` is "auto",
@@ -254,6 +256,13 @@ def fit_dataset(
     mean = float(np.average(rate, weights=weight))
 
     params = dict(params)
+    objective = objective.with_link(params.pop("link", None))
+    if objective.chosen_link is not None:
+        others = ("interactions", "monotone", "spatial", "tails")
+        if any(params.get(name) not in (None, False, {}) for name in others):
+            raise ValueError(LINK_ALONE)
+        if objective.per_unit and mean <= 0:
+            raise ValueError("The average must be above 0 for this link.")
     columns = choose_columns(train, params)
     directions = read_directions(params.get("monotone"))
     check_types(directions, frame)
@@ -365,7 +374,8 @@ def fit_dataset(
     expected = expected * scale
     # Make total expected equal total actual on the training data.
     balance = 1.0
-    if objective.link == "log" and not wrapper.matches_total:
+    adds_up = objective.link == "log" or (objective.per_unit and objective.chosen_link)
+    if adds_up and not wrapper.matches_total and mean > 0:
         balance = mean / float(np.average(expected, weights=weight))
 
     meta = {
@@ -373,6 +383,7 @@ def fit_dataset(
         "system": this_system(),
         "objective": objective.name,
         "power": objective.power,
+        "link": objective.chosen_link,
         "target": target_name,
         "positive_class": positive,
         "exposure": exposure_name,
@@ -430,7 +441,8 @@ def _add_features(
 ) -> tuple[list[Feature], pl.DataFrame]:
     """Find or read the features, learn them, and add them to the training rows."""
     if wanted == "auto":
-        chosen = find_features(engine, task, frame, rate, folds)
+        usual = replace(task, objective=task.objective.with_link(None))
+        chosen = find_features(engine, usual, frame, rate, folds)
     elif isinstance(wanted, str):
         raise ValueError(f"features must be 'auto' or a list of names, not {wanted!r}.")
     else:

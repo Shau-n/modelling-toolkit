@@ -135,6 +135,10 @@ class Severity:
             raise ValueError(f"level must be between 0 and 1.{hint}")
         return float(self._curve.quantile([level])[0, 0] * self._size)
 
+    def quantiles(self, levels: Sequence[float] | np.ndarray) -> np.ndarray:
+        """``quantile`` for many levels at once, such as random numbers to simulate claims from."""
+        return self._curve.quantile(np.asarray(levels, dtype=float))[0] * self._size
+
     def limited_mean(self, limit: float | None = None) -> float:
         """The average claim when each is cut off at ``limit``, or without a limit."""
         amount = np.inf if limit is None else limit / self._size

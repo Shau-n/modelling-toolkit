@@ -18,6 +18,7 @@ import polars as pl
 
 from modelling_toolkit.data.clean import as_text, tidy_values
 from modelling_toolkit.models.encoding import as_float
+from modelling_toolkit.transforms.ways import Learned
 
 ARITHMETIC = {
     " / ": operator.truediv,
@@ -25,12 +26,22 @@ ARITHMETIC = {
     " + ": operator.add,
     " * ": operator.mul,
 }
+# How each transform of one column is written, and its name in ``transforms/ways.py``
+TRANSFORMS = {
+    "log of ": "log",
+    "root of ": "root",
+    "arcsinh of ": "arcsinh",
+    "box-cox of ": "box-cox",
+    "yeo-johnson of ": "yeo-johnson",
+    "normal score of ": "normal",
+}
 RELATIVE = " relative to "
 AVERAGE = "average target by "
 AND = " and "
 WAYS = (
     "'a / b' (or -, +, *), 'a relative to b' for a number against its average in each group of b, "
-    "and 'average target by a and b'"
+    "'log of a' (or root, arcsinh, box-cox, yeo-johnson or normal score), and 'average target by a "
+    "and b'"
 )
 _SEPARATOR = "\x1f"
 _GAP = "(missing)"
@@ -50,6 +61,8 @@ class Feature:
     def name(self) -> str:
         if self.kind == AVERAGE:
             return AVERAGE + AND.join(self.columns)
+        if self.kind in TRANSFORMS:
+            return self.kind + self.columns[0]
         return self.kind.join(self.columns)
 
     def learn(self, frame: pl.DataFrame, target: np.ndarray, weight: np.ndarray) -> Feature:
@@ -61,6 +74,8 @@ class Feature:
             )
         elif self.kind == AVERAGE:
             learned = _target_averages(_keys(frame, self.columns), target, weight)
+        elif self.kind in TRANSFORMS:
+            learned = Learned.of(TRANSFORMS[self.kind], _number(frame, self.columns[0])).learned
         return Feature(self.kind, self.columns, learned)
 
     def build(self, frame: pl.DataFrame) -> np.ndarray:
@@ -68,6 +83,8 @@ class Feature:
         if self.kind == AVERAGE:
             return _look_up(_keys(frame, self.columns), self.learned)
         first = _number(frame, self.columns[0])
+        if self.kind in TRANSFORMS:
+            return Learned(TRANSFORMS[self.kind], self.learned).forward(first)
         with np.errstate(all="ignore"):
             if self.kind == RELATIVE:
                 usual = _look_up(_keys(frame, self.columns[1:]), self.learned)
@@ -113,6 +130,9 @@ def parse(name: str, columns: Iterable[str]) -> Feature:
                 parts = [AND.join(words[a:b]) for a, b in itertools.pairwise(edges)]
                 if known.issuperset(parts):
                     return Feature(AVERAGE, tuple(parts))
+    for kind in TRANSFORMS:
+        if name.startswith(kind) and name.removeprefix(kind) in known:
+            return Feature(kind, (name.removeprefix(kind),))
     for kind in (RELATIVE, *ARITHMETIC):
         words = name.split(kind)
         for cut in range(1, len(words)):

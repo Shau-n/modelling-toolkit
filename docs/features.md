@@ -35,8 +35,9 @@ model = FitModel(train, "glm", params={"features": ["power / weight", "bmi relat
 ```
 
 `average target by a` works with any number of columns. Only columns that the model may use are
-accepted, so an excluded column cannot come back this way. For anything else, such as `log(a)` or a
-flag, [add the column yourself](data.md#adding-your-own-features).
+accepted, so an excluded column cannot come back this way. `log of a` and other
+[transforms](transforms.md#transforms-as-features) work too. For anything else, such as a flag, [add the column
+yourself](data.md#adding-your-own-features).
 
 ## When it helps
 

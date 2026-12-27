@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 import polars as pl
 
 from modelling_toolkit.core.checks import did_you_mean
+from modelling_toolkit.models.links import make_link, read_link
 
 NAMES = ("poisson", "gamma", "tweedie", "gaussian", "binary")
 _POWERS = {"gaussian": 0.0, "poisson": 1.0, "gamma": 2.0}
@@ -21,10 +22,14 @@ _EVEN_SHARE = 0.1  # the rarest class is at least this share of the most common
 
 @dataclass(frozen=True)
 class Objective:
-    """A target distribution. ``power`` relates its variance to its mean (none for binary)."""
+    """A target distribution. ``power`` relates its variance to its mean (none for binary).
+
+    ``chosen_link`` is a link other than the usual one: a name, or a power of the mean.
+    """
 
     name: str
     power: float | None
+    chosen_link: str | float | None = None
 
     @classmethod
     def named(cls, name: str, tweedie_power: float = 1.5) -> Objective:
@@ -35,9 +40,26 @@ class Objective:
             raise ValueError("tweedie_power must be between 1 and 2.")
         return cls(name, tweedie_power if name == "tweedie" else _POWERS.get(name))
 
+    def with_link(self, link: str | float | None) -> Objective:
+        """The same distribution with another link, or None for the usual one."""
+        chosen = None if link is None else read_link(link, self.name == "binary")
+        return replace(self, chosen_link=None if chosen == self.usual_link else chosen)
+
     @property
-    def link(self) -> str:
+    def usual_link(self) -> str:
         return {"gaussian": "identity", "binary": "logit"}.get(self.name, "log")
+
+    @property
+    def link(self) -> str | float:
+        return self.usual_link if self.chosen_link is None else self.chosen_link
+
+    @property
+    def effect_link(self) -> str:
+        """The scale that effects are shown on: relativities, odds or amounts.
+
+        On any other link, the effect of a feature depends on the others, so it has no one size.
+        """
+        return self.link if self.link in ("identity", "log", "logit") else self.usual_link
 
     @property
     def per_unit(self) -> bool:
@@ -45,12 +67,16 @@ class Objective:
         return self.name != "binary"
 
     def inverse_link(self, eta: np.ndarray) -> np.ndarray:
+        if self.chosen_link is not None:
+            return make_link(self.chosen_link).inverse(eta)
         if self.link == "log":
             return np.exp(eta)
         return 1 / (1 + np.exp(-eta)) if self.link == "logit" else eta
 
     def link_of(self, mean: np.ndarray) -> np.ndarray:
         """The linear predictor for a mean, which is kept off the ends of its range."""
+        if self.chosen_link is not None:
+            return make_link(self.chosen_link).of(mean)
         if self.link == "log":
             return np.log(np.maximum(mean, 1e-12))
         if self.link == "logit":
