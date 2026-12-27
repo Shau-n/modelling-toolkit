@@ -156,7 +156,7 @@ def smooth(ratio):
 
 
 def fading(ratio):
-    return 1 + (ratio - 1) * math.exp(-0.5 * ((ratio - 1) / 0.2) ** 2)
+    return 1 + (ratio - 1) / (1 + ((ratio - 1) / 0.25) ** 4)
 
 
 def late(ratio):

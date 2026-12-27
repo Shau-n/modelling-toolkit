@@ -190,8 +190,8 @@ def smooth(ratio):
 
 
 def fading(ratio):
-    """Gaussian dampening: small corrections pass, and large ones are ignored."""
-    return 1 + (ratio - 1) * math.exp(-0.5 * ((ratio - 1) / 0.2) ** 2)
+    """Small corrections pass, and large ones are ignored."""
+    return 1 + (ratio - 1) / (1 + ((ratio - 1) / 0.25) ** 4)
 
 
 @pytest.mark.parametrize("kind", NAMES)
@@ -228,7 +228,7 @@ def test_a_limit_function_is_saved_and_cached_as_numbers(tmp_path):
     assert LoadModel(path).predict(test).equals(model.predict(test))
     EvaluateModel(model, test).save_record(tmp_path / "record.md")
     record = (tmp_path / "record.md").read_text(encoding="utf-8")
-    assert "fading that takes 0.5 to 0.978" in record
+    assert "fading that takes 0.5 to 0.971" in record
 
     def fingerprint(limit):
         params = {**FEW, "limit": limit}
