@@ -24,6 +24,7 @@ _GOLDEN = (5**0.5 - 1) / 2
 # Rows with the same features are taken for repeats of one risk if at least this share of all
 # combinations is distinct. With few or broad features, they are only alike.
 _LEAST_DISTINCT = 0.5
+_LEAST_REPEATED = 0.01  # with fewer rows like another, results hardly depend on where they go
 _LARGEST_REPEAT = 0.05  # a larger share of rows in one combination could not be shared out
 
 
@@ -173,8 +174,8 @@ def choose_method(frame: pl.DataFrame, data: Dataset, method: str) -> _Plan:
 def find_repeats(frame: pl.DataFrame, features: list[str]) -> np.ndarray | None:
     """Number each combination of features in order of appearance, if some are repeated.
 
-    None if there is nothing to keep together: no two rows are the same, or the features are so few
-    or so broad that many different risks share a combination.
+    None if there is nothing to keep together: hardly any two rows are the same, or the features are
+    so few or so broad that many different risks share a combination.
     """
     used = [name for name in features if not frame.schema[name].is_nested()]
     if not used or not frame.height:
@@ -182,9 +183,12 @@ def find_repeats(frame: pl.DataFrame, features: list[str]) -> np.ndarray | None:
     _, first, number = np.unique(
         frame.select(used).hash_rows().to_numpy(), return_index=True, return_inverse=True
     )
-    if len(first) == frame.height or len(first) < _LEAST_DISTINCT * frame.height:
-        return None
-    if np.bincount(number).max() > max(_LARGEST_REPEAT * frame.height, 2):
+    alike = np.bincount(number)
+    if (
+        len(first) < _LEAST_DISTINCT * frame.height
+        or alike[alike > 1].sum() < max(_LEAST_REPEATED * frame.height, 2)
+        or alike.max() > max(_LARGEST_REPEAT * frame.height, 2)
+    ):
         return None
     order = np.empty(len(first), dtype=int)
     order[np.argsort(first)] = np.arange(len(first))

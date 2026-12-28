@@ -177,9 +177,11 @@ def test_repeated_rows_are_split_up_on_request_or_with_broad_features(repeats, c
     assert "same features" not in capsys.readouterr().out
     assert find_repeats(repeats, ["z"]) is None, "many risks share a value of one broad feature"
     assert find_repeats(repeats.unique("risk"), ["x"]) is None, "nothing is repeated"
+    few = pl.concat([repeats.unique("risk"), repeats.unique("risk")[:5]])
+    assert find_repeats(few, ["x"]) is None, "10 rows in 2,005 are too few to matter"
 
 
 def test_one_combination_on_many_rows_does_not_unbalance_the_split():
     x = [0.0] * 100 + [float(i) for i in range(1, 901)]
     assert find_repeats(pl.DataFrame({"x": x}), ["x"]) is None
-    assert find_repeats(pl.DataFrame({"x": x[95:]}), ["x"]).tolist()[:6] == [0, 0, 0, 0, 0, 1]
+    assert find_repeats(pl.DataFrame({"x": x[80:]}), ["x"]).tolist()[18:22] == [0, 0, 1, 2]
