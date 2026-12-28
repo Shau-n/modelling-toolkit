@@ -7,6 +7,9 @@ rewrites the results and prints a summary for the pull request.
 XGBoost shuffles with the C++ standard library, so the same seed samples differently on Windows and
 Linux, and results differ far beyond rounding. The approved ones come from Linux. Elsewhere, only
 the GLM is compared in full. Other engines are compared on their data, features and settings.
+
+EBM adds numbers in a different order on processors with AVX-512 instructions. The rounding then
+differs, which can change a close choice between two splits. All fits here use AVX2 instead.
 """
 
 from __future__ import annotations
@@ -21,6 +24,8 @@ from typing import Any
 
 import numpy as np
 import polars as pl
+from interpret import develop
+from interpret.utils._native import Native
 
 from engine_examples import EXAMPLES
 from modelling_toolkit import (
@@ -131,7 +136,12 @@ def fit(name: str) -> dict[str, Any]:
     """The results of one model, from raw data to its evaluation on the test set."""
     case, engine = name.split(", ")
     train, test, _ = SplitData(CleanData(CASES[case]()))
-    model = FitModel(train, engine)
+    usual = develop.get_option("acceleration")
+    develop.set_option("acceleration", Native.AccelerationFlags_AVX2)
+    try:
+        model = FitModel(train, engine)
+    finally:
+        develop.set_option("acceleration", usual)
     evaluation = EvaluateModel(model, test)
     rates = model.predict(test, per_unit=True)
     return {

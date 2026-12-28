@@ -174,7 +174,8 @@ def _next_steps(build: Build) -> list[str]:
     )
     steps.append(
         "When you have finished choosing, check it once on the holdout: "
-        "EvaluateModel(build.model, build.holdout, final=True)."
+        "EvaluateModel(build.model, build.holdout, final=True). Then fit it on all the data for "
+        "use: build.model.refit(build.data)."
     )
     return steps
 

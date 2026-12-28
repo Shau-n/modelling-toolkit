@@ -61,8 +61,8 @@
   "misread": [],
   "objective": "binary",
   "scores": {
-   "glm": 0.9041,
-   "xgboost": 0.8809
+   "glm": 0.8388,
+   "xgboost": 0.8055
   }
  },
  "16": {
@@ -188,8 +188,8 @@
   "misread": [],
   "objective": "binary",
   "scores": {
-   "glm": 0.5863,
-   "xgboost": 0.877
+   "glm": 0.5366,
+   "xgboost": 0.8563
   }
  },
  "44": {
@@ -202,8 +202,8 @@
   "misread": [],
   "objective": "binary",
   "scores": {
-   "glm": 0.7634,
-   "xgboost": 0.8083
+   "glm": 0.7415,
+   "xgboost": 0.7928
   }
  },
  "46": {
@@ -327,8 +327,8 @@
   "misread": [],
   "objective": "binary",
   "scores": {
-   "glm": 0.3645,
-   "xgboost": 0.4394
+   "glm": 0.3671,
+   "xgboost": 0.4767
   }
  },
  "1050": {
@@ -341,8 +341,8 @@
   "misread": [],
   "objective": "binary",
   "scores": {
-   "glm": 0.2748,
-   "xgboost": 0.2597
+   "glm": 0.2193,
+   "xgboost": 0.2392
   }
  },
  "1053": {
@@ -355,8 +355,8 @@
   "misread": [],
   "objective": "binary",
   "scores": {
-   "glm": 0.0943,
-   "xgboost": 0.1213
+   "glm": 0.095,
+   "xgboost": 0.1097
   }
  },
  "1063": {
@@ -397,8 +397,8 @@
   "misread": [],
   "objective": "binary",
   "scores": {
-   "glm": 0.2467,
-   "xgboost": 0.2915
+   "glm": 0.3786,
+   "xgboost": 0.3389
   }
  },
  "1461": {
@@ -420,8 +420,8 @@
   "misread": [],
   "objective": "binary",
   "scores": {
-   "glm": 0.8398,
-   "xgboost": 0.9701
+   "glm": 0.8329,
+   "xgboost": 0.9847
   }
  },
  "1464": {
@@ -434,8 +434,8 @@
   "misread": [],
   "objective": "binary",
   "scores": {
-   "glm": 0.1102,
-   "xgboost": 0.0984
+   "glm": 0.149,
+   "xgboost": 0.108
   }
  },
  "1468": {
@@ -468,8 +468,8 @@
   "misread": [],
   "objective": "binary",
   "scores": {
-   "glm": 0.023,
-   "xgboost": 0.1002
+   "glm": 0.1349,
+   "xgboost": 0.1611
   }
  },
  "1485": {
@@ -589,8 +589,8 @@
   "misread": [],
   "objective": "binary",
   "scores": {
-   "glm": 0.7787,
-   "xgboost": 0.8892
+   "glm": 0.7901,
+   "xgboost": 0.8509
   }
  },
  "4538": {
@@ -897,8 +897,8 @@
   "misread": [],
   "objective": "gaussian",
   "scores": {
-   "glm": 0.8525,
-   "xgboost": 0.9482
+   "glm": 0.8582,
+   "xgboost": 0.9193
   }
  },
  "44960": {
@@ -927,8 +927,8 @@
   "misread": [],
   "objective": "tweedie",
   "scores": {
-   "glm": -0.2476,
-   "xgboost": -0.0279
+   "glm": -0.1001,
+   "xgboost": -0.0007
   }
  },
  "44963": {
@@ -1022,8 +1022,8 @@
   "misread": [],
   "objective": "gaussian",
   "scores": {
-   "glm": 0.6082,
-   "xgboost": 0.618
+   "glm": 0.5771,
+   "xgboost": 0.5473
   }
  },
  "44971": {
@@ -1233,8 +1233,8 @@
   "misread": [],
   "objective": "gamma",
   "scores": {
-   "glm": 0.8756,
-   "xgboost": 0.9346
+   "glm": 0.9696,
+   "xgboost": 0.987
   }
  },
  "44992": {

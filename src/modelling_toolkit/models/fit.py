@@ -17,7 +17,7 @@ from modelling_toolkit.core.cache import LIBRARIES, library_version, run_stage, 
 from modelling_toolkit.core.checks import expect_columns, expect_dataset
 from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.core.settings import announce, settings
-from modelling_toolkit.data.split import at_random, by_group, latest
+from modelling_toolkit.data.split import at_random, by_group, find_repeats, latest
 from modelling_toolkit.models.distribution import Distribution, learn_distribution
 from modelling_toolkit.models.encoding import encode, learn_encoding
 from modelling_toolkit.models.engines import (
@@ -63,6 +63,7 @@ from modelling_toolkit.models.tails import (
     predict_corrected,
     settle,
 )
+from modelling_toolkit.models.words import find_text
 
 VALIDATION_FOLDS = 5
 SPREAD_FOLDS = 5
@@ -273,6 +274,7 @@ def fit_dataset(
         if objective.per_unit and mean <= 0:
             raise ValueError("The average must be above 0 for this link.")
     columns = choose_columns(train, params)
+    texts = find_text(train, frame, params) if params.get("features") else []
     directions = read_directions(params.get("monotone"))
     check_types(directions, frame)
     tuned = None
@@ -306,7 +308,7 @@ def fit_dataset(
     added: list[Feature] = []
     if wanted:
         folds = partial(_feature_folds, train, frame, seed)
-        added, wider = _add_features(wanted, engine, task, frame, columns, rate, folds)
+        added, wider = _add_features(wanted, engine, task, frame, columns, rate, folds, texts)
         check_parts(directions, {feature.name: feature.columns for feature in added})
         names = [feature.name for feature in added]
         encoding, extra = learn_encoding(wider, [*columns, *names])
@@ -447,33 +449,45 @@ def _add_features(
     columns: list[str],
     rate: np.ndarray,
     folds: Callable[[int], np.ndarray],
+    texts: list[str],
 ) -> tuple[list[Feature], pl.DataFrame]:
     """Find or read the features, learn them, and add them to the training rows."""
+    usual = replace(task, objective=task.objective.with_link(None))
     if wanted == "auto":
-        usual = replace(task, objective=task.objective.with_link(None))
-        chosen = find_features(engine, usual, frame, rate, folds)
+        chosen = find_features(engine, usual, frame, rate, folds, texts)
     elif isinstance(wanted, str):
         raise ValueError(f"features must be 'auto' or a list of names, not {wanted!r}.")
     else:
-        chosen = [parse(name, columns) for name in dict.fromkeys(wanted)]
-    learned = [feature.learn(frame, rate, task.weight) for feature in chosen]
+        chosen = [parse(name, columns, texts) for name in dict.fromkeys(wanted)]
+    learned = [feature.learn(frame, rate, task.weight, usual.objective) for feature in chosen]
     unseen = folds(FEATURE_FOLDS)
     values = [
-        as_column(feature.name, feature.build_unseen(frame, rate, task.weight, unseen))
+        as_column(
+            feature.name,
+            feature.build_unseen(frame, rate, task.weight, unseen, usual.objective),
+        )
         for feature in chosen
     ]
     return learned, frame.with_columns(values)
 
 
 def _feature_folds(train: Dataset, frame: pl.DataFrame, seed: int, count: int) -> np.ndarray:
-    """Folds for learning features from the target. A customer's rows stay together."""
+    """Folds for learning features from the target. A customer's rows, or repeats, stay together."""
     cuts = tuple(np.arange(1, count) / count)
     seed += _FEATURE_SEED_OFFSET
     if train.roles.group is not None:
         folds = by_group(frame[train.roles.group], cuts, seed).astype(int)
         if len(np.unique(folds)) == count:
             return folds
-    return at_random(frame.height, frame[train.roles.target], cuts, seed).astype(int)
+    return _at_random(train, frame, cuts, seed).astype(int)
+
+
+def _at_random(
+    train: Dataset, frame: pl.DataFrame, cuts: tuple[float, ...], seed: int
+) -> np.ndarray:
+    """Random parts that keep rows with the same features together, as ``SplitData`` does."""
+    repeats = find_repeats(frame, [name for name in train.features if name in frame.columns])
+    return at_random(frame.height, frame[train.roles.target], cuts, seed, repeats=repeats)
 
 
 def _scale(objective: Objective, rate: np.ndarray, weight: np.ndarray) -> float:
@@ -501,4 +515,4 @@ def validation_rows(train: Dataset, frame: pl.DataFrame, seed: int, fold: int = 
         rows = by_group(frame[group], cuts, seed) == fold
         if 0 < rows.sum() < len(rows):
             return rows
-    return at_random(frame.height, frame[train.roles.target], cuts, seed) == fold
+    return _at_random(train, frame, cuts, seed) == fold

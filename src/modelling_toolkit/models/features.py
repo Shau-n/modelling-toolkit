@@ -18,6 +18,8 @@ import polars as pl
 
 from modelling_toolkit.data.clean import as_text, tidy_values
 from modelling_toolkit.models.encoding import as_float
+from modelling_toolkit.models.objectives import Objective
+from modelling_toolkit.models.words import add_up, learn_words, read_text
 from modelling_toolkit.transforms.ways import Learned
 
 ARITHMETIC = {
@@ -37,11 +39,12 @@ TRANSFORMS = {
 }
 RELATIVE = " relative to "
 AVERAGE = "average target by "
+WORDS = "words of "
 AND = " and "
 WAYS = (
     "'a / b' (or -, +, *), 'a relative to b' for a number against its average in each group of b, "
-    "'log of a' (or root, arcsinh, box-cox, yeo-johnson or normal score), and 'average target by a "
-    "and b'"
+    "'log of a' (or root, arcsinh, box-cox, yeo-johnson or normal score), 'words of a' for free "
+    "text, and 'average target by a and b'"
 )
 _SEPARATOR = "\x1f"
 _GAP = "(missing)"
@@ -61,11 +64,17 @@ class Feature:
     def name(self) -> str:
         if self.kind == AVERAGE:
             return AVERAGE + AND.join(self.columns)
-        if self.kind in TRANSFORMS:
+        if self.kind in TRANSFORMS or self.kind == WORDS:
             return self.kind + self.columns[0]
         return self.kind.join(self.columns)
 
-    def learn(self, frame: pl.DataFrame, target: np.ndarray, weight: np.ndarray) -> Feature:
+    @property
+    def uses_target(self) -> bool:
+        return self.kind in (AVERAGE, WORDS)
+
+    def learn(
+        self, frame: pl.DataFrame, target: np.ndarray, weight: np.ndarray, objective: Objective
+    ) -> Feature:
         """Learn from training rows. ``target`` is per unit of ``weight``."""
         learned: dict[str, Any] = {}
         if self.kind == RELATIVE:
@@ -74,6 +83,9 @@ class Feature:
             )
         elif self.kind == AVERAGE:
             learned = _target_averages(_keys(frame, self.columns), target, weight)
+        elif self.kind == WORDS:
+            text = read_text(frame, self.columns[0])
+            learned = {"words": learn_words(text, target, weight, objective)}
         elif self.kind in TRANSFORMS:
             learned = Learned.of(TRANSFORMS[self.kind], _number(frame, self.columns[0])).learned
         return Feature(self.kind, self.columns, learned)
@@ -82,6 +94,8 @@ class Feature:
         """The feature for any rows, with NaN where it is unknown."""
         if self.kind == AVERAGE:
             return _look_up(_keys(frame, self.columns), self.learned)
+        if self.kind == WORDS:
+            return add_up(read_text(frame, self.columns[0]), self.learned["words"])
         first = _number(frame, self.columns[0])
         if self.kind in TRANSFORMS:
             return Learned(TRANSFORMS[self.kind], self.learned).forward(first)
@@ -94,21 +108,26 @@ class Feature:
         return np.where(np.isfinite(values), values, np.nan)
 
     def build_unseen(
-        self, frame: pl.DataFrame, target: np.ndarray, weight: np.ndarray, folds: np.ndarray
+        self,
+        frame: pl.DataFrame,
+        target: np.ndarray,
+        weight: np.ndarray,
+        folds: np.ndarray,
+        objective: Objective,
     ) -> np.ndarray:
         """The feature for training rows, where no row may see its own target.
 
-        Averages of the target come from the other folds. Other kinds do not use the target.
+        Whatever uses the target is learned from the other folds.
         """
-        if self.kind != AVERAGE:
-            return self.learn(frame, target, weight).build(frame)
-        keys = _keys(frame, self.columns)
-        values = np.empty(frame.height)
+        if not self.uses_target:
+            return self.learn(frame, target, weight, objective).build(frame)
+        frame = frame.select(name for name in self.columns if name in frame.columns)
+        values = np.empty(len(target))
         for fold in np.unique(folds):
             rows = folds == fold
-            others = pl.Series(~rows)
-            learned = _target_averages(keys.filter(others), target[~rows], weight[~rows])
-            values[rows] = _look_up(keys.filter(~others), learned)
+            others = frame.filter(pl.Series(~rows))
+            learned = self.learn(others, target[~rows], weight[~rows], objective)
+            values[rows] = learned.build(frame.filter(pl.Series(rows)))
         return values
 
     def to_dict(self) -> dict[str, Any]:
@@ -119,9 +138,14 @@ class Feature:
         return cls(saved["kind"], tuple(saved["columns"]), saved["learned"])
 
 
-def parse(name: str, columns: Iterable[str]) -> Feature:
-    """Read a feature's name. Columns whose own names contain an operator are understood."""
+def parse(name: str, columns: Iterable[str], texts: Iterable[str] = ()) -> Feature:
+    """Read a feature's name. Columns whose own names contain an operator are understood.
+
+    ``texts`` are columns that only ``words of`` may use.
+    """
     known = set(columns)
+    if name.startswith(WORDS) and name.removeprefix(WORDS) in known.union(texts):
+        return Feature(WORDS, (name.removeprefix(WORDS),))
     if name.startswith(AVERAGE):
         words = name.removeprefix(AVERAGE).split(AND)
         for size in range(1, len(words) + 1):
@@ -142,6 +166,7 @@ def parse(name: str, columns: Iterable[str]) -> Feature:
     raise ValueError(
         f"Cannot read the feature {name!r}. Write {WAYS}, using columns that the model may use: "
         f"{', '.join(sorted(known)[:20])}{', ...' if len(known) > 20 else ''}."
+        + (f" The words of these can be used too: {', '.join(sorted(texts))}." if texts else "")
     )
 
 
