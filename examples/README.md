@@ -12,7 +12,7 @@ uv run python examples/first_model.py
 ```
 
 Data is downloaded once to `audit/data/`, and charts go to `examples/output/`. Each takes about a minute
-or less the first time, except `motor_pricing.py`, which takes a few, and the notebook, which takes about 15. After that, results come from the cache.
+or less the first time, except `motor_pricing.py`, which takes a few, and the notebook, which takes about 25. After that, results come from the cache.
 
 ## Start here
 
