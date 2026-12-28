@@ -12,6 +12,7 @@ from modelling_toolkit.models.features import AVERAGE, RELATIVE, Feature, parse
 from modelling_toolkit.models.objectives import Objective
 
 ONES = np.ones
+GAUSSIAN = Objective.named("gaussian")
 
 
 @pytest.fixture
@@ -109,10 +110,10 @@ def test_training_rows_do_not_see_their_own_target():
     target = rng.normal(size=n)
     folds = np.arange(n) % 5
     feature = Feature(AVERAGE, ("id",))
-    before = feature.build_unseen(frame, target, ONES(n), folds)
+    before = feature.build_unseen(frame, target, ONES(n), folds, GAUSSIAN)
     assert abs(np.corrcoef(before, target)[0, 1]) < 0.1
     changed = np.where(folds == 0, 99.0, target)
-    after = feature.build_unseen(frame, changed, ONES(n), folds)
+    after = feature.build_unseen(frame, changed, ONES(n), folds, GAUSSIAN)
     assert (before[folds == 0] == after[folds == 0]).all()
 
 
@@ -120,9 +121,9 @@ def test_every_fold_learns_its_own_features(loans, monkeypatch):
     seen = []
     learn = Feature.learn
 
-    def spy(self, frame, target, weight):
+    def spy(self, frame, *others):
         seen.append(frame.height)
-        return learn(self, frame, target, weight)
+        return learn(self, frame, *others)
 
     monkeypatch.setattr(Feature, "learn", spy)
     train, _, _ = split(loans)
@@ -141,15 +142,18 @@ def test_thin_groups_move_to_the_average():
     keys = pl.DataFrame({"g": ["a"] * 500 + ["b"] * 500 + ["c"]})
     rng = np.random.default_rng(0)
     target = np.r_[rng.normal(0, 1, 500), rng.normal(1, 1, 500), 9.0]
-    groups = Feature(AVERAGE, ("g",)).learn(keys, target, ONES(1001)).learned["groups"]
+    learned = Feature(AVERAGE, ("g",)).learn(keys, target, ONES(1001), GAUSSIAN)
+    groups = learned.learned["groups"]
     assert groups["b"] == pytest.approx(target[500:1000].mean(), abs=0.02)
     assert groups["c"] < 5
 
 
 def test_relative_is_a_ratio_for_amounts_and_a_difference_otherwise():
     frame = pl.DataFrame({"g": ["a", "b"] * 500, "pay": [10.0, 20.0] * 500, "z": [-1.0, 1.0] * 500})
-    pay = Feature(RELATIVE, ("pay", "g")).learn(frame, ONES(1000), ONES(1000)).build(frame)
-    z = Feature(RELATIVE, ("z", "g")).learn(frame, ONES(1000), ONES(1000)).build(frame)
+    pay, z = (
+        Feature(RELATIVE, (name, "g")).learn(frame, ONES(1000), ONES(1000), GAUSSIAN).build(frame)
+        for name in ("pay", "z")
+    )
     assert pay == pytest.approx(1, abs=0.02)
     assert z == pytest.approx(0, abs=0.02)
 
@@ -206,7 +210,7 @@ def test_an_average_of_the_target_cannot_pass_by_having_seen_the_tested_rows():
         )  # fmt: skip
         folds = rng.permutation(3000) % 10
         values = Feature(AVERAGE, ("a", "b")).build_unseen(
-            pl.DataFrame({"a": a, "b": b}), task.target, task.weight, folds % 2
+            pl.DataFrame({"a": a, "b": b}), task.target, task.weight, folds % 2, GAUSSIAN
         )
         passed += feature_search._Errors(task, right, folds).gain(values, halves=True)[1] > 2
     assert passed <= 2

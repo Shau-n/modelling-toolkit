@@ -19,6 +19,23 @@
   and coarse types, not thresholds or fitted values.
 - **Fold hashes differ from split hashes.** With the same seed, every training customer would fall
   in the same few folds.
+- **Rows with the same features stay together,** in splits, folds and early stopping. On French motor claims, 38% of
+  policies have the same nine rating factors as another. With LightGBM and five folds, twice:
+
+  | Deviance explained | Folds at random | Repeats kept together |
+  | --- | --- | --- |
+  | Policies like another | 3.4%, 3.5% | 2.8%, 2.7% |
+  | The other policies | 7.8%, 7.8% | 7.8%, 7.8% |
+
+  So a fifth of what it seemed to explain on repeated policies came from having seen them, and
+  [another study](https://github.com/oladri-renuka/claims-glm-vs-nets) of this data found the lead over a GLM a third
+  too large. Other public sets were worse: on repeated rows, the share explained fell from 74% to 35% for white
+  wine and from 69% to 63% for proteins. Rows without a repeat scored the same either way.
+- **It is only done where a repeat is likely to be the same risk:** at least half of all combinations are
+  distinct, and none holds over 5% of rows. If the likeness is chance after all, nothing is lost. In 60 splits of
+  simulated policies, a GLM explained 2.0% either way. With under 1% of rows repeated, nothing changes.
+- **Figures measured before 28 December 2026** in these guides split repeated policies at random. On French
+  motor claims, they flatter boosting by 0.1 to 0.2 points of deviance explained.
 
 ## Charts
 
