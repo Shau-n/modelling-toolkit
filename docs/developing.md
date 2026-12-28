@@ -3,6 +3,8 @@
 > **Experimental, and mostly written by AI with limited human review.** Check anything you rely on. See the
 > [warning in the README](../README.md).
 
+This guide is for people who change or extend the toolkit. To use it, start with the [README](../README.md).
+
 ## Commands
 
 ```bash
@@ -11,7 +13,7 @@ uv run pytest -n auto  # or leave out -n for a few tests
 uv run ruff check . && uv run ruff format .
 ```
 
-`-n auto` runs tests side by side, about twice as fast. To run only the tests that your changes can affect,
+`-n auto` runs several tests at the same time, about twice as fast. To run only the tests that your changes can affect,
 committed or not, add `--since main`.
 
 **A pull request runs only the tests it can affect,** on Linux and Windows. A change to reserving runs the
@@ -37,8 +39,8 @@ prints a table of old and new results. Put it in the pull request with the reaso
 ## How it fits together
 
 Most public functions are a **stage**. A stage takes a `Dataset` and stores its result under a key made from everything
-that could change it. These are the ones that `BuildModel` calls in order. It adds only a summary in words, from
-`explain.py`, and a report, from `report.py`.
+that could change it. These are the ones that `BuildModel` calls in order. `BuildModel` itself adds only a summary in
+words, from `explain.py`, and a report, from `report.py`.
 
 ```
 file ──> LoadData ──> CleanData ──> SplitData ──> train ──> FitModel ──> Model
@@ -49,16 +51,19 @@ file ──> LoadData ──> CleanData ──> SplitData ──> train ──> 
 
 `EvaluateModel`, reserving and Markov chains are quick, so their results are not cached.
 
-A `Dataset` is a polars table with two additions: **roles** (target, exposure, time, group,
-excluded) and a **fingerprint**. A stage's fingerprint includes its input's fingerprint, so a
-change anywhere flows through to everything after it.
+A `Dataset` is a polars table with two additions:
+
+- **Roles** say what each column is for: target, exposure, time, group or excluded.
+- **A fingerprint** is a short code worked out from everything that made the data (a hash). A stage's fingerprint includes
+  its input's fingerprint, so a change at any step also changes every step after it.
 
 ## Folders and files
 
 <!-- Keep this table, with a row for each file. Shaun asked for it. Do not shorten it to folders, generate it, or
      replace it with a command. Update it when a file is added, moved or removed: tests/test_docs.py checks that. -->
 
-Imports go one way. The last column says which folders each one uses, besides `charts`, which they all do.
+Imports go one way, so two folders never import each other, except where the table says so. The last column says which
+folders each one uses, besides `charts`, which they all do.
 
 | Folder or file | Responsibility | Uses |
 | --- | --- | --- |
@@ -85,7 +90,7 @@ Imports go one way. The last column says which folders each one uses, besides `c
 | `data/profile.py` | Facts about each column, for the first look at a file | |
 | `data/summaries.py`, `plots.py` | Charts of a dataset, and the tables behind them | |
 | **`transforms/`** | **Moving values to another scale and back** | `core` |
-| `transforms/ways.py` | Each transform: what it learns, there and back | |
+| `transforms/ways.py` | Each transform: what it learns, how it changes values and how it changes them back | |
 | `transforms/fit.py`, `plot.py` | `FitTransform`, the `Transform` it returns, and the charts | |
 | **`models/`** | **Fitting, every engine, and what `+` adds to them** | `data`, `transforms` |
 | `models/objectives.py` | Target distributions, their deviance, and how one is inferred | |
@@ -98,10 +103,10 @@ Imports go one way. The last column says which folders each one uses, besides `c
 | `models/links.py`, `link_search.py`, `link_plots.py` | The links a GLM can use, `CompareLinks` and its charts | |
 | `models/interactions.py` | What `+ interactions` does: the search for pairs, and their effects | |
 | `models/corrections.py` | Adds interactions to every engine that does not handle them itself | |
-| `models/monotone.py` | Holding features to one direction: reading the option, and trying the finished model | |
+| `models/monotone.py` | Keeping the effect of a feature in one direction: reading the option, and testing the finished model | |
 | `models/projection.py` | Corrects engines that cannot keep a direction themselves | |
-| `models/combined.py`, `limits.py`, `parts.py` | Engines joined with `then` and `and`, how far a chain may move, and looking inside the result | |
-| `models/spatial.py` | What `+ spatial` does: a surface over latitude and longitude, for any engine | |
+| `models/combined.py`, `limits.py`, `parts.py` | Engines combined with `then` and `and`, how far a correction may go, and looking inside the result | |
+| `models/spatial.py` | What `+ spatial` does: a smooth effect of latitude and longitude, for any engine | |
 | `models/tails.py` | What `+ tails` does: corrections at the ends of features, for the largest losses and to the distribution, for any engine | |
 | `models/distribution.py` | How results are spread around a prediction, and the correction that `+ tails` learns | |
 | `models/tuning.py` | What `+ tuning` does: the search for settings, for any engine | |
@@ -116,7 +121,7 @@ Imports go one way. The last column says which folders each one uses, besides `c
 | `models/effects.py`, `places.py` | What each feature, or place, does to predictions | |
 | `models/plots.py`, `place_plots.py`, `tuning_plots.py` | Charts of a model | |
 | **`evaluation/`** | **Comparing and testing models, and their charts** | `models` |
-| `evaluation/compare.py` | `CompareModels`, its intervals and double lift | |
+| `evaluation/compare.py` | `CompareModels`, its ranges and double lift | |
 | `evaluation/evaluate.py` | `EvaluateModel`, its tables and the holdout log | |
 | `evaluation/drift.py` | `check_drift`: whether a model still works on a new period | |
 | `evaluation/coverage.py` | What `EvaluateModel` returns for quantiles | |
@@ -129,9 +134,9 @@ Imports go one way. The last column says which folders each one uses, besides `c
 | `report.py` | What `BuildModel` found as one web page | |
 | **`causal/`** | **Possible causes, and the effect of a change** | `models`, `data` |
 | `causal/encode.py` | Columns as numbers, and how they vary together in each half of the data | |
-| `causal/graph.py` | The search for a graph, and which of its arrows are settled | |
+| `causal/graph.py` | The search for a graph, and which of its arrows the data can decide | |
 | `causal/suggest.py` | `SuggestCauses`, and the `Causes` it returns | |
-| `causal/effect.py` | What to expect without a change, by three methods, and their intervals | |
+| `causal/effect.py` | What to expect without a change, by three methods, and their ranges | |
 | `causal/change.py` | `MeasureChange`, and the `ChangeEffect` it returns | |
 | `causal/plot.py` | Charts of causes and of a change | |
 | **`forecasting/`** | **Forecasts of a series** | `core`, and one helper from `models` |
@@ -155,7 +160,7 @@ Imports go one way. The last column says which folders each one uses, besides `c
 | `markov/fit.py` | `FitMarkov`, `MakeChain`, and the `MarkovChain` they return | |
 | `markov/effects.py` | A model for each move, through `FitModel` | |
 | `markov/forecast.py` | How many will be in each state, and the value of payments | |
-| `markov/checks.py` | Whether the chances depend on the past, and what happened against the chain | |
+| `markov/checks.py` | Whether the chances depend on the past, and how the chain compares with what happened | |
 | `markov/explain.py`, `plot.py` | A chain in words, and the charts | |
 | **`severity/`** | **Claim size curves** | `core` |
 | `severity/curves.py` | The severity curves and their tail: shares above, quantiles and limited means | |
@@ -165,8 +170,8 @@ Imports go one way. The last column says which folders each one uses, besides `c
 | **`dependence/`** | **Copulas, and totals of several risks** | `core` |
 | `dependence/pairs.py` | The copulas for two columns, with ranges for zeros and limits | |
 | `dependence/vine.py` | Copulas for any number of columns, built from pairs | |
-| `dependence/margins.py` | Ranks, and the way back from shares to amounts | |
-| `dependence/tails.py` | How often two columns are extreme together, against chance | |
+| `dependence/margins.py` | Ranks, and changing shares back to amounts | |
+| `dependence/tails.py` | How often two columns are extreme together, compared with chance | |
 | `dependence/fit.py`, `combine.py`, `plot.py` | `FitCopula`, `CombineRisks`, what they return, and the charts | |
 | **`ruin/`** | **Capital and the chance of ruin** | `core`, `severity` |
 | `ruin/methods.py` | The calculation on a grid, by a date and for ever | |
@@ -188,17 +193,17 @@ Imports go one way. The last column says which folders each one uses, besides `c
 1. **Nothing is learned before the split.** Loading and cleaning may only apply fixed rules.
    Medians, encodings and scalings belong to model fitting. The strength
    ranking in `SplitData` sees training rows only. The one check on all rows is for exact copies of
-   the target, which is a matter of fact and not an estimate.
-2. **Every inference is announced and can be overridden.** When the data cannot settle a question,
+   the target, which is a fact and not an estimate.
+2. **Every inference is announced and can be overridden.** When the data cannot answer a question,
    ask with a note that starts "Decision needed", and say which arguments answer it.
 3. **A mistake stops at once, and the message says what to do.** Use `core/checks.py` for wrong inputs and
    names. An option that would be ignored is a mistake too.
 4. **Everything that affects a result is in its key.** Pass new options to `run_stage` as inputs.
    Source code and library versions are included through its `code` and `libraries` arguments. Pass
    `per_system=True` if a library's random numbers differ between Windows and Linux.
-5. **Results are lazy.** A cache hit reads only a small JSON file. The table is read when
-   `Dataset.frame` is first used.
-6. **Damaged entries are rebuilt.** A hit checks the metadata and the size of the data file. Damage
+5. **Results are read only when needed.** Finding a saved result (a cache hit) reads only a small JSON file. The table
+   is read when `Dataset.frame` is first used.
+6. **Damaged saved results are rebuilt.** A cache hit checks the metadata and the size of the data file. Damage
    that keeps the size the same is only found on reading, which raises an error that says to use
    `force=True`.
 
@@ -208,10 +213,10 @@ Imports go one way. The last column says which folders each one uses, besides `c
 Use `typed=False` if the format stores plain text, and `library=` if a package other than polars
 does the parsing, so that upgrading it refreshes the cache.
 
-**A naming convention** (say, your own name for exposure): edit the patterns at the top of
+**A naming convention,** such as your own name for exposure: edit the patterns at the top of
 `data/roles.py`.
 
-**A modelling library:** it takes one file in `src/`, and tests point out the steps you miss.
+**A modelling library:** it takes one file in `src/`. Tests fail for most steps that you miss, and say which.
 
 1. Put a new file in `models/engines/`, with a subclass of `Engine` that has `libraries`, `settings`, `fit`
    and `predict` and is decorated with `@engine("name")`. It is found automatically. `xgb.py` is an example.
@@ -225,10 +230,9 @@ does the parsing, so that upgrading it refreshes the cache.
 6. Record its first results with `uv run python tests/reference_models.py --update`. On Linux,
    `uv run python tests/test_systems.py name` saves a small model for the check on Windows.
 
-`+ features` and `+ interactions` work with it straight away, and the tests try both on every engine. For
-`+ tuning`, list what to search in `tunable`.
-`Engine` lists the optional settings, such as cheaper extra fits for those searches (`quick`). An engine
-can also stay [outside the toolkit](engines.md).
+`+ features` and `+ interactions` work with it straight away, and the tests try both on every engine. For `+ tuning`,
+list what to search in `tunable`. `Engine` lists the optional settings, such as cheaper extra fits for those searches
+(`quick`). An engine can also stay [outside the toolkit](engines.md).
 
 **A kind of feature:** give it a name format and its arithmetic in `models/features.py`, then add it to
 `candidates` in `models/feature_search.py`. Whatever it learns must be JSON.
@@ -242,8 +246,8 @@ If it needs another library, list that in `LIBRARIES`.
 **An example:** add a file to `examples/` and a row to its README. Take public data from `example_data.py`,
 which checks that a download has not changed. All of them run once a week with the audit.
 
-**The tour:** `examples/toolkit_tour.ipynb` uses every public function, engine and chart, and a test fails when a new one is
-missing from it. Add it there, then run the whole notebook and save it with its results. Nothing runs it for you.
+**The tour:** `examples/toolkit_tour.ipynb` uses every public function, engine and chart, and a test fails when a new
+one is missing from it. Add it there, then run the whole notebook and save it with its results. Nothing runs it for you.
 
 **A guide:** see [below](#writing-the-guides).
 
@@ -251,13 +255,16 @@ missing from it. Add it there, then run the whole notebook and save it with its 
 
 - **Say each thing once,** in the place a reader would look first, and link to it from anywhere else. A test checks
   the links, and that options and methods in the examples exist.
-- **A guide is for using something.** Lead with the shortest working example. Give a figure only if it changes what the
+- **A guide is for using something.** Lead with the shortest working example. Give a number only if it changes what the
   reader should do. How it was measured, and what else was tried, goes in the file for its
   topic in [`design/`](design/).
+- **Write in plain language.** Put the most important information first. Use short sentences, everyday words and one term
+  for one idea, such as "range" and not sometimes "interval". Define a technical term where a reader first meets it.
 - **Charts are listed once,** in [the gallery](charts.md#every-chart-by-question). A guide only says how to read them.
 - **Split a guide** when it answers two questions that people ask at different times. Most are under 1,000 words.
 - **Keep the table of [folders and files](#folders-and-files)** above, with a row for each file, and the README's four
-  tables of guides by topic. Both are there on purpose. When you tidy the guides, update them and do not cut them.
+  tables of guides by topic. Both are there on purpose. When you tidy the guides, update them but do not remove or
+  shorten them.
 - **A new guide** needs a row in the README table for its topic, and the warning at the top of this one.
 
 ## Design choices

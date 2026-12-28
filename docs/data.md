@@ -3,8 +3,8 @@
 > **Experimental, and mostly written by AI with limited human review.** Check anything you rely on. See the
 > [warning in the README](../README.md).
 
-How the toolkit decides what each column is for, and how to change its mind. These options work in
-both `LoadData` and `BuildModel`.
+The toolkit decides what each column is for. This guide says how it decides, and how to change its decisions. The options
+work in both `LoadData` and `BuildModel`.
 
 ## Loading
 
@@ -14,13 +14,13 @@ and Stata files, install with `pip install -e ".[legacy]"`.
 | To | Use |
 | --- | --- |
 | Choose the exposure, date or customer column, or have none | `exposure="Years"`, `time=None`, `group="customer_id"` |
-| Leave a column out, or insist on it | `exclude="Cost"`, `keep="broker_id"` |
+| Leave a column out, or always use it | `exclude="Cost"`, `keep="broker_id"` |
 | Choose an Excel sheet, when it is not the first | `sheet="2024"` |
 | Treat other text as missing | `null_values=["n/a", "-1"]` |
 | Read 01/02/2024 as 2 January | `day_first=False` |
 
-**For claim severity,** use the total cost as the target and the claim count as the exposure:
-`LoadData(claims, target="Cost", exposure="Claims")`.
+**For claim severity** (the average cost of a claim), use the total cost as the target and the claim count as the
+exposure: `LoadData(claims, target="Cost", exposure="Claims")`.
 
 To see the result, use `data.profile` (one row for each column), `data.features` and `data.frame`.
 
@@ -28,23 +28,24 @@ To see the result, use `data.profile` (one row for each column), `data.features`
 
 - **Identifiers, near-unique text and columns with one value** are left out. They stay in the data. `+ features` can still
   use the [words in text](features.md#words-in-free-text).
-- **Exact copies of the target** are left out: recodings, strictly monotone transforms, and columns
-  that are empty or zero exactly when there was no event.
+- **Exact copies of the target** are left out. These are the same values under other names or on another scale that keeps
+  their order (strictly monotone), and columns that are empty or zero exactly when there was no event.
 
 You are asked, with "Decision needed", about two kinds of column:
 
-- **One that predicts the target very well alone** (association or AUC of 0.90 or more). It is
-  **used** until you answer. It may be a leak or an honest predictor, such as last year's premium.
-  Only you know whether it was available in time.
+- **One that predicts the target very well alone** (association or AUC of 0.90 or more). It is **used** until you
+  answer. Both measures are 1 for a perfect predictor. AUC (area under the curve) is the chance that a row with an event
+  ranks above a row without one. The column may be a leak, which is only known after the event, or a fair predictor,
+  such as last year's premium. Only you know whether it was available in time.
 - **An identifier with few values,** such as `broker_id`. It is **left out** until you answer. If you
   keep it, it is used as a category and never as a number.
 
-**A second date,** such as when a claim was reported, is used but pointed out. New rows have later dates
+**A second date,** such as when a claim was reported, is used, but a note tells you. New rows have later dates
 than any in training, so replace it with the days since the first date. In
 [`claim_triage.py`](../examples/claim_triage.py) that took predictions from 17% too low to within 1%.
 
-Weaker leaks are not asked about. `train.strongest` ranks every feature by how well it predicts
-alone, so read the top of it.
+**You are not asked about weaker leaks.** `train.strongest` ranks every feature by how well it predicts
+alone, so check the first few yourself.
 
 **To use the exposure or date as a feature too,** add a copy with another name, such as
 `with_columns(Size=pl.col("Loan"))`. `keep` does not do this, and stops with an error.
@@ -55,7 +56,7 @@ Each chart works on the data as loaded or after `CleanData`. For what each one a
 gallery](charts.md#data).
 
 ```python
-data.plot()  # every column at a glance
+data.plot()  # every column on one chart
 data.plot_target("Region").save("region.png")
 data.plot_target("DrivAge", bins=20)  # at most 20 bands
 data.plot_column("Cost", log=False)  # a long tail gets a log scale unless you say not to
@@ -64,9 +65,9 @@ data_2024.plot_mix(data_2025, columns=["Region", "DrivAge"])  # two extracts
 
 - **`plot_target` does not allow for other factors.** Young drivers may claim more only because of the cars
   they drive. Use `plot_ae` and the model's own charts for that. It refuses test and holdout sets, because
-  choices made by looking at them would make the test too kind.
-- **`plot_related` gives no direction,** and no range. It is 0 for unrelated columns and 1 where one gives the
-  other. Two features above about 0.9 share the credit for whatever they predict.
+  choices made by looking at them would make the test results too good.
+- **`plot_related` gives no direction,** and no range. It is 0 for unrelated columns and 1 where one column determines the
+  other. If two features are above about 0.9, a model cannot reliably say which of them has the effect.
 - **`plot_mix` without another set** splits the rows at the middle of the date column.
 - **Values far beyond the rest** are left off a histogram so that the others can be seen. It says how many.
 
@@ -93,8 +94,8 @@ DrivAge = { use = "feature", type = "number" }
 broker_id = { use = "undecided", type = "number", why = "an identifier with only 200 values, which could be a factor" }
 ```
 
-To settle a question, change the use to `keep` or `exclude`. Only new columns are judged afresh, and
-new, missing or retyped columns are reported.
+To answer a "Decision needed" question, change the use to `keep` or `exclude`. The toolkit then makes decisions only
+for new columns. It reports columns that are new, missing or of a different type.
 
 ## Adding your own features
 
@@ -113,9 +114,9 @@ learned from the data, such as an average by region, would let test rows influen
   can then be in more than one set.
 - **By customer,** all rows of a customer stay in one set.
 - **At random,** rows with the same value in every feature stay in one set, because they are often one risk
-  recorded twice. A model tested on a risk that it was fitted on looks better than it is, above all a boosted one. If
+  recorded twice. A model tested on a risk that it was fitted on looks better than it is, especially a boosted one. If
   you have a customer number, name it with `group=`, because it also catches a risk whose details changed. This is
-  skipped if features are so broad that many different risks look alike.
+  not done if the features have so few values that many different risks look the same.
 - To choose, use `SplitData(clean, method="random", test=0.2, holdout=0.2)`. The method can be
   `time`, `group` or `random`, which splits up repeated rows too.
 
