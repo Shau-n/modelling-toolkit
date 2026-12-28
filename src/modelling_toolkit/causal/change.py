@@ -286,10 +286,9 @@ def _measure(
 
     times, start = _periods(frame[roles.time], since, period)
     changed = _match(frame, column, values)
-    names, alone = _units(frame, changed, times, column, unit, roles.group, seed, notes, method)
-    cells = pl.DataFrame({
-        "time": times, "affected": changed, "unit": names, "total": target, "weight": weight,
-    })  # fmt: skip
+    cells = pl.DataFrame({"time": times, "affected": changed, "total": target, "weight": weight})
+    names, alone = _units(frame, cells, column, unit, roles.group, seed, notes, method)
+    cells = cells.with_columns(unit=names)
     if not (times.filter(changed) < start).any():
         raise ValueError(
             f"There are no affected rows before {start}. The column in affected= must mark the "
@@ -427,8 +426,7 @@ def _periods(
 
 def _units(
     frame: pl.DataFrame,
-    changed: pl.Series,
-    times: pl.Series,
+    cells: pl.DataFrame,
     column: str | None,
     unit: str | None,
     group: str | None,
@@ -443,7 +441,7 @@ def _units(
     """
     if method == "interrupted_time_series":
         return pl.Series(["all"] * frame.height), None
-    alone = unit
+    alone, changed = unit, cells["affected"]
     if unit is None:
         enough = frame[column].filter(~changed).n_unique() >= _LEAST_GROUPS
         alone = column if enough else group
@@ -452,7 +450,7 @@ def _units(
                 f"Synthetic control needs several comparison groups, and {column} has too few. "
                 "Name a column with more in unit=."
             )
-        rows = pl.DataFrame({"time": times, "changed": changed}).group_by("time", "changed").len()
+        rows = cells.group_by("time", "affected").len()
         rows = int(rows["len"].median())
         if alone is None and rows < _LEAST_POOLS:
             notes.append(
@@ -469,14 +467,28 @@ def _units(
             )
     if alone is None:
         rng = np.random.default_rng(seed)
-        pools = min(_POOLS, rows)
-        return pl.Series(rng.integers(0, pools, frame.height)).cast(pl.String), None
+        pools = rng.integers(0, min(_POOLS, rows), frame.height)
+        return pl.Series(pools[_places(cells)]).cast(pl.String), None
     names = frame[alone].cast(pl.String)
     sizes = pl.DataFrame({"name": names, "changed": changed}).group_by("changed")
     if method == "synthetic_control" or sizes.agg(pl.col("name").n_unique())["name"].max() <= 100:
         return names, alone
     cuts = tuple(np.arange(1, _POOLS) / _POOLS)
+    if names.null_count():  # rows without one are separate units
+        rows = pl.Series([f"\x00row {place}" for place in _places(cells)])
+        names = names.to_frame("name").select(pl.coalesce("name", rows)).to_series()
     return pl.Series(by_group(names, cuts, seed)).cast(pl.String), alone
+
+
+def _places(cells: pl.DataFrame) -> np.ndarray:
+    """Each row's place once sorted, so that random pools do not depend on the order of the data.
+
+    Rows that tie are the same in every column that matters here, so either order gives one answer.
+    """
+    order = cells.with_row_index("row").sort(cells.columns)["row"].to_numpy()
+    places = np.empty(len(order), dtype=np.int64)
+    places[order] = np.arange(len(order))
+    return places
 
 
 def _panel(

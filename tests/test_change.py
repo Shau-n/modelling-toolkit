@@ -146,6 +146,21 @@ def test_few_groups_fall_back_to_customers():
     assert found.low < -0.2 < found.high
 
 
+@pytest.mark.parametrize("units", ["rows", "customers", "some customers"])
+def test_the_order_of_the_rows_does_not_matter(units):
+    frame = claims(-0.2, rows=20_000).filter(pl.col("State").is_in(["QLD", "NSW"]))
+    if units == "rows":
+        frame = frame.drop("customer_id")
+    elif units == "some customers":
+        known = pl.col("customer_id") % 2 == 0
+        frame = frame.with_columns(pl.when(known).then("customer_id"))
+    numbers = []
+    for each in (frame, frame.sort("Claims"), frame.sample(fraction=1, shuffle=True, seed=1)):
+        found = measure(each)
+        numbers.append([found.effect, found.low, found.high])
+    np.testing.assert_allclose(numbers[1:], [numbers[0]] * 2, rtol=1e-9)
+
+
 def test_a_period_begins_on_the_day_of_the_change():
     frame = claims(0.0)
     data = LoadData(frame, "Claims", exposure=None)

@@ -17,7 +17,6 @@ from modelling_toolkit.markov.estimate import Fit, fit_counts, fit_visits
 from modelling_toolkit.markov.matrices import (
     Steps,
     average_stay,
-    classes,
     cycle,
     long_run,
     reaching,
@@ -199,10 +198,9 @@ class MarkovChain:
 
     @property
     def endings(self) -> list[str]:
-        """The states that are never left."""
-        group, left = classes(self.steps.last)
-        alone = np.bincount(group)[group] == 1
-        return [name for name, a, b in zip(self.states, alone, left, strict=True) if a and not b]
+        """The states that are never left, at any time since the origin."""
+        left = _is_left(self.steps.values).any(axis=0)
+        return [name for name, each in zip(self.states, left, strict=True) if not each]
 
     @property
     def measure(self) -> str:
@@ -550,6 +548,8 @@ class MarkovChain:
             if name in self.endings:
                 continue
             text = f"  {name}: lasts {lasting(stay[i], self.unit)} on average"
+            if np.isinf(stay[i]):
+                text = f"  {name}: some never leave"
             rest = np.where(np.arange(len(self.states)) == i, 0, self.steps.values[0, i])
             order = [j for j in np.argsort(-rest, kind="stable") if rest[j] > 0][:_MOST_LISTED]
             into = [f"{self.states[j]} {rest[j] / rest.sum():.0%}" for j in order]
@@ -627,6 +627,11 @@ class MarkovChain:
             counts = np.bincount(codes[rows], latest["count"].to_numpy()[rows], minlength=size)
             found.append((float(time), counts))
         return found, True
+
+
+def _is_left(values: np.ndarray) -> np.ndarray:
+    """Whether there is a move out of each state, in each band."""
+    return (np.where(np.eye(values.shape[-1], dtype=bool), 0, values) > 0).any(axis=-1)
 
 
 def name_band(cuts: tuple[float, ...], band: int) -> str:
@@ -726,6 +731,13 @@ def _describe_gaps(transitions: Transitions, fit: Fit) -> list[str]:
         notes.append(
             f"Nobody was seen in {names[live[place]]} {name_band(fit.steps.cuts, band)}, so its "
             "average over all times was used there."
+        )
+    stuck = [names[i] for i in live if not _is_left(fit.steps.last)[i]]
+    if fit.steps.cuts and stuck:
+        band = name_band(fit.steps.cuts, len(fit.steps.cuts))
+        notes.append(
+            f"Nobody was seen to leave {', '.join(stuck)} {band}, so the chain keeps those still "
+            "there for ever. If that is only because few were watched, use fewer bands."
         )
     if not fit.steps.rates and (turns := cycle(fit.steps.last)) > 1:
         notes.append(f"The states come round every {turns} periods, so the chain never settles.")
