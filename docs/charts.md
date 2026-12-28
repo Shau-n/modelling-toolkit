@@ -18,6 +18,7 @@ Every result draws itself with `plot()` or a method that starts with `plot_`.
 ```python
 chart = build.results.plot_ae("DrivAge")
 chart  # shows itself in a notebook or a VS Code cell
+show(chart, chart.table)  # several at once, from one cell
 chart.save("age.png")  # 300 dpi. Also .svg, .pdf and .html
 ```
 

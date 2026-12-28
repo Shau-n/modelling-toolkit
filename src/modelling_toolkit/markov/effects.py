@@ -10,10 +10,11 @@ import numpy as np
 import polars as pl
 
 from modelling_toolkit.core.checks import expect_columns
+from modelling_toolkit.core.settings import quiet
 from modelling_toolkit.data.clean import CleanData
 from modelling_toolkit.markov.estimate import cut_at
 from modelling_toolkit.markov.matrices import Steps
-from modelling_toolkit.markov.transitions import ELAPSED, Transitions, quietly
+from modelling_toolkit.markov.transitions import ELAPSED, Transitions
 from modelling_toolkit.models.fit import FitModel
 from modelling_toolkit.models.model import Model
 
@@ -131,7 +132,8 @@ def fit_moves(
                     "it is the same for everyone."
                 )
                 continue
-            models[a, b] = quietly(_fit_move, data, a, b, chosen, engine, params, seed)
+            with quiet():  # it is one of many
+                models[a, b] = _fit_move(data, a, b, chosen, engine, params, seed)
     if not models:
         raise ValueError("No move was seen often enough to fit a model.")
     return MoveModels(engine, chosen, models, names, timed, plain, furthest, width, rest, notes)

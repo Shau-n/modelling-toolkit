@@ -264,3 +264,10 @@ def test_intervals_for_monthly_totals_hold_the_truth():
         found = MeasureChange(data, "2023-01-01", {"side": "new"}, objective="tweedie")
         held.append(found.low <= 0 <= found.high)
     assert 0.90 <= np.mean(held) <= 0.99
+
+
+def test_says_how_to_measure_a_number_of_rows():
+    sales = claims(0.0, rows=2000).select("State", "start_date", Sales=pl.lit(1))
+    data = LoadData(sales, "Sales", time="start_date")
+    with pytest.raises(ValueError, match="count them first: one row for each month"):
+        MeasureChange(data, CHANGE, affected={"State": "QLD"})

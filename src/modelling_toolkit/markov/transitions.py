@@ -12,7 +12,7 @@ import polars as pl
 from modelling_toolkit.core.cache import fingerprint
 from modelling_toolkit.core.checks import did_you_mean, expect_columns, expect_one_of, read_date
 from modelling_toolkit.core.dataset import Dataset, Exclusion
-from modelling_toolkit.core.settings import announce, settings
+from modelling_toolkit.core.settings import announce
 from modelling_toolkit.data.clean import as_text, tidy_values
 from modelling_toolkit.data.load import LoadData
 from modelling_toolkit.data.source import Source, read_source
@@ -881,13 +881,3 @@ def _check_exact(
     if wrong := [name for name in given if name not in endings]:
         raise ValueError(f"exact= is for endings, and {wrong} are not among {endings or states}.")
     return given
-
-
-def quietly(function, *args, **kwargs):
-    """Run a step without its messages, for work that is repeated for every move."""
-    before = settings.verbose
-    settings.verbose = False
-    try:
-        return function(*args, **kwargs)
-    finally:
-        settings.verbose = before
