@@ -140,6 +140,24 @@ two disagree, and how many prices would change. To read them:
 - **`plot_differences()` says how much changes, not which model is right.** It counts rows, so a policy of one month
   counts as much as one of a year. Use `beyond=0.05` to count changes of more than 5% instead of 10%.
 
+## Using the model you tested
+
+The training set is 60% of the data. When testing is finished, fit the same model on all of it:
+
+```python
+final = build.model.refit(build.data)  # or model.refit(data), with the data before it was split
+final.save("motor.model")
+```
+
+It keeps the engine, settings and seed, and any features, pairs and tuning that were found. It tells you how far
+predictions moved. On 36 public datasets, a third more training data cut the deviance of unseen rows by about 2% for the
+GLM and 5% for XGBoost, and by more on small data.
+
+- **Quote the test results of the model before.** No rows are left to test the new one, and `EvaluateModel` warns you.
+- **Do it last.** If you go on to compare models, compare the ones fitted on the training set.
+- **For a new period,** pass the newer data to `refit`. [Check first](testing.md#checking-a-new-period) whether the
+  model needs it.
+
 ## Changing settings
 
 Name each version. Each is cached by itself, so adding one only fits that one.

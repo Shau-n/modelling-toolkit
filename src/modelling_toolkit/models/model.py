@@ -150,6 +150,21 @@ class Model:
             announce(f"Scoring: {note}")
         return expected
 
+    def refit(self, data: Dataset, *, force: bool = False) -> Model:
+        """This model fitted again on all of the data, for use once testing is finished.
+
+        It keeps the engine, settings and seed, and the features, pairs and tuning that were found,
+        so it is the model you tested with more to learn from. Engines joined with "then" or "and"
+        search for pairs inside them again.
+
+        Args:
+            data: the data before it was split, such as ``build.data``, or a newer extract.
+            force: ignore the cache.
+        """
+        from modelling_toolkit.models.refit import refit
+
+        return refit(self, data, force)
+
     def predict_parts(
         self, data: Dataset | pl.DataFrame | Any, *, per_unit: bool = False
     ) -> pl.DataFrame:

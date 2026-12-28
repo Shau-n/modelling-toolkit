@@ -47,3 +47,34 @@
   most of the exposure is squeezed into a corner.
 - **Ranges beyond 4 times expected may run off the chart,** with an arrow, unless a dot is further out. One thin
   group would otherwise flatten the rest.
+
+## A new period
+
+- **Three questions, by what it costs to put them right.** A level that is off needs one factor. A change in the shape
+  of the model needs a refit. The split follows Brauer, Menzel and Wüthrich (2025), who test the Gini and then the
+  calibration.
+- **The spread is a calibration slope, not a Gini.** A Gini falls when the mix of customers narrows, even if the model is
+  still right. The slope of actual on predicted (Cox, 1958) is 1 for a right model whatever the mix.
+- **Changes are judged against the earlier test, not against 1.** The model's own level is an estimate too. Judged
+  against 1, simulated claims with no change were called a change of level 11% of the time instead of 5%.
+- **Groups are judged once both totals match,** by the test for the typical gap above, on the variance of both periods.
+  Its chance is multiplied by the number of features.
+- **How often it is right.** A GLM was fitted on 30,000 simulated rows, and tested on two periods, 100 times each:
+
+  | What changed | Rows in each period | Keep | Rescale | Refit |
+  | --- | --- | --- | --- | --- |
+  | Nothing, for four kinds of target | 20,000 | 85% to 90% | 4% to 6% | 5% to 11% |
+  | Only the mix of rows, a lot | 20,000 | 78% to 83% | 8% to 12% | 7% to 11% |
+  | Level 10% higher | 20,000 | 20% | 69% | 11% |
+  | Level 10% higher | 100,000 | 0% | 87% | 13% |
+  | Differences 30% smaller | 20,000 | 1% | 2% | 97% |
+  | One region of 20% up by 28% | 20,000 | 42% | 29% | 29% |
+  | One region of 20% up by 28% | 100,000 | 0% | 0% | 100% |
+
+## Fitting again on all the data
+
+- **Why.** On 36 public datasets of 400 to 8,000 rows, models fitted on 80% of the rows were compared with ones fitted on
+  60%, on the other 20%. Deviance fell by a median of 2.3% for the GLM and 4.6% for XGBoost. It was over 1% better
+  on 24 and 25 of them, and over 1% worse on 3 and 5.
+- **What was found is kept.** Searching again for features, pairs or settings could give a different model from the one
+  tested. Early stopping and the weights of an average are still learned, because they depend on the amount of data.
