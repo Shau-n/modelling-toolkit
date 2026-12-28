@@ -19,11 +19,12 @@ from modelling_toolkit.core.settings import announce
 from modelling_toolkit.models.distribution import Distribution
 from modelling_toolkit.models.encoding import Encoding, encode
 from modelling_toolkit.models.engines import find_engine
-from modelling_toolkit.models.features import Feature, add_features
+from modelling_toolkit.models.features import WORDS, Feature, add_features
 from modelling_toolkit.models.objectives import Objective, as_numbers
 from modelling_toolkit.models.parts import open_parts, predict_stages
 from modelling_toolkit.models.spatial import surface_effect
 from modelling_toolkit.models.tails import predict_corrected
+from modelling_toolkit.models.words import describe_words
 
 if TYPE_CHECKING:
     from modelling_toolkit.charts.chart import Chart
@@ -59,6 +60,15 @@ class Model:
     def added_features(self) -> list[str]:
         """Features made by ``params={"features": ...}``, which also accepts this list."""
         return [Feature.from_dict(item).name for item in self.meta.get("added", [])]
+
+    @property
+    def words(self) -> pl.DataFrame:
+        """The effect of each word in features such as "words of notes", largest first.
+
+        Effects are before the link: with a log link, 0.1 adds about 10%. They were learned from the
+        text alone, so they do not allow for other features.
+        """
+        return describe_words(self.meta.get("added", []), WORDS)
 
     @property
     def parts(self) -> list[Model]:

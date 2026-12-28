@@ -63,6 +63,7 @@ from modelling_toolkit.models.tails import (
     predict_corrected,
     settle,
 )
+from modelling_toolkit.models.words import find_text
 
 VALIDATION_FOLDS = 5
 SPREAD_FOLDS = 5
@@ -273,6 +274,7 @@ def fit_dataset(
         if objective.per_unit and mean <= 0:
             raise ValueError("The average must be above 0 for this link.")
     columns = choose_columns(train, params)
+    texts = find_text(train, frame, params) if params.get("features") else []
     directions = read_directions(params.get("monotone"))
     check_types(directions, frame)
     tuned = None
@@ -306,7 +308,7 @@ def fit_dataset(
     added: list[Feature] = []
     if wanted:
         folds = partial(_feature_folds, train, frame, seed)
-        added, wider = _add_features(wanted, engine, task, frame, columns, rate, folds)
+        added, wider = _add_features(wanted, engine, task, frame, columns, rate, folds, texts)
         check_parts(directions, {feature.name: feature.columns for feature in added})
         names = [feature.name for feature in added]
         encoding, extra = learn_encoding(wider, [*columns, *names])
@@ -447,19 +449,23 @@ def _add_features(
     columns: list[str],
     rate: np.ndarray,
     folds: Callable[[int], np.ndarray],
+    texts: list[str],
 ) -> tuple[list[Feature], pl.DataFrame]:
     """Find or read the features, learn them, and add them to the training rows."""
+    usual = replace(task, objective=task.objective.with_link(None))
     if wanted == "auto":
-        usual = replace(task, objective=task.objective.with_link(None))
-        chosen = find_features(engine, usual, frame, rate, folds)
+        chosen = find_features(engine, usual, frame, rate, folds, texts)
     elif isinstance(wanted, str):
         raise ValueError(f"features must be 'auto' or a list of names, not {wanted!r}.")
     else:
-        chosen = [parse(name, columns) for name in dict.fromkeys(wanted)]
-    learned = [feature.learn(frame, rate, task.weight) for feature in chosen]
+        chosen = [parse(name, columns, texts) for name in dict.fromkeys(wanted)]
+    learned = [feature.learn(frame, rate, task.weight, usual.objective) for feature in chosen]
     unseen = folds(FEATURE_FOLDS)
     values = [
-        as_column(feature.name, feature.build_unseen(frame, rate, task.weight, unseen))
+        as_column(
+            feature.name,
+            feature.build_unseen(frame, rate, task.weight, unseen, usual.objective),
+        )
         for feature in chosen
     ]
     return learned, frame.with_columns(values)

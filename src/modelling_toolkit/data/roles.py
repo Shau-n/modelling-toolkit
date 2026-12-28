@@ -180,7 +180,10 @@ def find_identifiers(
                 f"group={name!r}. To settle leaving it out, pass exclude={[name]}."
             )
         elif is_text and distinct > _TEXT_SHARE * rows:
-            found[name] = Exclusion("text", f"text that rarely repeats, {distinct:,} values")
+            found[name] = Exclusion(
+                "text",
+                f"text that rarely repeats, {distinct:,} values. + features can use its words",
+            )
     repeated = entities or others
     # The coarsest one, because a customer can hold several policies.
     return found, min(repeated, key=repeated.get) if repeated else None, notes

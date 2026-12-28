@@ -26,7 +26,8 @@ To see the result, use `data.profile` (one row for each column), `data.features`
 
 ## Which columns are left out
 
-- **Identifiers, near-unique text and columns with one value** are left out. They stay in the data.
+- **Identifiers, near-unique text and columns with one value** are left out. They stay in the data. `+ features` can still
+  use the [words in text](features.md#words-in-free-text).
 - **Exact copies of the target** are left out: recodings, strictly monotone transforms, and columns
   that are empty or zero exactly when there was no event.
 

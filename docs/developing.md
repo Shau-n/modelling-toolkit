@@ -91,6 +91,7 @@ Imports go one way. The last column says which folders each one uses, besides `c
 | `models/objectives.py` | Target distributions, their deviance, and how one is inferred | |
 | `models/encoding.py` | What is learned about features, and matching new data to it | |
 | `models/features.py` | Features made from other columns: their names, what they learn, and rebuilding them | |
+| `models/words.py` | What each word of free text says about the target | |
 | `models/feature_search.py` | What `+ features` does: finding the ones an engine needs | |
 | `models/engines/` | `Engine`, the interface for modelling libraries, and every engine, one to a file | |
 | `models/private.py` | Engines kept outside the toolkit, and noticing when they are edited | |
