@@ -11,7 +11,7 @@ from scipy.interpolate import CubicSpline
 
 from modelling_toolkit.core.checks import expect_dataset
 from modelling_toolkit.core.dataset import Dataset
-from modelling_toolkit.core.settings import announce
+from modelling_toolkit.core.settings import announce, quiet
 from modelling_toolkit.models.fit import FitModel, usable_rows
 from modelling_toolkit.models.links import SHARES, power_of
 from modelling_toolkit.models.model import Model
@@ -47,15 +47,19 @@ def CompareLinks(
     """
     expect_dataset(train, "CompareLinks")
     options = {"objective": objective, "tweedie_power": tweedie_power}
-    fit = _quietly(FitModel)
-    usual = fit(train, "glm", params=params, **options)
+
+    def fit(settings: dict[str, Any] | None) -> Model:
+        with quiet():  # it is one of many
+            return FitModel(train, "glm", params=settings, **options)
+
+    usual = fit(params)
     if links is None:
         links = SHARES if usual.objective.name == "binary" else POWERS
     models, failed = {}, {}
     for link in links:
         chosen = usual.objective.with_link(link).link
         try:
-            models[chosen] = fit(train, "glm", params={**(params or {}), "link": link}, **options)
+            models[chosen] = fit({**(params or {}), "link": link})
         except FloatingPointError as error:
             failed[chosen] = str(error)
     models.setdefault(usual.objective.link, usual)
@@ -161,17 +165,3 @@ class LinkComparison:
                 f"{100 * gain:.2f} points more. Check that it holds on the test set."
             )
         return "\n".join([*lines, *(f"  note: {note}" for note in self.notes)])
-
-
-def _quietly(function: Any) -> Any:
-    """Run a step without its messages, because it is one of many."""
-    from modelling_toolkit.core.settings import settings
-
-    def run(*args: Any, **kwargs: Any) -> Any:
-        said, settings.verbose = settings.verbose, False
-        try:
-            return function(*args, **kwargs)
-        finally:
-            settings.verbose = said
-
-    return run

@@ -46,6 +46,9 @@ than any in training, so replace it with the days since the first date. In
 Weaker leaks are not asked about. `train.strongest` ranks every feature by how well it predicts
 alone, so read the top of it.
 
+**To use the exposure or date as a feature too,** add a copy with another name, such as
+`with_columns(Size=pl.col("Loan"))`. `keep` does not do this, and stops with an error.
+
 ## Looking at the data
 
 Each chart works on the data as loaded or after `CleanData`. For what each one answers, see [the

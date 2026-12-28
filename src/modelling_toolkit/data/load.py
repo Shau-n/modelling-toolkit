@@ -159,6 +159,12 @@ def _assign_roles(
     expect_columns((*chosen, *exclude, *keep), frame.columns)
     if both := sorted(set(exclude) & set(keep)):
         raise ValueError(f"In both exclude and keep: {both}")
+    for role, name in (("exposure", exposure), ("time", time)):
+        if name in keep:
+            raise ValueError(
+                f"{name} is the {role} column, so keep= cannot make it a feature as well. To use "
+                f'it as both, add a copy with another name: with_columns(Copy=pl.col("{name}")).'
+            )
 
     notes: list[str] = []
     unassigned = frame.drop({*chosen, *exclude, *keep} - {target})

@@ -66,8 +66,8 @@ Imports go one way. The last column says which folders each one uses, besides `c
 | `core/cache.py` | Fingerprints, `run_stage`, storage and housekeeping | |
 | `core/dataset.py` | `Dataset`, `Roles` and `Exclusion` | |
 | `core/checks.py` | Messages for wrong inputs and misspelt names, with what was probably meant | |
-| `core/settings.py` | Cache folder, default seed and messages | |
-| `core/show.py` | `show`, which prints a whole table | |
+| `core/settings.py` | Cache folder, default seed and messages, and `quiet` | |
+| `core/show.py` | `show`, which prints a whole table or draws a chart | |
 | **`charts/`** | **What every chart shares. See [its design](design/charts.md)** | `core` |
 | `charts/chart.py`, `options.py` | `Chart`, saving and showing it, and the options that all charts take | |
 | `charts/style.py`, `words.py` | Colours and fonts, number formats, and what a title may claim | |
