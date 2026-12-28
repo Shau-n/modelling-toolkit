@@ -22,48 +22,48 @@ flowchart LR
 
 ## An example
 
-1. Save this file as `my_engines/one_way.py`. It gives each level of one column its own rate. A level with little data is
-   pulled towards the average, which actuaries call credibility.
+**Step 1.** Save this file as `my_engines/one_way.py`. It gives each level of one column its own rate. A level with little data is
+pulled towards the average, which actuaries call credibility.
 
-   ```python
-   import json
+```python
+import json
 
-   import numpy as np
-   import polars as pl
+import numpy as np
+import polars as pl
 
-   from modelling_toolkit.models.engines import Engine, Fitted, engine
+from modelling_toolkit.models.engines import Engine, Fitted, engine
 
 
-   @engine("one_way")
-   class OneWay(Engine):
-       def fit(self, task):
-           column = task.params["column"]
-           level = task.inputs.codes[column] + 1  # 0 is a gap or an unknown level
-           size = len(task.encoding.categorical[column]["levels"]) + 1
-           weight = np.bincount(level, task.weight, size)
-           total = np.bincount(level, task.weight * task.target, size)
-           mean = total.sum() / weight.sum()
-           prior = task.params.get("prior", 100)
-           rates = (total + prior * mean) / (weight + prior)
-           names = ["(unknown)", *task.encoding.categorical[column]["levels"]]
-           terms = pl.DataFrame({"feature": column, "level": names, "relativity": rates / mean})
-           state = {"column": column, "rates": rates.tolist()}
-           return Fitted(json.dumps(state).encode(), terms, {"params": task.params})
+@engine("one_way")
+class OneWay(Engine):
+    def fit(self, task):
+        column = task.params["column"]
+        level = task.inputs.codes[column] + 1  # 0 is a gap or an unknown level
+        size = len(task.encoding.categorical[column]["levels"]) + 1
+        weight = np.bincount(level, task.weight, size)
+        total = np.bincount(level, task.weight * task.target, size)
+        mean = total.sum() / weight.sum()
+        prior = task.params.get("prior", 100)
+        rates = (total + prior * mean) / (weight + prior)
+        names = ["(unknown)", *task.encoding.categorical[column]["levels"]]
+        terms = pl.DataFrame({"feature": column, "level": names, "relativity": rates / mean})
+        state = {"column": column, "rates": rates.tolist()}
+        return Fitted(json.dumps(state).encode(), terms, {"params": task.params})
 
-       def predict(self, state, inputs, encoding, objective):
-           saved = json.loads(state)
-           return np.array(saved["rates"])[inputs.codes[saved["column"]] + 1]
-   ```
+    def predict(self, state, inputs, encoding, objective):
+        saved = json.loads(state)
+        return np.array(saved["rates"])[inputs.codes[saved["column"]] + 1]
+```
 
-2. Set the folder, then use the engine by name:
+**Step 2.** Set the folder, then use the engine by name:
 
-   ```python
-   from modelling_toolkit import CompareModels, settings
+```python
+from modelling_toolkit import CompareModels, settings
 
-   settings.engines_dir = "my_engines"
-   by_region = ("one_way", {"column": "Region"})
-   CompareModels(train, {"by region": by_region, "glm": "glm"})
-   ```
+settings.engines_dir = "my_engines"
+by_region = ("one_way", {"column": "Region"})
+CompareModels(train, {"by region": by_region, "glm": "glm"})
+```
 
 To set the folder once for every session, use the `MODELLING_TOOLKIT_ENGINES` environment variable.
 

@@ -99,7 +99,7 @@ class Severity:
 
     ``curves`` compares the curves that were tried. ``observed`` has the claims themselves: the
     share larger than each amount, allowing for limits and deductibles, and the number.
-    ``claims_behind`` is how many claims of known size would give a share as sure as this one.
+    ``claims_behind`` is how many claims of known size would give a share with the same certainty.
 
     Ranges are approximate 95% ranges for the fit. They do not cover a change in future claims, such
     as inflation, or a kind of large claim that has not happened yet.
@@ -172,7 +172,7 @@ class Severity:
 
         The insurer pays the part of a loss above the deductible, up to the limit. ``mean_payment``
         is the average over all losses, including those too small to be paid, so apply a factor to
-        the cost and not to a claim frequency that has already fallen. None means unlimited.
+        the cost, and do not also reduce the claim frequency. None means unlimited.
 
         ``claims_above`` counts claims in the data above the deductible plus the limit.
         """
@@ -223,7 +223,7 @@ class Severity:
 
         ``chosen`` marks the one in use. For higher ones, ``change`` is how much the shape differs
         from it, with a range that allows for the claims they share. It is worked out from the
-        claims alone, without the lean towards a typical shape that every fit here has.
+        claims alone, without the pull towards a typical shape that every fit here has.
         """
         inputs, compute = self._starts
         artefact = run_stage("severity_starts", inputs, compute, code=CODE, libraries=LIBRARIES)

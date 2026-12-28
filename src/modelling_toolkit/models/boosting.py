@@ -1,7 +1,7 @@
 """What the boosting engines share, so that a comparison is between libraries and not settings.
 
-Each model is an average of several fits. A single fit depends on which rows decide when to stop
-and which are sampled for each tree, and averaging removes much of that luck.
+Each model is an average of several fits. A single fit depends on which rows decide when to stop and
+which are sampled for each tree, and averaging removes much of that chance variation.
 """
 
 from __future__ import annotations
@@ -84,16 +84,17 @@ class Boosting(Engine):
 
 
 def missed(task: Task, expected: np.ndarray, can_start: bool = False) -> Task:
-    """What is left for another model to explain, given what one expects, as a task for any engine.
+    """What one model leaves for another to explain, as a task for any engine.
 
     For counts and amounts it is actual / expected, and for a gaussian target actual - expected.
     With these weights, the gradients equal those of a model that starts from ``expected``. Giving
     XGBoost a start makes it score every earlier tree again in each round, which is far slower.
 
-    For a yes or no there is no such equivalent. An engine that ``can_start`` is given one. Any
-    other gets each yes weighted by 1 - p and each no by p, for an expected probability p. If p is
-    right, every group then has as many of each. Otherwise, the odds that are left are what p has to
-    be corrected by. The 2 keeps the information in a row the same as in the usual fit.
+    For a yes or no target, there is no such simple form. An engine that ``can_start`` is given
+    ``expected`` as its start. Any other gets each yes weighted by 1 - p and each no by p, for an
+    expected probability p. If p is right, every group then has as many of each. Otherwise, the odds
+    that are left are what p has to be corrected by. The 2 keeps the information in a row the same
+    as in the usual fit.
     """
     objective = task.objective
     if objective.link == "identity":

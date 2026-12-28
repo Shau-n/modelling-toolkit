@@ -4,7 +4,7 @@ The search starts from a model without interactions. Each pair of features divid
 grid, and what the model gets wrong in each cell, beyond what the two features explain separately,
 is learned on some rows and scored on others. Pairs that would not reduce the deviance there are
 dropped. The strongest is added, and the rest are scored again on what is left, so that two pairs
-telling the same story do not both get in.
+with the same information are not both added.
 
 Any engine can use this. ``WithInteractions`` adds a kept pair to an engine's predictions as a
 correction. The GLM fits its pairs together with its main effects instead.
@@ -34,7 +34,7 @@ CLEAR = 2.0
 WORTHWHILE = 0.0002
 INTERACTION_SD = 0.5  # weaker evidence than a main effect, so shrunk harder
 CELL_SD = 0.3  # the prior for the effect of a cell during the search, on the link scale
-MOST_FEATURES = 40  # more would be slow, and offer more chances to be fooled
+MOST_FEATURES = 40  # more would be slow, and more likely to find a false pair
 _MAX_LEVELS = 20
 _CHANCE = 0.05  # of any false pair, in a strict search
 MISSING = "(missing)"
@@ -107,7 +107,7 @@ class Found:
     first: str
     second: str
     explained: float  # as a share of the deviance of a model with no factors
-    margin: float  # of an approximate 95% interval
+    margin: float  # of an approximate 95% range
 
     def as_row(self) -> dict[str, Any]:
         """Plain values for the model's metadata."""

@@ -59,8 +59,8 @@ def CompareModels(
             ``(engine, params)`` pair, such as ``{"deep": ("xgboost", {"max_depth": 8})}``.
             Add " + features" to an engine, as in "glm + features", to find features for it, and
             " + interactions" to find pairs of features that matter together, and " + spatial" to
-            map what is left by latitude and longitude. " + tails" corrects the ends of features and
-            the largest losses. " + tuning" searches for better settings.
+            add a smooth effect of latitude and longitude. " + tails" corrects the ends of features
+            and the largest losses. " + tuning" searches for better settings.
             Join engines with "then" or "and", as in "glm then xgboost" (docs/combining.md).
             To see what a column adds, compare an engine with and without it:
             ``{"all": "glm", "no region": ("glm", {"without": "Region"})}``.
@@ -152,8 +152,8 @@ class Comparison:
         """One row per model, best first.
 
         ``explained`` is the share of the no-factor model's deviance that is removed. ``behind`` is
-        how much less a model explains than the best one, with an approximate 95% interval. The
-        interval treats all rows of a customer as one observation.
+        how much less a model explains than the best one, with an approximate 95% range. The
+        range treats all rows of a customer as one observation.
         """
         return self._summarise(self.frame)
 
@@ -186,7 +186,7 @@ class Comparison:
     def compare_folds(self, first: str | None = None, second: str | None = None) -> pl.DataFrame:
         """How much more the first model explains than the second, in each fold and in all of them.
 
-        ``gap`` is a share of the no-factor model's deviance, with an approximate 95% interval. The
+        ``gap`` is a share of the no-factor model's deviance, with an approximate 95% range. The
         default is the best two models. ``period`` is what each fold covers, if folds go by time.
         """
         first, second = self._pair(first, second)
@@ -219,7 +219,7 @@ class Comparison:
 
         Rows are sorted by the first model's prediction relative to the second's. The better model
         is the one that stays closer to actual in the end bins. The default is the best two models.
-        ``actual_low`` and ``actual_high`` are an approximate 95% interval for the actual rate,
+        ``actual_low`` and ``actual_high`` are an approximate 95% range for the actual rate,
         which treats all rows of a customer as one observation.
         """
         first, second = self._pair(first, second)
@@ -271,7 +271,7 @@ class Comparison:
     def plot(self, **options: Unpack[ChartOptions]) -> Chart:
         """Chart ``table``: how much each model explains, and whether the best is clearly best.
 
-        ``options`` are those of every chart: see docs/charts.md.
+        ``options`` are the same for every chart. See docs/charts.md.
         """
         from modelling_toolkit.evaluation.compare_plots import plot_ranking
 
@@ -282,7 +282,7 @@ class Comparison:
     ) -> Chart:
         """Chart ``compare_folds``: whether one model wins in every fold, or only in some.
 
-        ``options`` are those of every chart: see docs/charts.md.
+        ``options`` are the same for every chart. See docs/charts.md.
         """
         from modelling_toolkit.evaluation.compare_plots import plot_folds
 
@@ -297,7 +297,7 @@ class Comparison:
         bins: int = 10,
         **options: Unpack[ChartOptions],
     ) -> Chart:
-        """Chart ``double_lift``. ``options`` are those of every chart: see docs/charts.md."""
+        """Chart ``double_lift``. ``options`` are the same for every chart. See docs/charts.md."""
         from modelling_toolkit.evaluation.compare_plots import plot_double_lift
 
         first, second = self._pair(first, second)
@@ -315,7 +315,7 @@ class Comparison:
     ) -> Chart:
         """Chart ``differences``: how many rows would get a different prediction.
 
-        ``options`` are those of every chart: see docs/charts.md.
+        ``options`` are the same for every chart. See docs/charts.md.
         """
         from modelling_toolkit.evaluation.compare_plots import plot_differences
 

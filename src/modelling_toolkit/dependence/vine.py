@@ -1,8 +1,9 @@
 """Copulas for any number of columns, built from pairs (a D-vine).
 
-The columns stand in a line. Neighbours are joined by a pair copula. Then the next but one are
-joined, after allowing for the column between them, and so on. A Gaussian or Student t copula is one
-of these with the same family throughout, so every kind is fitted, compared and simulated alike.
+The columns are placed in an order. Each column is joined to the next by a pair copula. Then columns
+two places apart are joined, after allowing for the column between them, and so on. A Gaussian or
+Student t copula is one of these with the same family throughout, so every kind is fitted, compared
+and simulated alike.
 """
 
 from __future__ import annotations

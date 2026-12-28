@@ -44,8 +44,8 @@ def EvaluateSurvival(
 ) -> SurvivalEvaluation:
     """Measure a survival model on a dataset, normally the test set.
 
-    Rows still going are used in full: they are expected to have ended a little by now, and what is
-    compared is how many have ended with how many were expected to.
+    Rows still going are used too. The model gives the number of endings expected in the time that
+    each row was watched. The test compares the total with how many ended.
 
     Args:
         model: the result of ``FitSurvival``.
@@ -100,7 +100,8 @@ class SurvivalEvaluation(Evaluation):
 
     ``metrics`` adds ``concordance``: how often, of two rows still going, the model picks the one
     that ends first. Chance alone gives 0.5. It also adds ``slope``, which is 1 if risks are as far
-    apart as the model says. Below 1, the extremes are overstated, as in a model that fits noise.
+    apart as the model says. Below 1, high risks are overstated and low ones understated, as in a
+    model that fits chance patterns.
     """
 
     def __init__(self, model: SurvivalModel, data: Dataset, cause: str | None = None) -> None:
@@ -159,8 +160,8 @@ class SurvivalEvaluation(Evaluation):
 
         Group 1 has the lowest risk. With ``cause``, it is the chance of having ended in that way.
         ``actual`` is the Kaplan-Meier estimate with its 95% range, and ``expected`` averages the
-        model over those still being watched at each time, so both allow for the same losses. A
-        curve stops when fewer than ten rows are left.
+        model over those still being watched at each time, so both allow in the same way for rows
+        that are no longer watched. A curve stops when fewer than ten rows are left.
         """
         if not 1 <= groups <= 8:
             raise ValueError("groups must be between 1 and 8.")
@@ -202,7 +203,7 @@ class SurvivalEvaluation(Evaluation):
                 pl.col(column).alias("actual"), "low", "high",
                 pl.Series("expected", expected).fill_nan(None), pl.Series("at_risk", left),
             ))  # fmt: skip
-        # The end of a curve that rests on a few rows says little, and catches the eye.
+        # The end of a curve based on a few rows tells little, but readers notice it first.
         return pl.concat(parts).filter(
             pl.col("actual").is_not_null(), pl.col("expected").is_not_null(),
             pl.col("at_risk") >= _FEWEST,

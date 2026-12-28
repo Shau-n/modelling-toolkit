@@ -1,4 +1,4 @@
-"""The transforms themselves: what each one learns, its arithmetic, and the way back.
+"""The transforms themselves: what each one learns, its arithmetic, and how to reverse it.
 
 What a transform learns is JSON, so that a model can keep it. Amounts are divided by a typical size
 first, so that the units of the data do not change a power or its stability.
@@ -54,7 +54,10 @@ class Learned:
             return np.where(known, way.forward(values, self.learned), np.nan)
 
     def back(self, values: np.ndarray) -> np.ndarray:
-        """The original scale. Beyond the end of what a power can give, this is its end."""
+        """The original scale.
+
+        A value beyond the most that a power can give is treated as that most.
+        """
         with np.errstate(all="ignore"):
             return np.where(np.isnan(values), np.nan, WAYS[self.way].back(values, self.learned))
 

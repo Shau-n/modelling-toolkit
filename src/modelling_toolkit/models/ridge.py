@@ -1,4 +1,4 @@
-"""Penalised regressions with glum, for the GLM and for interactions."""
+"""Penalised regressions with the glum package, for the GLM and for interactions."""
 
 from __future__ import annotations
 

@@ -207,7 +207,7 @@ class Copula:
         })  # fmt: skip
 
     def shares(self, rows: int, seed: int | None = None) -> np.ndarray:
-        """The same as places from 0 to 1, with a column for each of ``columns``."""
+        """New rows as shares from 0 to 1, not amounts, with a column for each of ``columns``."""
         if rows < 1:
             raise ValueError("rows must be 1 or more.")
         rng = np.random.default_rng(settings.seed if seed is None else seed)
@@ -368,7 +368,8 @@ def _fit(
     aic = {name: 2 * vine.count - 2 * total for name, (vine, total) in fits.items()}
     chosen = min(aic, key=aic.get)
     vine = fits[chosen][0]
-    # Independence has no parameter to vary, so its doubt is that of the simplest copula with one
+    # Independence has no parameter to vary, so use the uncertainty of the simplest copula that has
+    # one
     doubted = "gaussian" if chosen == "independent" else chosen
     near = fits[doubted][0]
     moves = _draw_moves(seen, near, doubted, count, np.random.default_rng(seed))
@@ -417,7 +418,10 @@ def _draw_moves(
 
 
 def _rank_again(column: Seen) -> Seen:
-    """Places among the rows that are left, which stretch and shrink evenly between those kept."""
+    """The rank of each value among the rows that are left.
+
+    Values between two that were kept are spaced in proportion.
+    """
     ends = np.concatenate([column.low, column.high])
     middle = np.sort(column.middle)
     share = (np.arange(len(middle)) + 0.5) / len(middle)

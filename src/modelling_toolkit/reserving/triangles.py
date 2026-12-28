@@ -378,7 +378,7 @@ def _from_dates(
         ))  # fmt: skip
     cells = pl.concat(pieces, how="diagonal")
     if cells.is_empty():
-        raise ValueError("Nothing is left at the valuation date.")
+        raise ValueError("No claims or payments remain at the valuation date.")
     start = int(cells["row"].min())
     seen = int(cells["diagonal"].min())
     labels = [_label(end + span * place, period, calendar) for place in range(start, 1)]

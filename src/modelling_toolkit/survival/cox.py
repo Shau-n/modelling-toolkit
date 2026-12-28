@@ -1,9 +1,9 @@
 """The Cox model: relative risks from who ended, among those who could have, at each time.
 
 Rows may start late, stop and start again, or belong to strata with a baseline each. Ties are
-handled by Efron's method. A normal prior on each effect plays the part of credibility, as in the
-GLM. Everything is worked out from sums over the rows at risk at each time, so that the cost grows
-with the number of rows and not with the number of pairs.
+handled by Efron's method. A normal prior on each effect pulls it towards no effect when there is
+little data (credibility), as in the GLM. Everything is worked out from sums over the rows at risk
+at each time, so that the cost grows with the number of rows and not with the number of pairs.
 """
 
 from __future__ import annotations
@@ -292,7 +292,7 @@ def test_changes(
     return found
 
 
-test_changes.__test__ = False  # its name would make pytest collect it
+test_changes.__test__ = False  # pytest would otherwise run it as a test, because of its name
 
 
 # --- Frailty: a risk that rows of one group share -------------------------------------------------

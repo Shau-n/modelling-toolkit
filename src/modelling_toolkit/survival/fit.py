@@ -232,7 +232,7 @@ def _fit_cox(
         covariance = fit.covariance
         offset = nothing if shared is None else np.log(shared.level)[group]
         if shared is None:
-            notes.append(f"No sign that {column} matters beyond the features, so it is left out.")
+            notes.append(f"{column} shows no clear effect beyond the features, so it is left out.")
     else:
         fit, offset = fit_cox(sets, x, prior), nothing
         covariance = fit.covariance

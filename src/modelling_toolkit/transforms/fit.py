@@ -67,14 +67,15 @@ def FitTransform(source: Any, column: str | None = None, way: str = "auto") -> T
 
 
 class Transform:
-    """A transform that knows the way back.
+    """A transform that has been learned from data, and can be reversed.
 
-    * ``transform(values)`` and ``transform.back(values)``: there and back
+    * ``transform(values)`` changes values to the new scale, and ``transform.back(values)`` returns
+      them
     * ``back_mean(predicted, residuals)``: the average on the original scale, which is not
       ``back`` of an average
     * ``ways``: how close to normal each transform gets. ``miss`` is the typical distance from a
       normal distribution, in standard deviations
-    * ``plot()`` and ``plot_ways()``: what it does, and how the others compare
+    * ``plot()`` shows what the transform does, and ``plot_ways()`` compares it with the others
 
     Beyond the values it learned from, "uniform" and "normal" stay at their ends.
     """
@@ -86,24 +87,27 @@ class Transform:
         self._learned = self._all.get(self.way) or Learned.of(self.way, values)
 
     def __call__(self, values: Any) -> Any:
-        """The new scale, in the form that the values came in. What cannot be moved is missing."""
+        """Values on the new scale, in the same form as given (such as an array).
+
+        A value that the transform cannot take becomes missing.
+        """
         return _like(values, self._learned.forward)
 
     def back(self, values: Any) -> Any:
-        """The original scale."""
+        """Values on the original scale."""
         return _like(values, self._learned.back)
 
     def back_mean(self, predicted: Any, residuals: Any) -> Any:
         """The average on the original scale, from averages on the new one.
 
         A model of log(cost) predicts the average log, and the exponential of that is nearer to the
-        median cost. This adds each residual, goes back, and then takes the average (Duan's
-        smearing). It assumes that the spread of residuals is the same for everyone. If it is not, a
-        model with a log link has no such problem.
+        median cost. This adds each residual to the prediction, changes the results back, and then
+        takes the average (Duan's smearing). It assumes that the spread of residuals is the same for
+        everyone. If it is not, a model with a log link has no such problem.
 
-        A power below 0 can only go back from values under a ceiling, so an average there can be
-        infinite. That stops with an error, and you are told if one residual makes up most of an
-        average.
+        A power below 0 can only change back values under a maximum, so an average there can be
+        infinite. If so, this stops with an error. A message tells you if one residual makes up most
+        of an average.
 
         Args:
             predicted: averages on the new scale.

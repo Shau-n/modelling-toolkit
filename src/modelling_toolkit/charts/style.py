@@ -83,7 +83,7 @@ def _checked_palette(given: tuple[tuple[str, Any], ...]) -> Palette:
             raise ValueError(f"chart_colours: {colour!r} is not a colour. Try one like '#1f6fd0'.")
     chosen = replace(Palette(), **{name: to_hex(colour) for name, colour in given})
     if problems := colour_problems(chosen):
-        # The cache means that each set of colours is only complained about once.
+        # The cache means that each set of colours gives only one warning.
         warnings.warn("chart_colours: " + " ".join(problems), stacklevel=2)
     return chosen
 

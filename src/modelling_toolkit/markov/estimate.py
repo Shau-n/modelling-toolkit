@@ -17,7 +17,7 @@ _ILL_CONDITIONED = 1e8
 _LEAST = 1e-300
 _STEP = 1e-4  # in the log of a rate, for slopes
 _FURTHEST = 25.0  # logs of rates are kept within this distance of 0
-_UNSURE = 5.0  # standard error of a log rate, from which the data says nothing about it
+_UNSURE = 5.0  # standard error of a log rate, from which the data cannot settle it
 
 
 @dataclass(frozen=True)
@@ -130,7 +130,7 @@ def _draw_counts(
 ) -> np.ndarray:  # fmt: skip
     """Simulated chances or rates.
 
-    Moves by one subject are alike, so whole subjects are drawn (a Bayesian bootstrap: each gets a
+    Moves by one subject are related, so whole subjects are drawn (a Bayesian bootstrap: each gets a
     random weight). Without subjects, or with few of them, moves are taken as independent.
     """
     bands, size, _ = moves.shape

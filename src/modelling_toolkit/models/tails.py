@@ -1,12 +1,13 @@
 """What ``+ tails`` does: corrections where data is thin and the largest losses are, for any engine.
 
-An engine follows the bulk of the data, so its errors gather at the edges. There are three kinds.
+An engine learns mostly from typical rows, so its errors are largest at the extremes. There are
+three kinds of correction.
 
 **The ends of a feature**, such as the largest sums insured. The engine predicts rows it was not
 fitted on. At each end of each number, what is left is learned as a spline or, where there is less
 data, as one factor for the whole tail. Neither assumes a distribution. Both start from nothing, so
 prices do not jump, and are flat past the last point. Where groups behave differently at that end,
-each can have its own correction, shrunk as credibility would.
+each can have its own correction, pulled towards the others if it has little data (credibility).
 
 **The largest losses.** A few of them decide the average of whichever group they fell in. The engine
 is fitted to losses capped at an amount, and the rest is added back as a loading. How often a loss
@@ -16,7 +17,8 @@ there are too few to say.
 **The distribution.** ``models/distribution.py`` corrects how likely extreme results are, which does
 not change what is expected.
 
-Everything else is an effect on the scale of the link, so for counts and amounts it is a multiplier.
+The other corrections are effects on the scale of the link, so for counts and amounts they are
+multipliers.
 """
 
 from __future__ import annotations
@@ -505,7 +507,7 @@ def _name_large(large: dict[str, Any]) -> str:
 class _Tested:
     """``gain`` is the share of deviance removed on rows left out, and ``eta`` what they become.
 
-    ``z`` asks if the errors of rows left out lie the way that the others said they would. One
+    ``z`` tests if the errors of rows left out go the way that the other rows predicted. One
     customer's rows count as one, because their errors go together.
     """
 
@@ -594,8 +596,8 @@ class _Search:
             found = found + step * min(1.0, _LONGEST_STEP / max(largest, _CLOSE))
             if largest < _CLOSE:
                 break
-        # Where the rules allow nothing, only rounding is left. That often all goes one way, which
-        # would pass for evidence however small it is.
+        # Where the rules allow no correction, only rounding error is left. It often all goes one
+        # way, so it would look like evidence, however small it is.
         return found if np.abs(found).max() >= _CLOSE else np.zeros(len(found))
 
 

@@ -107,8 +107,8 @@ class Ruin:
     """How a book of claims could use up its capital. See ``chance`` and ``capital``.
 
     Ranges are approximate 95% ranges for the claim size curve. ``allowing_for_fit`` is the average
-    over that doubt. It is above ``chance`` as a rule, and is the one to use when setting capital.
-    Neither covers a wrong claim rate, premium or yearly variation.
+    over many curves that could also fit the claims. It is usually above ``chance``. Use it to set
+    capital. Neither allows for a wrong claim rate, premium or yearly variation.
     """
 
     def __init__(
@@ -236,8 +236,9 @@ class Ruin:
     def adjustment_coefficient(self) -> float:
         """Lundberg's coefficient R. The chance of ruin is always below ``exp(-R * capital)``.
 
-        It needs a retention or a limit, because the tail of most claim size curves is too heavy
-        for one to exist. ``chance`` is exact, so use this to compare with other work.
+        It needs a retention or a limit, because most claim size curves allow such large claims that
+        no coefficient exists. ``chance`` is more exact, so use this only to compare with other
+        work.
         """
         if np.isinf(self._kept):
             raise ValueError(
@@ -270,7 +271,7 @@ class Ruin:
         seed: int | None = None,
         **options: Unpack[ChartOptions],
     ) -> Chart:
-        """Imagined futures, with those that end in ruin picked out.
+        """Draw simulated futures, with those that end in ruin highlighted.
 
         The default capital is what a 1 in 200 chance needs. The title gives the exact chance, as
         100 futures are too few to show a small one.
@@ -413,7 +414,11 @@ class Ruin:
                     f"One claim could use up all of the capital {_within(horizon)}. Claims above "
                     f"{_money(capital)} should come once in {_money(1 / each_year)} years, and "
                     f"{seen:,} in the data {'was' if seen == 1 else 'were'} that large."
-                    + (" The answer rests on the shape of the tail." if seen < _FEW_CLAIMS else "")
+                    + (
+                        " The answer depends mostly on the shape of the tail."
+                        if seen < _FEW_CLAIMS
+                        else ""
+                    )
                 )
         return notes
 

@@ -19,7 +19,7 @@ from modelling_toolkit.survival.lives import ENTRY, ONGOING
 
 DAYS = {"year": 365.25, "month": 365.25 / 12, "week": 7.0, "day": 1.0}
 TIME, ENDED, ENTRY_NAME = "time", "ended", "entry"
-_CLOCK = "_clock"  # tells apart several starts of one subject
+_CLOCK = "_clock"  # separates several starts of one subject
 _SAME_DAY = 0.5  # the length in days of a lifetime that starts and ends on one date
 
 
@@ -64,8 +64,8 @@ def MakeLifetimes(
         origin: the column with the date that the clock starts, if that is before ``start``. Use it
             for a subject with several rows, one for each change in its details.
         observed_from: the date that the records begin. Rows that ended before it are left out, and
-            earlier ones only count from it. Without it, old rows look too long-lived, because the
-            short ones are missing.
+            earlier ones only count from it. Without it, rows that started long ago seem to last too
+            long, because those that ended early are missing.
         as_at: the date that the data was taken. Anything later is not counted. The default is the
             latest date in ``start`` and ``end``.
         subject: the column that names each person or policy, if it can have several rows.

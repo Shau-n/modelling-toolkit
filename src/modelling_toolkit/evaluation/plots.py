@@ -511,7 +511,7 @@ def plot_actual_expected_pair(
     for i, spot in enumerate(spots):
         values[spot] = about.values(table)[0][i]
         faded[spot] = i not in found.outside
-    # One thin cell should not wash out the rest, so only misses set the scale.
+    # One cell with little data should not make the others look pale, so only misses set the scale.
     telling = values[~faded & np.isfinite(values)]
     if about.ratio:
         logs = np.abs(np.log(telling[telling > 0]))
