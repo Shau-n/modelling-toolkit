@@ -4,7 +4,9 @@ import numpy as np
 import polars as pl
 import pytest
 
-from modelling_toolkit import CleanData, LoadData, SplitData
+from modelling_toolkit import CleanData, CompareModels, LoadData, SplitData, settings
+from modelling_toolkit.data.split import find_repeats
+from modelling_toolkit.models.fit import validation_rows
 
 
 def test_clean(policies):
@@ -39,7 +41,7 @@ def test_random_split_is_complete_balanced_and_reproducible(policies):
     ids = [set(part["IDpol"]) for part in parts]
     assert set.union(*ids) == set(policies["IDpol"])
     assert sum(map(len, ids)) == len(policies)
-    assert [len(part) for part in parts] == pytest.approx([2400, 800, 800], abs=5)
+    assert [len(part) for part in parts] == pytest.approx([2400, 800, 800], abs=10)
     rates = [(part["ClaimNb"] > 0).mean() for part in parts]
     assert max(rates) - min(rates) < 0.003
     assert all(a.equals(b) for a, b in zip(parts, parts_of(data, force=True), strict=True))
@@ -131,3 +133,55 @@ def test_invalid_requests(policies):
 def test_dropped_rows_report_what_they_held(target, expected):
     frame = pl.DataFrame({"y": target, "exposure": [1.0, 0.5, 0.0, 1.0], "x": [1, 2, 3, 4]})
     assert expected in CleanData(LoadData(frame, "y")).notes
+
+
+@pytest.fixture
+def repeats():
+    """2,000 risks with different features, of which 600 are recorded two to four times."""
+    rng = np.random.default_rng(5)
+    risks = pl.DataFrame(
+        {"risk": np.arange(2000.0), "x": rng.normal(size=2000), "z": rng.choice(["a", "b"], 2000)}
+    )
+    times = np.ones(2000, dtype=int)
+    times[:600] = rng.integers(2, 5, 600)
+    frame = risks[np.repeat(np.arange(2000), times)].sample(fraction=1, shuffle=True, seed=1)
+    return frame.with_columns(y=pl.Series(rng.poisson(0.05, len(frame))))
+
+
+def test_rows_with_the_same_features_stay_together(repeats):
+    data = LoadData(repeats, "y", exclude="risk")
+    parts = SplitData(CleanData(data))
+    risks = [set(part.frame["risk"]) for part in parts]
+    assert not (risks[0] & risks[1] or risks[0] & risks[2] or risks[1] & risks[2])
+    assert sum(map(len, risks)) == 2000
+    sizes = [len(part) / len(repeats) for part in parts]
+    assert sizes == pytest.approx([0.6, 0.2, 0.2], abs=0.02)
+    claims = [(part.frame["y"] > 0).mean() for part in parts]
+    assert max(claims) - min(claims) < 0.02
+
+    train = parts[0]
+    folds = CompareModels(train, ["glm"], folds=3).frame
+    assert folds.with_columns(risk=train.frame["risk"]).group_by("risk").agg(
+        pl.col("fold").n_unique())["fold"].max() == 1  # fmt: skip
+    early = validation_rows(train, train.frame, 42)
+    assert not set(train.frame["risk"].filter(early)) & set(train.frame["risk"].filter(~early))
+
+
+def test_repeated_rows_are_split_up_on_request_or_with_broad_features(repeats, capsys, monkeypatch):
+    monkeypatch.setattr(settings, "verbose", True)
+    clean = CleanData(LoadData(repeats, "y", exclude="risk"))
+    SplitData(clean)
+    assert "same features as another row" in capsys.readouterr().out
+    train, test, _ = SplitData(clean, method="random")
+    assert set(train.frame["risk"]) & set(test.frame["risk"])
+    assert "same features" not in capsys.readouterr().out
+    assert find_repeats(repeats, ["z"]) is None, "many risks share a value of one broad feature"
+    assert find_repeats(repeats.unique("risk"), ["x"]) is None, "nothing is repeated"
+    few = pl.concat([repeats.unique("risk"), repeats.unique("risk")[:5]])
+    assert find_repeats(few, ["x"]) is None, "10 rows in 2,005 are too few to matter"
+
+
+def test_one_combination_on_many_rows_does_not_unbalance_the_split():
+    x = [0.0] * 100 + [float(i) for i in range(1, 901)]
+    assert find_repeats(pl.DataFrame({"x": x}), ["x"]) is None
+    assert find_repeats(pl.DataFrame({"x": x[80:]}), ["x"]).tolist()[18:22] == [0, 0, 1, 2]

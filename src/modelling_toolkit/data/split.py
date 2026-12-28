@@ -21,6 +21,11 @@ CODE = ("core", "data")
 PARTS = ("train", "test", "holdout")
 METHODS = ("auto", "time", "group", "random")
 _GOLDEN = (5**0.5 - 1) / 2
+# Rows with the same features are taken for repeats of one risk if at least this share of all
+# combinations is distinct. With few or broad features, they are only alike.
+_LEAST_DISTINCT = 0.5
+_LEAST_REPEATED = 0.01  # with fewer rows like another, results hardly depend on where they go
+_LARGEST_REPEAT = 0.05  # a larger share of rows in one combination could not be shared out
 
 
 @dataclass(frozen=True)
@@ -28,6 +33,7 @@ class _Plan:
     method: str
     column: str | None
     note: str | None = None
+    repeats: np.ndarray | None = None  # from ``find_repeats``, for a random split
 
 
 def SplitData(
@@ -48,7 +54,9 @@ def SplitData(
     * otherwise by group, if an identifier repeats: all rows of a policy or customer stay
       together. Membership depends only on the identifier and the seed, so it does not change
       when rows are added.
-    * otherwise random, balanced on the target.
+    * otherwise random, balanced on the target. Rows with the same value in every feature stay
+      together, because they are often one risk recorded twice, and a model tested on a risk that
+      it was fitted on looks better than it is. ``method="random"`` splits them too.
 
     The training set also gets ``strongest``, a ranking of how well each feature alone predicts
     the target. Any that do so suspiciously well are printed as a decision for you.
@@ -152,7 +160,39 @@ def choose_method(frame: pl.DataFrame, data: Dataset, method: str) -> _Plan:
             raise ValueError(note)
     if group is not None and method in ("auto", "group"):
         return _Plan("group", group, note)
-    return _Plan("random", None, note)
+    repeats = find_repeats(frame, data.features) if method == "auto" else None
+    if repeats is not None:
+        share = float((np.bincount(repeats)[repeats] > 1).mean())
+        found = (
+            f"{share:.1%} of rows have the same features as another row, so such rows stay "
+            'together. To split them too, pass method="random".'
+        )
+        note = f"{note} {found}" if note else found
+    return _Plan("random", None, note, repeats)
+
+
+def find_repeats(frame: pl.DataFrame, features: list[str]) -> np.ndarray | None:
+    """Number each combination of features in order of appearance, if some are repeated.
+
+    None if there is nothing to keep together: hardly any two rows are the same, or the features are
+    so few or so broad that many different risks share a combination.
+    """
+    used = [name for name in features if not frame.schema[name].is_nested()]
+    if not used or not frame.height:
+        return None
+    _, first, number = np.unique(
+        frame.select(used).hash_rows().to_numpy(), return_index=True, return_inverse=True
+    )
+    alike = np.bincount(number)
+    if (
+        len(first) < _LEAST_DISTINCT * frame.height
+        or alike[alike > 1].sum() < max(_LEAST_REPEATED * frame.height, 2)
+        or alike.max() > max(_LARGEST_REPEAT * frame.height, 2)
+    ):
+        return None
+    order = np.empty(len(first), dtype=int)
+    order[np.argsort(first)] = np.arange(len(first))
+    return order[number]
 
 
 def latest(times: pl.Series, share: float) -> np.ndarray:
@@ -171,7 +211,9 @@ def _assign(
     if plan.method == "group":
         return by_group(frame[plan.column], cuts, seed)
     target = data.roles.target
-    return at_random(frame.height, frame[target] if target else None, cuts, seed)
+    return at_random(
+        frame.height, frame[target] if target else None, cuts, seed, repeats=plan.repeats
+    )
 
 
 def _by_time(times: pl.Series, cuts: tuple[float, float]) -> np.ndarray:
@@ -207,21 +249,35 @@ def by_group(groups: pl.Series, cuts: tuple[float, ...], seed: int) -> np.ndarra
 
 
 def at_random(
-    rows: int, target: pl.Series | None, cuts: tuple[float, ...], seed: int
+    rows: int,
+    target: pl.Series | None,
+    cuts: tuple[float, ...],
+    seed: int,
+    *,
+    repeats: np.ndarray | None = None,
 ) -> np.ndarray:
     """Shuffle, sort by target, then deal rows out with a low-discrepancy sequence.
 
     Every stretch of the sorted target is shared out in the requested proportions. This balances
     rare classes, zero-heavy counts and long tails alike, without choosing strata.
+
+    With ``repeats``, rows with the same number are dealt out as one, by their highest target.
     """
+    ranks = None if target is None else target.rank("dense").to_numpy()
+    if repeats is not None:
+        rows = int(repeats.max()) + 1
+        if ranks is not None:
+            highest = np.zeros(rows)
+            np.maximum.at(highest, repeats, np.nan_to_num(ranks.astype(float)))
+            ranks = highest
     rng = np.random.default_rng(seed)
     order = rng.permutation(rows)
-    if target is not None:
-        order = order[np.argsort(target.rank("dense").to_numpy()[order], kind="stable")]
+    if ranks is not None:
+        order = order[np.argsort(ranks[order], kind="stable")]
     position = (rng.random() + np.arange(rows) * _GOLDEN) % 1
     parts = np.empty(rows, dtype=np.uint8)
     parts[order] = np.searchsorted(cuts, position, side="right")
-    return parts
+    return parts if repeats is None else parts[repeats]
 
 
 def _summarise(

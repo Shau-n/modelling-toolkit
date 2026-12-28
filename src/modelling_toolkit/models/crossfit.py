@@ -58,7 +58,8 @@ def make_folds(frame: pl.DataFrame, data: Dataset, count: int, method: str, seed
     cuts = tuple(np.arange(1, count) / count)
     seen = np.zeros(frame.height, dtype=bool)
     if plan.method == "random":
-        scored = at_random(frame.height, frame[data.roles.target], cuts, seed)
+        target = frame[data.roles.target]
+        scored = at_random(frame.height, target, cuts, seed, repeats=plan.repeats)
         return Folds("random", None, _renumber(scored), None, seen)
     if plan.method == "group":
         return Folds("group", plan.column, _renumber(by_group(frame[plan.column], cuts, seed)),

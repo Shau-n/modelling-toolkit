@@ -35,12 +35,12 @@ This loads, cleans and splits the data, compares a GLM with XGBoost, then fits t
 tests it on data it has not seen. It prints what it decided at each step. From 678,013 French motor policies:
 
 ```
-  xgboost: explains 6.5%, A/E 1.000
-  glm: explains 4.9%, A/E 1.000, 1.6 points behind (1.4 to 1.8)
-  mean: explains 0.0%, A/E 1.000, 6.5 points behind (6.1 to 6.8)
+  xgboost: explains 6.3%, A/E 1.001
+  glm: explains 4.8%, A/E 1.000, 1.5 points behind (1.4 to 1.7)
+  mean: explains 0.0%, A/E 1.000, 6.3 points behind (6.0 to 6.6)
   xgboost is clearly the best of these.
 ...
-Tested xgboost on motor (test): explains 6.7%, A/E 1.003, normalised Gini 0.346
+Tested xgboost on motor (test): explains 6.6%, A/E 0.998, normalised Gini 0.345
 ```
 
 "Explains" is the share of deviance removed, compared with a model that has no factors (`mean`). A summary in plain
@@ -66,7 +66,7 @@ build.model.save("motor.model")  # LoadModel reads it on any machine
 
 <img src="docs/images/motor_age.png" width="600" alt="Actual and expected claims by driver age, with a range for each band">
 
-The chart picks out ages 47 to 50. The summary judges all features together, and puts that gap down to chance.
+Actual is within its range in every band, and the summary says that no group of any other feature stands out either.
 
 Running it again is quick, because each step is reloaded unless its data, options or code changed.
 
@@ -90,7 +90,7 @@ EvaluateModel(model, holdout, final=True)  # once, when you have finished choosi
 | --- | --- |
 | `LoadData` | File format and types, the exposure and date columns, and which columns are identifiers or copies of the target |
 | `CleanData` | Drops rows with no target or exposure, and flags missing values |
-| `SplitData` | 60% training, 20% test, 20% holdout: by date if there is one, or by customer if they repeat, or at random |
+| `SplitData` | 60% training, 20% test, 20% holdout: by date if there is one, or by customer if they repeat, or at random with repeated risks kept together |
 | `CompareModels` | Cross-validates on the training set, and says whether the winner is clearly better |
 | `FitModel` | The distribution (Poisson, gamma, Tweedie, Gaussian or binary) and the rate per unit of exposure |
 | `EvaluateModel` | Actual vs expected, lift and Gini on unseen data |

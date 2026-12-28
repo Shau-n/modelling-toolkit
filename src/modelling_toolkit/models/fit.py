@@ -17,7 +17,7 @@ from modelling_toolkit.core.cache import LIBRARIES, library_version, run_stage, 
 from modelling_toolkit.core.checks import expect_columns, expect_dataset
 from modelling_toolkit.core.dataset import Dataset
 from modelling_toolkit.core.settings import announce, settings
-from modelling_toolkit.data.split import at_random, by_group, latest
+from modelling_toolkit.data.split import at_random, by_group, find_repeats, latest
 from modelling_toolkit.models.distribution import Distribution, learn_distribution
 from modelling_toolkit.models.encoding import encode, learn_encoding
 from modelling_toolkit.models.engines import (
@@ -466,14 +466,22 @@ def _add_features(
 
 
 def _feature_folds(train: Dataset, frame: pl.DataFrame, seed: int, count: int) -> np.ndarray:
-    """Folds for learning features from the target. A customer's rows stay together."""
+    """Folds for learning features from the target. A customer's rows, or repeats, stay together."""
     cuts = tuple(np.arange(1, count) / count)
     seed += _FEATURE_SEED_OFFSET
     if train.roles.group is not None:
         folds = by_group(frame[train.roles.group], cuts, seed).astype(int)
         if len(np.unique(folds)) == count:
             return folds
-    return at_random(frame.height, frame[train.roles.target], cuts, seed).astype(int)
+    return _at_random(train, frame, cuts, seed).astype(int)
+
+
+def _at_random(
+    train: Dataset, frame: pl.DataFrame, cuts: tuple[float, ...], seed: int
+) -> np.ndarray:
+    """Random parts that keep rows with the same features together, as ``SplitData`` does."""
+    repeats = find_repeats(frame, [name for name in train.features if name in frame.columns])
+    return at_random(frame.height, frame[train.roles.target], cuts, seed, repeats=repeats)
 
 
 def _scale(objective: Objective, rate: np.ndarray, weight: np.ndarray) -> float:
@@ -501,4 +509,4 @@ def validation_rows(train: Dataset, frame: pl.DataFrame, seed: int, fold: int = 
         rows = by_group(frame[group], cuts, seed) == fold
         if 0 < rows.sum() < len(rows):
             return rows
-    return at_random(frame.height, frame[train.roles.target], cuts, seed) == fold
+    return _at_random(train, frame, cuts, seed) == fold
