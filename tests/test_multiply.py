@@ -103,7 +103,16 @@ def test_a_chance_times_the_loss_for_each_dollar(book):
     price = MultiplyModels(chance, loss)
     assert price.exposure == "loan"
     _, _, test = fitted(loans, "cost", like=train, exposure="loan", exclude="failed")
-    assert EvaluateModel(price, test).overall()["ae"] == pytest.approx(1, abs=0.15)
+    tested = EvaluateModel(price, test)
+    assert tested.overall()["ae"] == pytest.approx(1, abs=0.15)
+    # The chance is for each loan and the loss for each dollar, so the product of their averages is
+    # not the average price. What the price explains is measured against the rows it is tested on.
+    actual, loan = test.frame["cost"].to_numpy(), test.frame["loan"].to_numpy()
+    average = np.full(len(loan), actual.sum() / loan.sum())
+    none = price.objective.deviance(actual / loan, average, loan)
+    explained = 1 - tested.metrics["deviance"] / none
+    assert tested.metrics["deviance_explained"] == pytest.approx(explained)
+    assert any("average of the rows it is tested on" in note for note in price.meta["notes"])
     rate = price.predict(test, per_unit=True) * test.frame["loan"]
     assert rate.to_list() == pytest.approx(price.predict(test).to_list())
 

@@ -72,6 +72,14 @@ def MultiplyModels(frequency: Model, severity: Model) -> PriceModel:
         known = {*numeric, *categorical}
         numeric |= {n: item for n, item in model.meta["numeric"].items() if n not in known}
         categorical |= {n: item for n, item in model.meta["categorical"].items() if n not in known}
+    notes = [f"{role}: {note}" for role, model in parts.items() for note in model.meta["notes"]]
+    if not by_claim:
+        # An average chance for each row times an average cost for each unit of exposure is not the
+        # average price, because rows with more exposure may claim more or less often.
+        notes.append(
+            "The two models do not give the average price in training. So EvaluateModel measures "
+            "what the price explains against the average of the rows it is tested on."
+        )
     meta = {
         "multiplied": True,
         "engine": f"{frequency.engine} x {severity.engine}",
@@ -83,11 +91,10 @@ def MultiplyModels(frequency: Model, severity: Model) -> PriceModel:
         "exposure": frequency.exposure if by_claim else severity.exposure,
         "numeric": numeric,
         "categorical": categorical,
-        "mean": frequency.meta["mean"] * severity.meta["mean"],
+        "mean": frequency.meta["mean"] * severity.meta["mean"] if by_claim else None,
         "n_rows": frequency.meta["n_rows"],
         "info": {},
-        "notes": [f"{role}: {note}" for role, model in parts.items()
-                  for note in model.meta["notes"]],
+        "notes": notes,
         "open_decisions": list(dict.fromkeys(
             [*frequency.meta["open_decisions"], *severity.meta["open_decisions"]]
         )),
@@ -207,6 +214,7 @@ class PriceModel(Model):
             f"  frequency: {frequency.target}, {frequency.engine}, "
             f"{frequency.meta['n_rows']:,} rows",
             f"  severity: {severity.target}, {severity.engine}, {severity.meta['n_rows']:,} rows",
+            *(f"  note: {note}" for note in self.meta["notes"]),
         ])  # fmt: skip
 
 

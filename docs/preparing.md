@@ -74,7 +74,13 @@ the three quarters before it had 100% to 101%.
 
 ```python
 data = MakeLifetimes(
-    "loans.csv", start="Lent", end="Ended", ended="Reason", ending="default", within=5, as_at="2026-06-30"
+    "loans.csv",
+    start="Lent",
+    end="Ended",
+    ended="Reason",
+    ending="default",
+    within=5,
+    as_at="2026-06-30",
 )
 ```
 
@@ -183,5 +189,8 @@ models, with their own charts, and `price.predict_parts(rows)` shows how each pr
 - **Predictions multiply the two averages.** This is right if the models have the features that affect both. Check it with
   `results.plot_ae` on features that matter to claim numbers and cost.
 - **It has no distribution of its own,** so `plot_residuals` works only on the two parts.
+- **A chance for each policy times a loss for each dollar insured** does not give the average price in training. What the
+  price explains is then measured against the average of the test rows. To compare it with another model, use both on the
+  same test rows and look at A/E and the lift chart as well.
 
 A full example: [`motor_pricing.py`](../examples/motor_pricing.py).

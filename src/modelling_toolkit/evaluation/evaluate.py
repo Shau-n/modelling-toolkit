@@ -114,8 +114,11 @@ class Evaluation:
         actual, expected, weights = (
             self.frame[n].to_numpy() for n in ("actual", "expected", "weight")
         )
+        average = model.meta["mean"]
+        if average is None:  # some multiplied models cannot know it
+            average = actual.sum() / weights.sum()
         self.metrics = summarise(
-            model.objective, actual / weights, expected / weights, weights, model.meta["mean"]
+            model.objective, actual / weights, expected / weights, weights, average
         )
 
     def overall(self) -> dict[str, Any]:

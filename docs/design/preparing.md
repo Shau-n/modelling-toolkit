@@ -69,6 +69,9 @@ When a split is by date, `SplitData` names features where more than 25% of rows 
 ## One price from two models
 
 - **It holds the two models, and not a new fit.** The price is exactly their product.
+- **What a price explains needs the right average.** On the business loans, the average chance for each loan times the
+  average loss for each dollar was 2.7%, but the true average price was 1.2%, because large loans claim less often.
+  Measured against the wrong one, the price seemed to explain 26%. The correct figure is 21%, about the same as the single model.
 - **A GLM for each part and one GLM of the cost did equally well** on French motor claims. They explained 5.4% and 5.5% of
   the variation, and both had an A/E of 0.927. The two parts say why a price is high.
 - **Deviance uses a Tweedie distribution with power 1.5,** as `FitModel` does for costs, so that it can be compared with a
