@@ -51,6 +51,8 @@ def _describe_states(chain: MarkovChain) -> str:
         cuts = chain.steps.cuts
         first = f" before {lasting(cuts[0], chain.unit)}" if cuts else ""
         text = f"- {name} lasts {lasting(stay[i], chain.unit)} on average"
+        if np.isinf(stay[i]):
+            text = f"- Some never leave {name}"
         lines.append(f"{text}. Moves from it{first}: {', '.join(into)}" if into else text)
     return "\n".join(lines)
 

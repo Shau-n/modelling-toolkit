@@ -22,6 +22,8 @@
   had nothing to find, p-values were below 5% in 3% to 8% of datasets with 150 or more subjects, and up to 13% with 20.
   A note needs a p-value under 0.001, a move at least 1.25 times as likely or unlikely as overall, and 20 moves expected there. It then
   gave a false alarm in at most 1 in 200. With much data, a tiny difference has a tiny p-value, so size matters more.
+- **An ending is a state that nobody ever left.** With `changes_at=`, a state that people left earlier but not after the
+  last time stays in the tables and charts, with a note. Those still in it at that time stay for ever, as the data says.
 - **The past is drawn without assuming a Markov chain.** The share in each state over time (the Aalen-Johansen estimate) is right
   even if the chain is wrong, but the chance of moving from one state to another is not. `past_from()` therefore keeps only
   those in one state at one time (landmarking), as Putter and Spitoni (2018) propose. `matrix()` still uses everyone, because

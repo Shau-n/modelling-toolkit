@@ -398,3 +398,22 @@ def test_in_words():
     assert "How far to trust it" in words
     assert "In the long run" in MakeChain(SCHEME).explain()
     assert "years on average" in repr(lives)
+
+
+def test_a_state_that_nobody_left_at_the_end_is_still_shown():
+    """It is an ending only if nobody ever left it. One person stays ill to the end here."""
+    kinds = [("well", "ill", 1.0), ("ill", "well", 2.0), ("ill", "dead", 2.0), ("ill", None, 9.0)]
+    rows = [(i, 0.0, stop, state, then) for i, (state, then, stop) in enumerate(kinds * 30)]
+    frame = pl.DataFrame(rows, schema=["id", "start", "stop", "state", "next"], orient="row")
+    chain = FitMarkov(exact(frame, endings=["dead"]), changes_at=[1.5, 5])
+    assert "ill" not in chain.endings and "dead" in chain.endings
+    assert chain.moves.filter(pl.col("from") == "ill")["elapsed"].unique().to_list() == ["1.5 to 5"]
+    assert "ill: some never leave" in repr(chain)
+    assert any("Nobody was seen to leave ill from 5" in note for note in chain.notes)
+    # Those who are still ill at 5 never die, so the chance of an ending is below 1
+    ends = chain.endings_from().filter(pl.col("from") == "ill")
+    assert 0 < ends["dead"][0] < 1
+    assert "Some never leave ill" in chain.explain()
+    chain.plot()
+    chain.plot_moves()
+    chain.plot_rates()

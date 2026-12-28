@@ -17,6 +17,8 @@
   British seat belt law, against 9% to 55% now. With fewer than 10 rows in a typical period, each side is
   one series, and the interval comes from how far the two drifted apart before the change. In 150
   simulations, it held the truth 93%.
+- **Random pools do not depend on the order of the rows.** Rows are sorted before they are dealt out, so sorting the data
+  differently gives the same answer. Another seed gives other pools, and so a slightly different one.
 - **One change date at a time.** Comparing groups that changed at different dates in one regression can
   give the wrong sign.
 

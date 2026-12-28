@@ -186,7 +186,8 @@ def plot_moves(chain: MarkovChain, *, options: Options) -> Chart:
     boxes, shares = [], []
     for i, name in enumerate(states):
         words = chart.wrap(shorten(options.name(name), 30), 1.1)
-        words += f"\n{lasting(stay[i], chain.unit)}" if np.isfinite(stay[i]) else "\nnever left"
+        gone = "never left" if name in chain.endings else "some never leave"
+        words += f"\n{lasting(stay[i], chain.unit) if np.isfinite(stay[i]) else gone}"
         boxes.append(panel.text(
             *places[i], words, ha="center", va="center", fontsize=BODY, zorder=4, linespacing=1.1,
             color=INK if chart.is_lit(name) else MUTED,
