@@ -3,8 +3,9 @@
 > **Experimental, and mostly written by AI with limited human review.** Check anything you rely on. See the
 > [warning in the README](../README.md).
 
-Use this for the time until something happens, when some rows are still waiting: customers until they lapse, claims
-until they close, lives until death. Leaving those rows out, or counting them as finished, makes lives look short.
+Use this guide to model the time until something happens: until customers lapse, claims close or people die. This is called
+survival analysis. In such data, some rows have not ended yet. If you leave those rows out, or count them as finished, the
+typical time looks too short. These functions use them correctly.
 
 ```python
 from modelling_toolkit import (
@@ -24,40 +25,43 @@ EstimateSurvival(policies, by="Channel").plot()  # straight from the data, with 
 train, test, holdout = SplitData(policies)
 comparison = CompareSurvival(train, ["cox", "weibull", "xgboost"])
 lasting = comparison.fit()
-EvaluateSurvival(lasting, test).plot()  # does each group last as long as it should?
+EvaluateSurvival(lasting, test).plot()  # does each group last as long as expected?
 lasting.predict(new_policies, at=[1, 2, 5])  # the chance that each is still going
 ```
 
-This is 7,032 telephone customers, 73% of whom had not left:
+This chart is for 7,032 telephone customers. 73% of them had not left:
 
 <img src="images/survival.png" width="600" alt="Share still going by contract, above the number of customers behind it">
 
-**A full analysis:** [`customer_churn.py`](../examples/customer_churn.py). **Why it works this way:**
-[design notes](design/survival.md).
+**A full analysis:** [`customer_churn.py`](../examples/customer_churn.py).
 
 ## The data
 
-One row for each lifetime, with dates (`start`, `end`) or with a length (`time`, `ended`). The result is an ordinary
+Use one row for each lifetime. Give it dates (`start`, `end`), or a length (`time`, `ended`). The result is an ordinary
 `Dataset`, so `CleanData` and `SplitData` work as usual.
 
 | Your data | What to pass |
 | --- | --- |
-| Ends in several ways, such as lapse and claim | `ended=` the column that names them. Empty means still going |
-| Leaves out anything that ended before records began | `observed_from=` that date. Without it, old rows look too long-lived |
-| Has a new row when details change | `subject=` who it is, and `origin=` when their clock started |
+| Ends in several ways, such as lapse and claim | `ended=` the column that names the ending. Empty means still going |
+| Leaves out anything that ended before records began | `observed_from=` that date. Without it, old rows make lifetimes look too long |
+| Has a new row each time details change | `subject=` the column that says who it is, and `origin=` when their time started |
 
-**Only use what was known at the start of each row.** "Number of claims" for the whole policy is higher because the
-policy lasted, and will look like a reason that it did. Add a row at each change instead.
+**Use only what was known at the start of each row.** For example, a policy that lasts longer has more time to make claims.
+So "number of claims" over the whole policy looks like a reason for lasting, when it is a result of it. Add a new row at
+each change instead.
 
 ## Which model
 
+**Start with `cox`,** and check how much a stronger engine adds.
+
 | Engine | Use it for |
 | --- | --- |
-| `cox` | Ratios that are easy to explain, with nothing assumed about how risk moves over time |
-| `weibull`, `lognormal`, `loglogistic` | Times beyond the data. They are only as good as the shape you choose |
-| Any engine of `FitModel`, such as `xgboost` or `"glm + interactions"` | The best predictions. It is told the time passed, so it finds effects that change |
+| `cox` | Ratios that are easy to explain. It assumes nothing about how the overall risk changes over time |
+| `weibull`, `lognormal`, `loglogistic` | Times beyond the data. Each assumes a shape for the curve, and the answer is only as good as that shape |
+| Any engine of `FitModel`, such as `xgboost` or `"glm + interactions"` | The best predictions. Time passed is one of its features, so it finds effects that change over time |
 
-Share of deviance explained on unseen rows of six public datasets:
+The table shows the share of deviance explained on unseen rows (rows the model was not fitted on) of six public datasets.
+This is the share of prediction error that the model removes, compared with a model with no factors:
 
 | | Customers | Breast cancer | Blood test | Blood disorder | Breast cancer, small | Prison release |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -67,64 +71,72 @@ Share of deviance explained on unseen rows of six public datasets:
 | `xgboost` | 25.7% | 7.7% | 15.0% | 7.4% | 4.5% | 0.0% |
 | `glm + interactions` | 25.3% | 7.8% | 14.7% | 7.1% | 5.0% | −0.8% |
 
-What works in `FitModel` works here too, such as [joined engines](combining.md) and [`+ tails`](tails.md). To hold a
-feature to [one direction](monotone.md), pass `params={"monotone": {"Age": "increasing"}}`: the risk then never falls as it
-rises.
+**Do not use a curve beyond the data if it fits badly within it.** It will be worse beyond. On customers, Weibull expected
+half of the departures seen in the first month.
 
-So start with `cox`, and check what a stronger engine adds. **A curve that fits badly within the data will be worse
-beyond it.** On customers, Weibull expected half of the departures seen in the first month.
+What works in `FitModel` also works here, such as [combined engines](combining.md) and [`+ tails`](tails.md). To hold a
+feature to [one direction](monotone.md), pass `params={"monotone": {"Age": "increasing"}}`. The risk then never falls as
+the feature rises.
 
 ## Hazard ratios
 
-A ratio of 2 means ending at twice the rate, among those still there. It does not mean half the time, or twice the
-chance. For those, use `lasting.expected_time(rows)` and `lasting.predict(rows, at)`. The curves give time ratios instead,
-where 2 does mean lasting twice as long.
+The hazard is the rate of ending among rows that are still going. A hazard ratio of 2 means ending at twice that rate. **It
+does not mean half the time, or twice the chance.** For those, use `lasting.expected_time(rows)` and
+`lasting.predict(rows, at)`. `weibull`, `lognormal` and `loglogistic` give time ratios instead, where 2 does mean lasting
+twice as long.
 
-**Most effects fade or grow, so read a ratio as an average.** The fit names those that clearly change. With many
-rows even a small change is clear, so look at its size with `plot_over_time`:
+**Read a ratio as an average, because most effects fade or grow over time.** The fit names those that clearly change. With
+many rows, even a small change is clear, so look at its size with `plot_over_time`:
 
 <img src="images/survival_over_time.png" width="600" alt="Hazard ratio of monthly charges in four periods">
 
-| If it matters | Pass in `params` |
-| --- | --- |
-| Give a feature an effect for each period | `"varies": "monthly_charges"` |
-| Drop its ratio, and give each of its values a baseline | `"strata": "contract"` |
-| Groups share a risk that nothing in the data explains, such as a broker | `"frailty": "broker"` |
-| You want the textbook model | `"straight": True, "prior_sd": None` |
+If the change matters, or groups differ in ways the data does not explain, add one of these to `params`:
 
-To compare groups with no model, use `EstimateSurvival(data, by="contract").mean_time()`: how long each lasts on
-average, up to a date.
+| You want to | Pass in `params` |
+| --- | --- |
+| Give a feature a separate effect in each period | `"varies": "monthly_charges"` |
+| Give each level of a feature its own baseline risk over time, with no ratio | `"strata": "contract"` |
+| Allow for groups that share a risk nothing in the data explains, such as a broker (this is called frailty) | `"frailty": "broker"` |
+| Fit the textbook model | `"straight": True, "prior_sd": None` |
+
+To compare groups with no model, use `EstimateSurvival(data, by="contract").mean_time()`. It gives the average time each
+group lasts, up to a date.
 
 ## Several endings
 
-Each has a model of its own, and every chance allows for the others. Pass `cause="lapse"` for one of them. Treating
-claims as "not lapsed yet" would overstate lapses, because a policy that has claimed can no longer lapse.
+If rows can end in several ways, each ending has its own model. Every chance allows for the other endings. Pass
+`cause="lapse"` for one of them. Do not treat claims as "not lapsed yet". That would overstate lapses, because a policy
+that has claimed can no longer lapse.
 
-**A ratio is about the rate, not the chance.** If something halves claims, more policies are left to lapse, so the
-chance of lapsing rises though its ratio is 1. Check `lasting.predict(rows, 5, cause="lapse")` before you say what a
-feature does.
+**A ratio is about the rate, not the chance.** For example, suppose that something halves claims and leaves the rate of
+lapsing the same. Its ratio for lapses is 1. More policies are then left to lapse, so the chance of lapsing rises. Check
+`lasting.predict(rows, 5, cause="lapse")` before you say what a feature does.
 
 ## Testing
 
-`EvaluateSurvival` counts how many ended against how many were expected to, given how long each row was watched. So all
-of the charts in [Testing](testing.md) work, with 1 as the average rate. It prints four numbers:
+`EvaluateSurvival` counts how many rows ended, against how many were expected to in the time each was observed. All the
+charts in [Testing](testing.md) work, with 1 as the average rate. It prints four numbers:
 
-| | A good value |
+| Number | Good value |
 | --- | --- |
-| `explains` | Above 0, against a model with no factors |
-| `A/E` | 1 |
-| `slope` | 1. Below it, high and low risks are overstated |
-| `concordance` | How often it picks which of two ends first. 0.5 is chance |
+| `explains` (deviance explained, against a model with no factors) | Above 0 |
+| `A/E` (actual endings divided by expected) | 1 |
+| `slope` | 1. Below 1, the model overstates high risks and understates low ones |
+| `concordance` (how often it picks which of two rows ends first) | Close to 1. 0.5 is chance |
 
-**Concordance says nothing about level or timing.** On customers Weibull scores 0.864 and Cox 0.865, yet Weibull misses
-half of the first month. Look at `results.plot()` and `results.plot_ae_by_time()` as well.
+**Concordance does not test the number or timing of endings.** On customers, Weibull scores 0.864 and Cox 0.865. Yet
+Weibull misses half of the departures in the first month. Look at `results.plot()` and `results.plot_ae_by_time()` as
+well.
 
 ## Limits
 
-- **Leaving must be unrelated to risk.** If people vanish from the data because they are about to end, every method here
-  is too optimistic, and nothing in the data will show it.
-- **Predictions from `cox` and engines stop at the last time in the data.** `lasting.last` is that time.
-- **Ranges treat rows as independent** unless `subject=` names what they share.
-- **A frailty assumes gamma-distributed risk,** and with under about 50 groups its variance is rough.
+- **Leaving the data must be unrelated to risk.** If people disappear from the data because they are about to end, every
+  method here is too optimistic. Nothing in the data will show it.
+- **Predictions from `cox` and from `FitModel` engines stop at the last time in the data.** `lasting.last` is that time.
+- **Ranges treat rows as independent,** unless `subject=` names the rows that belong together.
+- **Frailty assumes that the shared risk follows a gamma distribution.** With fewer than about 50 groups, its variance is
+  only approximate.
 - **This follows one state to its end.** For moves back and forth, use a [Markov chain](markov.md). Its
-  `transitions.lifetimes("open")` gives the stays in one state to the functions here.
+  `transitions.lifetimes("open")` gives the time spent in one state to the functions here.
+
+The reasons for these choices are in the [design notes](design/survival.md).

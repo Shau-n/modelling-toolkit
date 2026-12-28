@@ -3,33 +3,45 @@
 > **Experimental, and mostly written by AI with limited human review.** Check anything you rely on. See the
 > [warning in the README](../README.md).
 
-See what each feature does to the prediction, and which matter most.
+Use these methods to see which features matter most, and what each one does to the prediction:
 
 ```python
 model.plot()  # which features matter most
-model.plot_effect("DrivAge")  # a relativity curve, or dots for groups, above the exposure
+model.plot_effect("DrivAge")  # the effect of one feature, above the exposure
 model.plot_effect("DrivAge", train)  # the same for any engine, worked out from its predictions
 model.plot_interaction()  # the strongest pair, or name one or both of its features
 model.plot_prediction(test.frame[0])  # why one row got its prediction, step by step
 show(model.terms)  # the numbers
 ```
 
+`plot_effect` draws a curve for numbers, and dots for groups. The effect is usually a relativity, which is a multiplier: 1.2
+means 20% more. In a generalised linear model (GLM), that is compared with the feature's most common level. Exposure is how
+much each row counts for, such as years insured.
+
+**An effect is not a cause.** See [Possible causes](causes.md).
+
+## What works with each engine
+
+An engine is a type of model.
+
 | Engine | What works |
 | --- | --- |
-| `glm`, `gam`, `ebm`, `iblm` | Everything, because they state their own effects. `terms` lists them |
+| `glm`, `gam`, `ebm`, `iblm` | Everything, because these models are made of separate effects. `terms` lists the effects |
 | The rest, except `mean` | `plot`, and `plot_effect` if you pass data. `terms` lists importance |
-| [`glm then xgboost`](combining.md) and other combinations | The same as the rest. `model.parts` gives each part, with all that it offers alone |
+| [`glm then xgboost`](combining.md) and other combinations | The same as the rest. `model.parts` gives each part, with everything that it offers alone |
 | Any with [`+ interactions`](interactions.md), and `ebm` | `plot_interaction` |
 
-- **Pass data to compare engines,** so that a GLM and XGBoost are measured in the same way. The method is accumulated
-  local effects, which only ask about small moves from where each row already is. So it never needs the price of an
-  18-year-old with 20 years of driving, as partial dependence does.
-- **Effects in `terms`** are relativities for counts and skewed amounts, and odds ratios for yes or no targets. For a
-  `gaussian` target they add up instead, so `coefficient` is an amount in units of the target.
-- **Only the GAM has a range for its effects.** Charts of the rest say that they have none.
-- **An effect is not a cause.** See [Possible causes](causes.md).
-- **Importance is a share of the model, not of the truth,** and each kind of engine measures it differently. Compare
-  the order of features between engines, not the percentages.
+## Reading the results
+
+- **To compare engines, pass data to `plot_effect`.** A GLM and XGBoost are then measured in the
+  same way. The method is called accumulated local effects. It looks only at small moves from where each row already is. So
+  it never needs the price of an 18-year-old with 20 years of driving, as the common alternative, partial dependence, does.
+- **Effects in `terms` depend on the target.** For counts and skewed amounts, they are relativities. For yes or no targets,
+  they are odds ratios. For a `gaussian` target, they add up instead, so `coefficient` is an amount in units of the target.
+- **Only the generalised additive model (GAM) has a range for its effects.** Charts of the other engines say that they have
+  none.
+- **Importance is a share of what this model does,** not of what drives the target in reality. Each kind of engine measures
+  it differently. So compare the order of features between engines, not the percentages.
 - **A curve can run off the chart** at an end with under 0.25% of the exposure. The numbers are in `chart.table`.
 
 ## GAM: how sure is each effect?
@@ -42,17 +54,18 @@ model.terms.filter(pl.col("feature") == "DrivAge")
 | Column of `terms` | Meaning |
 | --- | --- |
 | `relativity` | Effect relative to the average, at a few points on each curve and for each level |
-| `relativity_low`, `relativity_high` | An approximate 95% interval |
-| `degrees_of_freedom` | How much the feature is used: about 0 is not at all, 1 is a straight line, and more is a bend |
+| `relativity_low`, `relativity_high` | An approximate 95% range |
+| `degrees_of_freedom` | How much the feature is used. About 0 is not at all, 1 is a straight line, and more is a curve |
 | `importance` | Share of the model's total effect. Add it up by feature |
 
-The intervals are for one feature, given the others in the model. They ignore repeated customers and the choice of
-features, so they are too narrow when either matters. Outside the training range, curves stay level.
+Each range is for one feature, given the others in the model. It ignores customers with several rows, and the choice of
+features, so it is too narrow when either matters. Outside the training range, curves stay level.
 
 ## IBLM: what does the GLM miss?
 
-`iblm` shows each GLM relativity before and after XGBoost's correction, which is divided among the features with SHAP
-values. `plot_corrections` draws it:
+`iblm` (interpretable boosted linear model) fits a GLM, then uses XGBoost to correct it. It shows each GLM relativity before
+and after the correction. The correction is divided among the features with SHAP values, a method that shares out a
+prediction between the features behind it. `plot_corrections` draws the result:
 
 ```python
 model = FitModel(train, "iblm")
@@ -62,13 +75,18 @@ model.terms.filter(pl.col("feature") == "VehAge")
 
 | Column of `terms` | Meaning |
 | --- | --- |
-| `glm_relativity` | The GLM's own, the same as `FitModel(train, "glm")` gives |
-| `relativity` | After the average correction for that level |
-| `varies_from`, `varies_to` | The middle 80% of rows at that level, after each one's own correction |
+| `glm_relativity` | The GLM's own relativity, the same as `FitModel(train, "glm")` gives |
+| `relativity` | The relativity after the average correction for that level |
+| `varies_from`, `varies_to` | The middle 80% of rows at that level, after each row's own correction |
 | `importance` | Share of the whole correction. Add it up by feature to see where the GLM misses most |
 
-- **Look for a wide range.** It means that the level's effect depends on other features, or on where a value falls
-  between knots. On French motor claims, new cars have a relativity of 2.8, but it runs from 2.0 to 4.6. So a new
-  car needs an [interaction](interactions.md), not a different factor. It is not a confidence interval.
-- **Do not file the `relativity` column as a rating table.** It leaves out what differs between rows, which is where the
-  gain is. On French test data the whole model explained 8.6%, those relativities alone 5.1%, and the GLM 5.3%.
+- **Look for a wide gap between `varies_from` and `varies_to`.** It means that the level's effect depends on other features,
+  or on where a value falls between two points of the GLM's curve. For example, new cars in French motor claims have a
+  relativity of 2.8, but it runs from 2.0 to 4.6. So a new car needs an [interaction](interactions.md), not a different
+  factor. This gap is not a confidence interval.
+- **Do not use the `relativity` column as a rating table.** It leaves out what differs between rows, and that is where most
+  of the improvement is. On French test data, the whole model explained 8.6% of deviance (prediction error). Those
+  relativities alone explained 5.1%, and the GLM 5.3%.
+
+The reasons for these choices are in the design notes on [charts of effects](design/effects.md), the [GAM](design/gam.md)
+and [IBLM](design/iblm.md).

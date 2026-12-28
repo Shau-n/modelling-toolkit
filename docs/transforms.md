@@ -3,8 +3,11 @@
 > **Experimental, and mostly written by AI with limited human review.** Check anything you rely on. See the
 > [warning in the README](../README.md).
 
-Some questions are easier on another scale. `FitTransform` moves values to one and brings answers back.
-`CompareLinks` chooses the scale on which a GLM adds its effects up.
+Some questions are easier to answer on another scale, such as the log of a cost. There are two tools:
+
+- **`FitTransform`** changes each value to another scale, and changes answers back.
+- **`CompareLinks`** helps you choose how the effects in a generalised linear model (GLM) combine: whether they multiply,
+  add, or something between the two.
 
 ```python
 from modelling_toolkit import CompareLinks, FitTransform
@@ -17,46 +20,47 @@ links = CompareLinks(train)  # should effects multiply, add, or something betwee
 links.plot().save("links.png")
 ```
 
-100,000 workers' compensation claims. A log leaves them skewed, and a power of -0.16 does not:
+This example uses 100,000 workers' compensation claims. After a log, a few high values still stretch the distribution to one
+side (it is skewed). Raising the costs to a power of -0.16 removes this:
 
 ![Claim costs before and after a Box-Cox transform, and the curve between](images/transform.png)
 
 ## A transform or a link?
 
-**They are not the same.** A transform changes each value, and a link changes only the average:
+**For a price or a reserve, use a link.** Use a transform for a feature, for residuals (actual less predicted), to compare
+columns with different shapes, or to simulate.
+
+They are not the same. A transform changes each value. A link changes only how the average is modelled:
 
 | | Log transform, then a Gaussian model | A GLM with a log link |
 | --- | --- | --- |
 | Predicts | The average of the log | The log of the average |
-| Going back | The exponential is near the median, so it is too low for a total. Use `back_mean` | Already in dollars |
+| To return to dollars | Taking the exponential gives a value near the median, which is too low for a total. Use `back_mean` | Predictions are already in dollars |
 | If the spread of the log differs between groups | The averages come out wrong, even with `back_mean` | The averages are still right |
-
-**For a price or a reserve, use a link.** Use a transform for a feature, for residuals, to compare columns
-with different shapes, or to simulate.
 
 ## Which transform
 
 | `way` | Takes | Use it for |
 | --- | --- | --- |
-| `log`, `root` | Above 0, or 0 and above | Amounts. They are the easiest to explain |
-| `arcsinh` | Anything | Amounts with zeros or negatives, such as profit. It is close to a log for large ones |
+| `log`, `root` | Above 0 for `log`. 0 and above for `root` | Amounts. These are the easiest to explain |
+| `arcsinh` | Any number | Amounts with zeros or negatives, such as profit. For large amounts, it is close to a log |
 | `box-cox` | Above 0 | The power that comes closest to normal, with its 95% range |
-| `yeo-johnson` | Anything | The same, with zeros and negatives |
+| `yeo-johnson` | Any number | The same, with zeros and negatives |
 | `logit` | Between 0 and 1 | Shares |
-| `uniform` | Anything | The share of values below each one |
-| `normal` | Anything | Normal scores: that share as a place on a normal distribution |
+| `uniform` | Any number | The share of values below each one |
+| `normal` | Any number | Normal scores: that share, as a position on a normal distribution |
 
-By default you get the simplest smooth curve that is about as close to normal as the best. `ways` lists them all,
-and `plot_ways` draws how far each one is from normal along its range.
+By default, you get the simplest smooth curve that is about as close to normal as the best one. `ways` lists them all, and
+`plot_ways` draws how far each one is from normal along its range.
 
-- **No transform can split a spike.** If a third of values are zero, a third still share one value afterwards.
-  The result says so. Model whether there is a claim apart from its size.
+- **No transform can split a repeated value.** If a third of values are zero, a third still share one value afterwards. The
+  result says so. Use one model for whether there is a claim, and another for its size.
 - **`uniform` and `normal` stop at the ends.** A new value beyond any seen gets the same score as the largest.
-- **Use the training set,** so that nothing about the test set leaks into the scale.
+- **Fit the transform on the training set,** so that it learns nothing from the test set.
 
 ## From one distribution to another
 
-Any distribution becomes any other in two steps: to shares, then back from shares.
+You can change any distribution to any other in two steps: first to shares, then from shares to the new distribution.
 
 ```python
 shares = FitTransform(ratios, way="uniform")
@@ -65,23 +69,26 @@ like_ours = FitTransform(ours, way="uniform").back(shares(ratios))  # their rank
 fitted = scipy.stats.gamma(2).ppf(shares(ratios))  # or any distribution from scipy
 ```
 
-Normal scores suit residuals whose raw size is dominated by a few large claims. They keep the order and drop the
-amounts, so an average of them says nothing about dollars. [Copulas](dependence.md) are built on the same two steps.
+Normal scores suit residuals where a few large claims dominate. They keep the order and drop the amounts, so an average of
+them tells you nothing about dollars. [Copulas](dependence.md) use the same two steps.
 
-## The way back
+## Return to the original scale
 
 ```python
 z = transform(actual)
 predicted = transform.back_mean(z_predicted, residuals=z - z_predicted)  # an average, not a median
 ```
 
-This adds each residual before going back, then averages (Duan's smearing, 1983). On simulated lognormal costs that
-averaged 5,499, going straight back gave 3,383 and this gave 5,516. It assumes that everyone's residuals have
-the same spread. Take them from rows that the model has not seen.
+`back_mean` adds each residual to the prediction, changes the results back, then averages them (Duan's smearing, 1983). It
+was tested on simulated lognormal costs with an average of 5,499. Changing the prediction straight back gave 3,383, and
+`back_mean` gave 5,516.
 
-**A power below 0 can have no average.** It only goes back from values under a ceiling, so large predictions plus their
-residuals can pass it. `back_mean` then stops, or says so if one residual makes up most of an average. Use `way="log"`, or a
-[log link](#links).
+**It assumes that every row's residuals have the same spread.** Take the residuals from rows that the model was not fitted
+on.
+
+**With a power below 0, there may be no average.** Such a power can only change back values under a maximum, and a large
+prediction plus its residual can be above it. `back_mean` then stops. If one residual makes up most of an average, a message
+says so. In either case, use `way="log"` or a [log link](#links).
 
 ## Transforms as features
 
@@ -89,12 +96,12 @@ residuals can pass it. `back_mean` then stops, or says so if one residual makes 
 FitModel(train, "glm", params={"features": ["log of Income", "normal score of Age"]})
 ```
 
-Use "log of", "root of", "arcsinh of", "box-cox of", "yeo-johnson of" or "normal score of" before any number. What
-they learn comes from the training rows, and is saved with the model.
+Put "log of", "root of", "arcsinh of", "box-cox of", "yeo-johnson of" or "normal score of" before the name of any numeric
+feature. The transform is learned from the training rows, and saved with the model.
 
-**They seldom add accuracy here.** The GLM and networks already bend each number through its own quantiles, and
-trees give the same answer whatever the scale. They help [ratios and other features](features.md), charts, and
-engines of your own that expect a straight line.
+**They seldom add accuracy here.** The GLM and networks already fit a curve to each number, and tree models give the same
+answer on any scale. Transforms help with [ratios and other features](features.md), with charts, and with engines of your
+own that expect a straight line.
 
 ## Links
 
@@ -107,25 +114,30 @@ FitModel(train, "glm", params={"link": "identity"})
 | Amounts, counts and rates | `log` (the default), `root`, `identity`, or any power from -3 to 3 |
 | A yes or no | `logit` (the default), `probit` or `cloglog` |
 
-With `log`, effects multiply. With `identity`, they add, so a factor is worth the same number of dollars to everyone.
-Powers lie between, and 0 is the log. `CompareLinks` fits several and shows how far each is behind the best. A gap
-under about 4 is not clear. It also gives the best power with a 95% range.
+- **With `log`, effects multiply.** For example, a factor adds 20% to every price.
+- **With `identity`, effects add.** For example, a factor adds 50 dollars to every price.
+- **Powers from 0 to 1 are between the two.** 0 is the log, and 1 is the identity.
 
-**A clear difference can still be too small to matter.** On 678,013 French motor policies the best power was 0.20
-(0.09 to 0.31), so the log is clearly not the best. It explained 4.98% against 4.99%, so keep it, and keep a
-rating table that multiplies.
+`CompareLinks` fits several links, and shows how far each one is behind the best. A gap under about 4 is not clear. It also
+gives the best power, with a 95% range.
 
-- **Only a log or a logit gives relativities,** and a cloglog nearly does. With another link, a level's effect depends on the
-  other factors, so `relativities` stops with a message. Use `model.plot_effect(feature, test)`, which averages over your data.
-- **Some links do not settle.** Straight lines with `identity` can take a rate below zero. The comparison leaves those out and says so.
-- **It works with `glm` and `glm + features`,** and not with the other engines or additions.
+**A clear difference can still be too small to matter.** On 678,013 French motor policies, the best power was 0.20 (0.09 to
+0.31), so the log is clearly not the best. But the log explained 4.98% of deviance (prediction error), against 4.99%. So keep
+the log, and keep a rating table that multiplies.
+
+- **Only a log or a logit gives relativities** (multipliers for each level), and a cloglog nearly does. With another link, a
+  level's effect depends on the other factors, so `relativities` stops with a message. Use
+  `model.plot_effect(feature, test)` instead, which averages over your data.
+- **Some links cannot be fitted to some data.** For example, straight lines with `identity` can take a rate below zero. The
+  comparison leaves those links out, and says so.
+- **Links work with `glm` and `glm + features`.** They do not work with the other engines or additions.
 
 ## Reading the charts
 
-- **`transform.plot()`** has the values, the curve, and the values after it with a normal distribution on top.
-- **`transform.plot_ways()`** is a Q-Q plot with the diagonal taken out. Level at zero is normal. Up at the right means
-  that the largest values are still too large.
-- **`links.plot()`** has the power along the bottom. The lowest point fits best, and the shaded range holds the
-  powers that the data cannot tell from it.
+- **`transform.plot()`** shows the values, the curve, and the changed values with a normal distribution on top.
+- **`transform.plot_ways()`** shows how far the values are from normal along their range. It is a Q-Q plot with the diagonal
+  removed. A level line at zero is normal. A line that rises at the right means that the largest values are still too large.
+- **`links.plot()`** shows the power along the bottom. The lowest point fits best. The shaded range holds the powers that the
+  data cannot tell from the best.
 
-The reasons behind these choices are in [the design notes](design/transforms.md).
+The reasons for these choices are in the [design notes](design/transforms.md).
