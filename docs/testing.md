@@ -67,9 +67,9 @@ glm on motor 2026 (cleaned), since motor 2025 (test):
 
 - **Compare like with like.** Recent claims are often incomplete, which looks like a fall in the level. Use the same
   development as the earlier period.
-- **"No clear change" is not "no change".** With 20,000 policies in each period, a 28% rise in a region with 20% of them was
-  missed four times in ten, and taken for a change of level three times in ten. With 100,000 it was
-  always found. Read the ranges.
+- **"No clear change" is not "no change".** With 20,000 policies in each period, a 28% rise in a region that held 20% of
+  them was missed four times in ten, and taken for a change of level three times in ten. With 100,000 it was always
+  found. Read the ranges.
 - **It can be wrong.** If nothing has changed, it says so about 9 times in 10, or 8 in 10 if the mix of rows has moved a
   lot. See what moved with `build.test.plot_mix(later)`.
 - **The advice is a start.** It does not know why results changed, or what a refit would cost you.
