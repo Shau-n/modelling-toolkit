@@ -271,6 +271,12 @@ def _measure(
         lost = frame.height - known.height
         notes.append(f"{lost:,} rows with no {' or '.join(dict.fromkeys(wanted))} are left out.")
     frame = known
+    if roles.exposure is None and frame[roles.target].n_unique() == 1:
+        raise ValueError(
+            f"{roles.target} is the same on every row, so its average cannot move. To measure how "
+            f"many rows there are, count them first: one row for each {period} and group, with 0 "
+            "where there were none, and no period that is only partly covered."
+        )
 
     objective, positive, _ = resolve_objective(
         frame[roles.target], roles.exposure is not None, chosen, 1.5

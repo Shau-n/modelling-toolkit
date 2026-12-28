@@ -190,6 +190,14 @@ def test_keep_overrides_the_checks(policies):
     assert {"IDpol", "ClaimCost"} <= set(data.features)
 
 
+@pytest.mark.parametrize("role", ["exposure", "time"])
+def test_keep_does_not_ignore_a_column_with_a_role(policies, role):
+    name = {"exposure": "Exposure", "time": "StartDate"}[role]
+    frame = policies.with_columns(StartDate=pl.date(2024, 1, 1), Exposure=pl.lit(0.5))
+    with pytest.raises(ValueError, match=f"{name} is the {role} column"):
+        LoadData(frame, "ClaimNb", **{role: name}, keep=name)
+
+
 def test_no_false_leaks_on_noise():
     """Rare events and high-cardinality categories must not look predictive by chance."""
     rng = np.random.default_rng(0)

@@ -9,7 +9,7 @@ from modelling_toolkit.causal.change import ChangeEffect, MeasureChange
 from modelling_toolkit.causal.suggest import Causes, SuggestCauses
 from modelling_toolkit.core.cache import cache_info, clear_cache
 from modelling_toolkit.core.dataset import Dataset, Roles
-from modelling_toolkit.core.settings import settings
+from modelling_toolkit.core.settings import quiet, settings
 from modelling_toolkit.core.show import show
 from modelling_toolkit.data.clean import CleanData
 from modelling_toolkit.data.load import LoadData
@@ -94,6 +94,7 @@ __all__ = [
     "cache_info",
     "clear_cache",
     "list_engines",
+    "quiet",
     "settings",
     "show",
 ]
