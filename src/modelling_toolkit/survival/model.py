@@ -235,7 +235,7 @@ class SurvivalModel:
             )
         return effect_over_time(self, self._train, feature, number, periods)
 
-    # --- Charts. The options are those of every chart: see docs/charts.md ---
+    # --- Charts. The options are the same for every chart. See docs/charts.md ---
 
     def plot(self, cause: str | None = None, **options: Unpack[ChartOptions]) -> Chart:
         """Chart ``effects``: what each feature does, strongest first. Not for other engines."""

@@ -98,10 +98,10 @@ def FitModel(
             no factors, or one of your own (docs/engines.md).
             Add " + features", as in "glm + features", to find features that improve it, and
             " + interactions" to find pairs of features that matter together, and " + spatial" to
-            map what is left by latitude and longitude. " + tails" corrects the ends of features and
-            the largest losses. " + tuning" searches for better settings.
-            Join engines with "then", as in "glm then xgboost", for each to correct the ones before
-            it, or with "and" to average them (docs/combining.md).
+            add a smooth effect of latitude and longitude. " + tails" corrects the ends of features
+            and the largest losses. " + tuning" searches for better settings.
+            Combine engines with "then", as in "glm then xgboost", for each to correct the ones
+            before it, or with "and" to average them (docs/combining.md).
         objective: "poisson", "gamma", "tweedie", "gaussian" or "binary". The default is
             inferred from the target.
         tweedie_power: the variance power of a tweedie objective.
@@ -117,7 +117,7 @@ def FitModel(
             "features", "losses", "distribution", "spline", "factor", or a dictionary
             (docs/tails.md). ``tuning`` is "auto", a number of trials, or a dictionary
             (docs/tuning.md). See docs/models.md.
-            For engines joined together, name the engine first, as in ``{"xgboost.max_depth": 3}``.
+            For combined engines, name the engine first, as in ``{"xgboost.max_depth": 3}``.
             "then" also takes ``limit``: 0.1 keeps predictions within 10% of the first model's. Or
             pass a function of corrected / first prediction: ``lambda r: min(max(r, 0.9), 1.1)``.
             "and" takes ``weights``: "auto", "equal" or a list.

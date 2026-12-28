@@ -220,11 +220,11 @@ class Evaluation:
     def plot_ae_by_feature(
         self, columns: Sequence[str] | None = None, bins: int = 10, **options: Unpack[ChartOptions]
     ) -> Chart:
-        """Rank features by how far actual strays from expected, beside what chance would give.
+        """Rank features by how far actual is from expected, beside what chance would give.
 
         Start here, then look at the worst ones with ``plot_ae``. ``columns`` defaults to the
         features of the model. Name others to see whether it should have used them. ``options``
-        are those of every chart: see docs/charts.md.
+        are the same for every chart. See docs/charts.md.
         """
         from modelling_toolkit.evaluation.plots import plot_worst_features
 
@@ -248,9 +248,10 @@ class Evaluation:
         return plot_worst_features(table, about=about, overall=overall, options=options)
 
     def plot_ae(self, column: str, bins: int = 10, **options: Unpack[ChartOptions]) -> Chart:
-        """Chart ``ae_by``, with exposure. ``options`` are those of every chart: see docs/charts.md.
+        """Chart ``ae_by``, with exposure.
 
-        Numbers and dates go from left to right. Groups have a row each, largest first.
+        Numbers and dates go from left to right. Groups have a row each, largest first. ``options``
+        are the same for every chart. See docs/charts.md.
         """
         from modelling_toolkit.evaluation import plots
 
@@ -264,10 +265,10 @@ class Evaluation:
     def plot_ae_pair(
         self, first: str, second: str, bins: int = 6, **options: Unpack[ChartOptions]
     ) -> Chart:
-        """Actual vs expected where two columns meet, to find what they miss together.
+        """Actual vs expected for each pair of values of two columns, to find pairs that fit worst.
 
-        ``first`` goes along the bottom and ``second`` down the side. ``options`` are those of
-        every chart: see docs/charts.md.
+        ``first`` goes along the bottom and ``second`` down the side. ``options`` are the same for
+        every chart. See docs/charts.md.
         """
         from modelling_toolkit.evaluation.plots import plot_actual_expected_pair
 
@@ -309,7 +310,7 @@ class Evaluation:
         share: float = 0.05,
         **options: Unpack[ChartOptions],
     ) -> Chart:
-        """Chart ``ae_by_tail``. ``options`` are those of every chart: see docs/charts.md.
+        """Chart ``ae_by_tail``. ``options`` are the same for every chart. See docs/charts.md.
 
         Pass the results of another model as ``before``, on the same data, to see what changed, such
         as a model without " + tails".
@@ -345,10 +346,10 @@ class Evaluation:
         )  # fmt: skip
 
     def plot_tail_corrections(self, **options: Unpack[ChartOptions]) -> Chart:
-        """What " + tails" did to each segment, against what these results called for.
+        """What " + tails" did to each segment, against what these results needed.
 
         A segment on the line got the correction it needed. One at the level of "none" needed no
-        correction. ``options`` are those of every chart: see docs/charts.md.
+        correction. ``options`` are the same for every chart. See docs/charts.md.
         """
         from modelling_toolkit.evaluation.tail_plots import plot_tail_corrections
 
@@ -456,7 +457,7 @@ class Evaluation:
     ) -> pl.DataFrame:
         """Actual vs expected across the map, whether or not the model used location.
 
-        A single place rarely has enough claims to say anything. By default, the map is therefore
+        A single place rarely has enough claims to judge. By default, the map is therefore
         cut into parts of neighbouring places, with equal exposure and enough data in each.
 
         Args:
@@ -481,8 +482,8 @@ class Evaluation:
     ) -> Chart:
         """Chart ``ae_by_place`` as a map, to see whether location is still missing from the model.
 
-        Places are pale where chance alone could explain the gap. ``options`` are those of every
-        chart: see docs/charts.md.
+        Places are pale where chance alone could explain the gap. ``options`` are the same for every
+        chart. See docs/charts.md.
         """
         from modelling_toolkit.evaluation.place_plots import plot_places
 
@@ -518,11 +519,11 @@ class Evaluation:
         return table.join(spots.middles(), on=spots.kind, maintain_order="left"), spots
 
     def plot_over_time(self, every: str | None = None, **options: Unpack[ChartOptions]) -> Chart:
-        """Actual vs expected by period, to see whether the model still holds.
+        """Actual vs expected by period, to see whether the model is still right.
 
         Args:
             every: "1d", "1w", "1mo", "1q" or "1y". The default suits the length of the data.
-            options: those of every chart: see docs/charts.md.
+            options: the same for every chart. See docs/charts.md.
         """
         from modelling_toolkit.evaluation.plots import plot_actual_expected_over_time
 
@@ -548,7 +549,7 @@ class Evaluation:
         )
 
     def plot_lift(self, bins: int = 10, **options: Unpack[ChartOptions]) -> Chart:
-        """Chart ``lift``. ``options`` are those of every chart: see docs/charts.md."""
+        """Chart ``lift``. ``options`` are the same for every chart. See docs/charts.md."""
         from modelling_toolkit.evaluation.plots import plot_lift
 
         table = self._lift(bins).drop("total_variance")
@@ -559,7 +560,7 @@ class Evaluation:
 
         The curve is the best fit that never falls, so it does not depend on a choice of bins. The
         shaded band is where it would be 95% of the time if the model were right. ``options`` are
-        those of every chart: see docs/charts.md.
+        the same for every chart. See docs/charts.md.
         """
         from modelling_toolkit.evaluation.curve_plots import plot_calibration
 
@@ -569,7 +570,7 @@ class Evaluation:
     def plot_gini(self, **options: Unpack[ChartOptions]) -> Chart:
         """The Lorenz curve: how much of the target falls on the exposure predicted to be riskiest.
 
-        ``options`` are those of every chart: see docs/charts.md.
+        ``options`` are the same for every chart. See docs/charts.md.
         """
         from modelling_toolkit.evaluation.curve_plots import plot_gini
 
@@ -587,8 +588,8 @@ class Evaluation:
 
         Each result is placed on the scale of a standard normal, by how unusual the model finds it.
         If the distribution is right, the points follow the line. A model whose distribution
-        " + tails" corrected has a panel for before and one for after. ``options`` are those of
-        every chart: see docs/charts.md.
+        " + tails" corrected has a panel for before and one for after. ``options`` are the same for
+        every chart. See docs/charts.md.
         """
         from modelling_toolkit.evaluation.curve_plots import plot_residuals
 
@@ -673,7 +674,7 @@ class Evaluation:
     def _usual_size(self, squares: float, noise: float) -> float:
         """The variance of the data over that of the model's distribution.
 
-        A count or a yes or no cannot vary less than its distribution, except by luck.
+        A count or a yes or no cannot vary less than its distribution, except by chance.
         """
         size = squares / noise if noise > 0 else 1.0
         return max(size, 1.0) if self.model.objective.name in ("poisson", "binary") else size
@@ -752,7 +753,7 @@ def _clear_misses(tables: dict[str, pl.DataFrame], ratio: bool) -> list[tuple[st
 def _stray(
     table: pl.DataFrame, column: str, ratio: bool, furthest: int | None
 ) -> dict[str, Any] | None:
-    """How far the bands of one column stray from expected. ``furthest`` is its worst row."""
+    """How far the bands of one column are from expected. ``furthest`` is its worst row."""
     if table.height < 2:
         return None
     variance, weight = table["total_variance"].to_numpy(), table["exposure"].to_numpy()

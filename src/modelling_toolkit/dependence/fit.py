@@ -253,7 +253,7 @@ class Copula:
         names = pl.lit(first).alias("first"), pl.lit(second).alias("second")
         return table.select(*names, pl.all())
 
-    # --- Charts. The options are those of every chart: see docs/charts.md ---
+    # --- Charts. The options are the same for every chart. See docs/charts.md ---
 
     def plot(self, **options: Unpack[ChartOptions]) -> Chart:
         """How the columns move together: the data on a normal scale, and the copula's contours."""

@@ -74,7 +74,7 @@ class QuantileEvaluation:
             }))  # fmt: skip
         return pl.concat(parts)
 
-    # --- Charts. The options are those of every chart: see docs/charts.md ---
+    # --- Charts. The options are the same for every chart. See docs/charts.md ---
 
     def plot(self, **options: Unpack[ChartOptions]) -> Chart:
         """Whether each quantile holds: how far the share of rows below it is from its level."""

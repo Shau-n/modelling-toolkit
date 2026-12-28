@@ -96,7 +96,7 @@ def _by_period(times: pl.Series, count: int) -> np.ndarray:
 
 
 def _renumber(folds: np.ndarray) -> np.ndarray:
-    """Close any gaps, since a few customers may leave some folds empty."""
+    """Number the folds again without gaps, because with few customers some folds can be empty."""
     present, numbers = np.unique(folds, return_inverse=True)
     if len(present) < 2:
         raise ValueError("There are too few rows or customers for more than one fold.")

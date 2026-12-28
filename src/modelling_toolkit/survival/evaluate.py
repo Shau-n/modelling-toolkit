@@ -209,7 +209,7 @@ class SurvivalEvaluation(Evaluation):
             pl.col("at_risk") >= _FEWEST,
         )  # fmt: skip
 
-    # --- Charts. The options are those of every chart: see docs/charts.md ---
+    # --- Charts. The options are the same for every chart. See docs/charts.md ---
 
     def plot(self, groups: int = 4, **options: Unpack[ChartOptions]) -> Chart:
         """Chart ``curves``: whether each group of predicted risk lasts as long as expected."""

@@ -90,9 +90,9 @@ class Model:
         return self.meta.get("monotone") or {}
 
     def plot_tuning(self, **options: Unpack[ChartOptions]) -> Chart:
-        """Whether ``+ tuning`` helped: every trial against the defaults, and the second check.
+        """Whether ``+ tuning`` helped: each trial beside the defaults, and the second check.
 
-        ``options`` are those of every chart: see docs/charts.md.
+        ``options`` are the same for every chart. See docs/charts.md.
         """
         from modelling_toolkit.models.tuning import list_trials
         from modelling_toolkit.models.tuning_plots import plot_trials
@@ -115,7 +115,7 @@ class Model:
         """The two-way interactions added to the model, in order.
 
         ``explained`` is the share of deviance each one adds on rows it was not learned from, with
-        an approximate 95% interval. ``terms`` has their relativities.
+        an approximate 95% range. ``terms`` has their relativities.
         EBM finds pairs in its own way, and does not say how much each one explains.
         """
         schema = {"first": pl.String, "second": pl.String, **dict.fromkeys(
@@ -154,7 +154,7 @@ class Model:
         """This model fitted again on all of the data, for use once testing is finished.
 
         It keeps the engine, settings and seed, and the features, pairs and tuning that were found,
-        so it is the model you tested with more to learn from. Engines joined with "then" or "and"
+        so it is the model you tested, fitted on more data. Engines combined with "then" or "and"
         search for pairs inside them again.
 
         Args:
@@ -238,7 +238,7 @@ class Model:
                 property that does.
             areas: shapes to shade instead of dots: the path of a GeoJSON file, its contents, or a
                 geopandas table. Each takes the average of the places inside it.
-            options: those of every chart: see docs/charts.md.
+            options: the same for every chart. See docs/charts.md.
         """
         from modelling_toolkit.models import place_plots
         from modelling_toolkit.models.places import place_effects
@@ -263,7 +263,7 @@ class Model:
         exposure = frame[self.exposure].cast(pl.Float64, strict=False)
         return (expected * exposure).alias("expected"), notes
 
-    # --- Charts. ``options`` are those of every chart: see docs/charts.md ---
+    # --- Charts. ``options`` are the same for every chart. See docs/charts.md ---
 
     def plot(self, **options: Unpack[ChartOptions]) -> Chart:
         """The same as ``plot_importance``."""

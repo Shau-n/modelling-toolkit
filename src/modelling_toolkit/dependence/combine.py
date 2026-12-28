@@ -182,7 +182,7 @@ class Combined:
             moved = ndtr(ndtri(above) + load) if way == "wang" else above ** (1 / (1 + load))
         return float((moved[:-1] - moved[1:]) @ total)
 
-    # --- Charts. The options are those of every chart: see docs/charts.md ---
+    # --- Charts. The options are the same for every chart. See docs/charts.md ---
 
     def plot(self, **options: Unpack[ChartOptions]) -> Chart:
         """The chance that the total passes each amount, against the two extremes of dependence."""

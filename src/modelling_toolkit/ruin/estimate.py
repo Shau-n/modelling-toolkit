@@ -251,7 +251,7 @@ class Ruin:
             )
         return adjustment(self._book)
 
-    # --- Charts. The options are those of every chart: see docs/charts.md ---
+    # --- Charts. The options are the same for every chart. See docs/charts.md ---
 
     def plot(self, up_to: float | None = None, **options: Unpack[ChartOptions]) -> Chart:
         """The chance of ruin for each amount of capital, with a line for each horizon."""
