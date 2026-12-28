@@ -12,7 +12,7 @@ uv run python examples/first_model.py
 ```
 
 Data is downloaded once to `audit/data/`, and charts go to `examples/output/`. Each takes about a minute
-or less the first time, except `motor_pricing.py`, which takes a few. After that, results come from the cache.
+or less the first time, except `motor_pricing.py`, which takes a few, and the notebook, which takes about 25. After that, results come from the cache.
 
 ## Start here
 
@@ -20,6 +20,7 @@ or less the first time, except `motor_pricing.py`, which takes a few. After that
 | --- | --- |
 | [`first_model.py`](first_model.py) | One call from raw data to a tested model, and three things to do with it |
 | [`defaults_or_more.py`](defaults_or_more.py) | **When the defaults are enough.** Six kinds of extra effort did not beat the default GLM |
+| [`toolkit_tour.ipynb`](toolkit_tour.ipynb) | **Everything, on one dataset.** A notebook that uses every engine, response and chart on 1.6 million US loan guarantees. Its results are saved in it, so you can read it without running it |
 
 ## One area
 

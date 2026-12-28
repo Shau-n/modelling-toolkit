@@ -239,6 +239,9 @@ If it needs another library, list that in `LIBRARIES`.
 **An example:** add a file to `examples/` and a row to its README. Take public data from `example_data.py`,
 which checks that a download has not changed. All of them run once a week with the audit.
 
+**The tour:** `examples/toolkit_tour.ipynb` uses every public function, engine and chart, and a test fails when a new one is
+missing from it. Add it there, then run the whole notebook and save it with its results. Nothing runs it for you.
+
 **A guide:** see [below](#writing-the-guides).
 
 ## Writing the guides
