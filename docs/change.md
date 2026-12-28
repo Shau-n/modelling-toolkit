@@ -61,6 +61,8 @@ gallery](charts.md#causes-and-changes).
   what the interval then leaves out.
 - **Totals work too,** with one row for each group and month. The interval then comes from how far the two
   sides drifted apart from month to month, so it needs at least 8 periods before the change.
+- **To measure how many,** such as policies sold, count the rows first: one row for each month and group. Put 0 where
+  there were none, and leave out a month that the data only partly covers, or it looks like a fall.
 - **`objective`** decides the kind of answer. Counts and skewed amounts give a percentage. Averages and yes or
   no targets give a difference. Pass `objective="tweedie"` for a percentage.
 - **`period`** is a month by default. Periods are counted from the day of the change.

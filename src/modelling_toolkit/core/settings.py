@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import logging
 import os
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -65,3 +67,16 @@ def announce(message: str) -> None:
     log.info(message)
     if settings.verbose:
         print(message)
+
+
+@contextmanager
+def quiet() -> Iterator[None]:
+    """Hide the messages of every step inside a ``with quiet():`` block.
+
+    Read them once first: a line that starts "Decision needed" is easy to miss here.
+    """
+    before, settings.verbose = settings.verbose, False
+    try:
+        yield
+    finally:
+        settings.verbose = before
