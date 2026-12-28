@@ -475,8 +475,9 @@ def _tabulate(
 
 def _most(model: Model, predictions: int) -> int:
     """How many rows of each stretch or group to predict, given the predictions for one of each."""
-    checked = find_engine(model.engine).checked_rows
-    limit = _PREDICTIONS if checked is None else checked * _PREDICTIONS_PER_CHECKED_ROW
+    engines = [part.engine for part in (model.parts if model.meta.get("multiplied") else [model])]
+    checked = [rows for rows in (find_engine(name).checked_rows for name in engines) if rows]
+    limit = min(checked) * _PREDICTIONS_PER_CHECKED_ROW if checked else _PREDICTIONS
     return int(np.clip(limit // max(predictions, 1), 10, _MOST_ROWS))
 
 

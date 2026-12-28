@@ -1,6 +1,7 @@
 """Survival analysis against published results, and data whose true answers are known."""
 
 import datetime as dt
+from datetime import date
 
 import numpy as np
 import polars as pl
@@ -438,3 +439,51 @@ def test_reads_stays_in_a_state_from_a_markov_chain():
     truth = 0.8 * (1 - np.exp(-0.25 * 4))
     assert row["low"] < truth < row["high"]
     assert row["chance"] == pytest.approx(truth, rel=0.05)
+
+
+WATCHED = pl.DataFrame({
+    "id": range(7),
+    "start": [date(2015, 1, 1), date(2015, 1, 1), date(2015, 1, 1), date(2019, 6, 30),
+              date(2019, 7, 1), date(2022, 1, 1), None],
+    "end": [date(2020, 1, 1), date(2020, 1, 2), date(2016, 1, 1), None,
+            date(2020, 1, 1), date(2022, 6, 1), None],
+    "how": ["claim", "claim", "lapse", None, "claim", "claim", None],
+})  # fmt: skip
+
+
+def test_ending_within_a_fixed_time():
+    data = MakeLifetimes(
+        WATCHED, start="start", end="end", ended="how", ending="claim", within=5, as_at="2024-06-30"
+    )
+    # The fifth had five years to run on 1 July. The sixth claimed early, but its like have not
+    # all been watched for five years.
+    assert data.frame["id"].to_list() == [0, 1, 2, 3]
+    assert data.frame["ended"].to_list() == [1, 0, 0, 0]
+    assert data.roles.target == "ended" and data.roles.time == "start"
+    assert data.roles.exposure is None and "end" not in data.columns and "how" not in data.columns
+    assert any("2 rows that start less than 5 years before 2024-06-30" in n for n in data.notes)
+
+
+def test_any_ending_in_other_units_and_from_when_records_began():
+    given = {"start": "start", "end": "end", "as_at": "2024-06-30"}
+    data = MakeLifetimes(WATCHED, within=12, unit="month", **given)
+    assert data.frame["ended"].to_list() == [0, 0, 1, 0, 1, 1]
+    data = MakeLifetimes(WATCHED, within=1, observed_from="2019-01-01", **given)
+    assert data.frame["id"].to_list() == [3, 4, 5]
+
+
+def test_mistakes_with_a_fixed_time():
+    given = {"start": "start", "end": "end", "as_at": "2024-06-30"}
+    for options, message in (
+        ({"within": 5, "ended": "how"}, "several ways: 'claim', 'lapse'"),
+        ({"within": 5, "ended": "how", "ending": "clam"}, "Did you mean 'claim'"),
+        ({"within": 5, "ending": "claim"}, "Name ended="),
+        ({"ending": "claim"}, "only works with within="),
+        ({"within": 2.5}, "whole number"),
+        ({"within": 5, "origin": "start"}, "does not take origin="),
+        ({"within": 50}, "No rows were watched for 50 years"),
+    ):
+        with pytest.raises(ValueError, match=message):
+            MakeLifetimes(WATCHED, **given, **options)
+    with pytest.raises(ValueError, match="needs dates"):
+        MakeLifetimes(pl.DataFrame({"t": [1.0], "e": [1]}), time="t", ended="e", within=1)

@@ -89,6 +89,23 @@ def read_date(name: str, text: str) -> date:
         ) from None
 
 
+def as_date(name: str, value: date | str) -> date:
+    """An option that takes a date, or a date typed as text."""
+    if isinstance(value, str):
+        return read_date(name, value)
+    return value.date() if isinstance(value, datetime) else value
+
+
+def expect_dates(frame: pl.DataFrame, names: Iterable[str | None]) -> None:
+    """Stop if a column that was named for its dates does not hold any."""
+    for name in names:
+        if name is not None and frame[name].dtype not in (pl.Date, pl.Datetime, pl.Null):
+            raise ValueError(
+                f"{name} should hold dates, not {frame[name].dtype}. Dates in a file are read by "
+                f'themselves. In a table, use pl.col("{name}").str.to_date().'
+            )
+
+
 def did_you_mean(names: str | Iterable[str], options: Iterable[str]) -> str:
     """A sentence with the closest option to each name, or nothing if none is close."""
     plain: dict[str, str] = {}

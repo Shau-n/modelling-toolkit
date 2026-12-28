@@ -78,6 +78,7 @@ class Dataset:
         frame: pl.DataFrame | None = None,
         loader: Callable[[], pl.DataFrame] | None = None,
         strongest: list[dict[str, Any]] | None = None,
+        split: Any = None,
     ) -> None:
         if frame is None and loader is None:
             raise ValueError("A Dataset needs a frame or a loader.")
@@ -92,6 +93,7 @@ class Dataset:
         self._frame = frame
         self._loader = loader
         self._strongest = strongest
+        self._split = split  # how ``SplitData`` made this part, to split another table alike
 
     @classmethod
     def from_artefact(cls, artefact: Artefact, *, name: str, stage: str) -> Dataset:

@@ -157,7 +157,7 @@ def _next_steps(build: Build) -> list[str]:
     if (time := train.roles.time) in results.frame.columns and _level_is_off(results):
         steps.append(
             f'Find out when its level went off: show(build.results.ae_by("{time}")). If amounts '
-            "have risen since the training period, put them all in today's money first."
+            "have risen since the training period, use AdjustAmounts on the loaded data first."
         )
     if train.strongest is not None and train.strongest.height and not steps:
         top = train.strongest["column"].head(3).to_list()

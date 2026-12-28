@@ -593,6 +593,11 @@ class Evaluation:
         from modelling_toolkit.evaluation.curve_plots import plot_residuals
 
         model = self.model
+        if model.meta.get("multiplied"):
+            raise ValueError(
+                "A price from MultiplyModels has no distribution of its own. Test the frequency "
+                "and the severity by themselves, and draw this for each."
+            )
         columns = [self.frame[n].to_numpy() for n in ("actual", "expected", "weight")]
         found, corrected = quantile_residuals(model.objective, *columns), None
         if saved := model.meta.get("distribution"):

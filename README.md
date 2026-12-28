@@ -102,6 +102,7 @@ Every decision can be overridden. `help(LoadData)` lists the options for a step.
 | Building models | Read it to |
 | --- | --- |
 | [Data](docs/data.md) | Settle which columns to use, refresh the data, or add your own features |
+| [Preparing policies and claims](docs/preparing.md) | Get exposure from dates, split two tables alike, allow for inflation, or multiply frequency by claim cost |
 | [Models](docs/models.md) | Choose an engine, read a comparison, change settings or score new data |
 | [Testing](docs/testing.md) | See where a model is wrong, and whether to trust it |
 | [Explaining](docs/explaining.md) | See what each feature does, and what a GLM misses |

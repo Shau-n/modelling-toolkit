@@ -4,20 +4,26 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import replace
-from datetime import date, datetime
+from datetime import date
 from pathlib import Path
 from typing import Any
 
 import polars as pl
 
 from modelling_toolkit.core.cache import fingerprint
-from modelling_toolkit.core.checks import expect_columns, expect_one_of, read_date
+from modelling_toolkit.core.checks import (
+    as_date,
+    expect_columns,
+    expect_dates,
+    expect_one_of,
+)
 from modelling_toolkit.core.dataset import Dataset, Exclusion
 from modelling_toolkit.data.load import LoadData
 from modelling_toolkit.data.source import read_source
 from modelling_toolkit.survival.lives import ENTRY, ONGOING
 
 DAYS = {"year": 365.25, "month": 365.25 / 12, "week": 7.0, "day": 1.0}
+_OFFSETS = {"year": "y", "month": "mo", "week": "w", "day": "d"}  # as polars writes them
 TIME, ENDED, ENTRY_NAME = "time", "ended", "entry"
 _CLOCK = "_clock"  # tells apart several starts of one subject
 _SAME_DAY = 0.5  # the length in days of a lifetime that starts and ends on one date
@@ -36,6 +42,8 @@ def MakeLifetimes(
     as_at: date | str | None = None,
     subject: str | None = None,
     unit: str = "year",
+    within: int | None = None,
+    ending: str | None = None,
     exclude: Sequence[str] = (),
     keep: Sequence[str] = (),
     day_first: bool = True,
@@ -70,6 +78,12 @@ def MakeLifetimes(
             latest date in ``start`` and ``end``.
         subject: the column that names each person or policy, if it can have several rows.
         unit: "year", "month", "week" or "day", for times worked out from dates.
+        within: ask only whether each row ended within this many units, such as 5 years. The target
+            is then 1 or 0, for any model of ``FitModel``. Rows that started too recently to know
+            are left out, including those that have already ended: keeping only these would make
+            ending look too common.
+        ending: with ``within``, the kind of ending to count, such as "claim", if ``ended`` names
+            several. The other kinds then count as 0.
         exclude, keep: as in ``LoadData``.
         day_first: read 01/02/2024 as 1 February when a column's values allow both readings.
         name: a label for messages. The default is the file name.
@@ -87,11 +101,27 @@ def MakeLifetimes(
     if time is not None and ended is None:
         raise ValueError("Name ended=, the column that says whether each row had ended.")
 
+    if within is None and ending is not None:
+        raise ValueError("ending= only works with within=, such as within=5.")
+    if within is not None:
+        if start is None or end is None:
+            raise ValueError("within= needs dates, so name start= and end=.")
+        if origin is not None:
+            raise ValueError("within= counts from start=, so it does not take origin=.")
+        if isinstance(within, bool) or not isinstance(within, int) or within < 1:
+            raise ValueError(f"within must be a whole number above 0, not {within!r}.")
+
     notes: list[str] = []
     frame, label = read_source(source, day_first, notes, "lifetimes")
     roles = source.roles if isinstance(source, Dataset) else None
     used = [n for n in (start, end, time, ended, entry, origin) if n is not None]
     expect_columns([*used, *([subject] if subject else [])], frame.columns)
+    if within is not None:
+        return _ended_within(
+            frame, start, end, ended, ending, within, unit, observed_from, as_at, subject,
+            exclude=[*_as_list(exclude), *(roles.excluded if roles else ())], keep=_as_list(keep),
+            name=name or label, notes=notes,
+        )  # fmt: skip
     if start is not None:
         measured = _from_dates(
             frame, start, end, ended, origin, observed_from, as_at, unit, day_first, notes
@@ -116,8 +146,7 @@ def MakeLifetimes(
     if (table[ENTRY_NAME] == 0).all():
         table = table.drop(ENTRY_NAME)
     left_out = [n for n in (roles.excluded if roles else ()) if n in table.columns]
-    exclude = [exclude] if isinstance(exclude, str) else list(exclude)
-    keep = [keep] if isinstance(keep, str) else list(keep)
+    exclude, keep = _as_list(exclude), _as_list(keep)
     late = [ENTRY_NAME] if ENTRY_NAME in table.columns else []
     data = LoadData(
         table, ENDED, exposure=TIME, time=None, group=subject if subject else "auto",
@@ -131,6 +160,74 @@ def MakeLifetimes(
         name=data.name, stage=data.stage,
         fingerprint=fingerprint("lifetimes", data.fingerprint, bool(late)),
         roles=replace(data.roles, excluded=excluded), n_rows=data.n_rows, columns=data.columns,
+        notes=_told([*notes, *data.notes], len(notes)), frame=data.frame,
+    )  # fmt: skip
+
+
+def _as_list(value: str | Sequence[str]) -> list[str]:
+    return [value] if isinstance(value, str) else list(value)
+
+
+def _ended_within(
+    frame: pl.DataFrame, start: str, end: str, ended: str | None, ending: str | None, within: int,
+    unit: str, observed_from: date | str | None, as_at: date | str | None, subject: str | None, *,
+    exclude: list[str], keep: list[str], name: str, notes: list[str],
+) -> Dataset:  # fmt: skip
+    """Whether each row ended within a fixed time, for rows that were watched for all of it."""
+    expect_dates(frame, (start, end))
+    if ENDED in frame.columns and ended != ENDED:
+        raise ValueError(f"Rename the column {ENDED}, because the result uses that name.")
+    begins, ends = (pl.col(column).cast(pl.Date) for column in (start, end))
+    counted = pl.lit(True)
+    if ended is not None:
+        how = frame.select(_ending(frame[ended])).to_series()
+        kinds = how.filter(~how.cast(pl.String).is_in([ONGOING, "0"])).unique().sort().to_list()
+        if ending is None and len(kinds) > 1:
+            listed = ", ".join(map(repr, kinds))
+            raise ValueError(f"Rows end in several ways: {listed}. Name one with ending=.")
+        if ending is not None:
+            expect_one_of("ending", ending, kinds)
+        counted = how.is_in(kinds if ending is None else [ending])
+        if unexplained := frame.filter(ends.is_null() & how.is_in(kinds)).height:
+            raise ValueError(f"{unexplained:,} rows have ended, but have no {end}.")
+    elif ending is not None:
+        raise ValueError("Name ended=, the column that says how each row ended.")
+    if as_at is None:
+        last = frame.select(pl.max_horizontal(begins.max(), ends.max())).item()
+        notes.append(
+            f"Taken as at {last}, the latest date in the data. Pass as_at= to choose another."
+        )
+    else:
+        last = as_date("as_at", as_at)
+    limit = begins.dt.offset_by(f"{within}{_OFFSETS[unit]}")
+    table = frame.with_columns(
+        ((ends <= limit) & counted).fill_null(False).cast(pl.Int8).alias("_ended")
+    )
+    checks = [
+        (begins.is_not_null(), f"rows with no {start}"),
+        ((ends >= begins).fill_null(True), "rows that end before they start"),
+    ]
+    if observed_from is not None:
+        first = as_date("observed_from", observed_from)
+        checks.append((begins >= first, f"rows that start before {first}"))
+    many = "" if within == 1 else "s"
+    checks.append((limit <= last, f"rows that start less than {within} {unit}{many} before {last}"))
+    for usable, why in checks:
+        kept = table.filter(usable)
+        if lost := table.height - kept.height:
+            notes.append(f"{lost:,} {why} were left out.")
+        table = kept
+    if table.is_empty():
+        raise ValueError(f"No rows were watched for {within} {unit}{many}.")
+    table = table.drop({end, *([ended] if ended else [])}).rename({"_ended": ENDED})
+    data = LoadData(
+        table, ENDED, exposure=None, time=start, group=subject if subject else "auto",
+        exclude=[n for n in dict.fromkeys(exclude) if n in table.columns and n not in keep],
+        keep=keep, name=name,
+    )  # fmt: skip
+    return Dataset(
+        name=data.name, stage=data.stage, fingerprint=fingerprint("within", data.fingerprint),
+        roles=data.roles, n_rows=data.n_rows, columns=data.columns,
         notes=_told([*notes, *data.notes], len(notes)), frame=data.frame,
     )  # fmt: skip
 
@@ -174,12 +271,7 @@ def _from_dates(
 ) -> pl.DataFrame:  # fmt: skip
     if end is None:
         raise ValueError("Name end=, the column with the date that each row ended.")
-    for name in (start, end, origin):
-        if name is not None and frame[name].dtype not in (pl.Date, pl.Datetime, pl.Null):
-            raise ValueError(
-                f"{name} should hold dates, not {frame[name].dtype}. Dates in a file are read by "
-                f'themselves. In a table, use pl.col("{name}").str.to_date().'
-            )
+    expect_dates(frame, (start, end, origin))
     begins = pl.col(start).cast(pl.Date)
     table = frame.select(
         pl.int_range(pl.len(), dtype=pl.UInt32).alias("_row"),
@@ -217,7 +309,7 @@ def _from_dates(
             f"Taken as at {last}, the latest date in the data. Pass as_at= to choose another."
         )
     else:
-        last = _as_date("as_at", as_at)
+        last = as_date("as_at", as_at)
     if later := table.filter(pl.col("start") > last).height:
         notes.append(f"{later:,} rows that start after {last} were left out.")
     after = pl.col("end").is_null() | (pl.col("end") > last)
@@ -226,7 +318,7 @@ def _from_dates(
         pl.when(after).then(pl.lit(last)).otherwise("end").alias("end"),
     )
     if observed_from is not None:
-        first = _as_date("observed_from", observed_from)
+        first = as_date("observed_from", observed_from)
         # One that ended on the first day is kept only if it also started then.
         gone = (pl.col("end") <= first) & (pl.col("start") < first)
         if lost := table.filter(gone).height:
@@ -262,12 +354,6 @@ def _ending(column: pl.Series) -> pl.Expr:
     text = kept.cast(pl.String).str.strip_chars()
     going = (text == "") | text.str.to_lowercase().is_in([ONGOING, "no", "n", "false", "0"])
     return pl.when(going.fill_null(True)).then(pl.lit(ONGOING)).otherwise(text)
-
-
-def _as_date(name: str, value: date | str) -> date:
-    if isinstance(value, str):
-        return read_date(name, value)
-    return value.date() if isinstance(value, datetime) else value
 
 
 def _check_subjects(table: pl.DataFrame, subject: str, clocked: bool, notes: list[str]) -> None:

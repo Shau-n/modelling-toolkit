@@ -42,6 +42,7 @@ latest year where earlier years suggest 2,679. The chain does not know that sett
 | The state once in every period, such as each year end | The chance of each move in one period | `observed="periods"` |
 | A row for each change, at its exact time. `stop=` and `next=` are optional | The rate of each move for each unit of time | `observed="changes"` |
 | The state at irregular visits, which can change unseen in between | Rates, allowing for what was not seen | `observed="visits"` |
+| One row for each subject, with a date for each state | The rate of each move | `state={"open": "Reported", "settled": "Settled"}` |
 | Finished counts of moves | The chance of each move | `state="From"`, with `next=` and `count=`, or a column for each state |
 | A published table, or your own assumptions | Everything that needs no data | `MakeChain` instead |
 

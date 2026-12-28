@@ -14,6 +14,9 @@ comparison = CompareModels(
 )
 ```
 
+To multiply a model of claim numbers by a model of claim cost, use
+[`MultiplyModels`](preparing.md#one-price-from-two-models) instead.
+
 The result is one model. It predicts, saves, compares, tunes and draws charts as any other does.
 
 ## Which to use

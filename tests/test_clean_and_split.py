@@ -185,3 +185,94 @@ def test_one_combination_on_many_rows_does_not_unbalance_the_split():
     x = [0.0] * 100 + [float(i) for i in range(1, 901)]
     assert find_repeats(pl.DataFrame({"x": x}), ["x"]) is None
     assert find_repeats(pl.DataFrame({"x": x[80:]}), ["x"]).tolist()[18:22] == [0, 0, 1, 2]
+
+
+def policies_and_claims(rows=3000, dated=False):
+    rng = np.random.default_rng(3)
+    policies = pl.DataFrame({
+        "policy_id": np.arange(rows), "x": rng.normal(size=rows), "claims": rng.poisson(0.3, rows),
+    })  # fmt: skip
+    if dated:
+        start = np.datetime64("2020-01-01") + rng.integers(0, 1500, rows) * np.timedelta64(1, "D")
+        policies = policies.with_columns(start=pl.Series(start))
+    owners = policies.filter(pl.col("claims") > 0)
+    owners = owners.select(pl.all().repeat_by("claims").explode())
+    costs = owners.drop("claims").with_columns(
+        cost=pl.Series(rng.gamma(2, 500, owners.height)), claim_id=pl.int_range(pl.len()) + 10**6
+    )
+    return policies, costs
+
+
+@pytest.mark.parametrize("dated", [False, True])
+def test_a_second_table_is_split_like_the_first(dated):
+    policies, costs = policies_and_claims(dated=dated)
+    first = SplitData(CleanData(LoadData(policies, "claims")), test=0.3)
+    data = CleanData(LoadData(costs, "cost", group="policy_id"))
+    second = SplitData(data, like=first[1])
+    for one, other in zip(first, second, strict=True):
+        assert other.n_rows and set(other.frame["policy_id"]) <= set(one.frame["policy_id"])
+        assert other.stage == one.stage
+    assert second[0].strongest is not None
+    # A part that you changed still says how it was split, and so does a copy of a copy
+    changed = first[0].with_frame(first[0].frame.with_columns(z=pl.lit(1)))
+    for like in (changed, second[0]):
+        again = SplitData(data, like=like)
+        assert [part.n_rows for part in again] == [part.n_rows for part in second]
+
+
+def test_rows_that_the_first_table_does_not_have():
+    policies, costs = policies_and_claims()
+    known = policies.filter(pl.col("policy_id") < 2000)
+    train, _, _ = SplitData(CleanData(LoadData(known, "claims")))
+    data = CleanData(LoadData(costs, "cost", group="policy_id"))
+    parts = SplitData(data, like=train)
+    ids = [set(part.frame["policy_id"]) for part in parts]
+    assert not ids[0] & ids[1] and not ids[0] & ids[2] and not ids[1] & ids[2]
+    new = [sum(i >= 2000 for i in part) for part in ids]
+    assert new[0] > 2 * new[1] > 0
+
+
+def test_tables_with_no_shared_number_are_cut_at_the_same_dates():
+    policies, costs = policies_and_claims(dated=True)
+    train, test, _ = SplitData(CleanData(LoadData(policies, "claims")))
+    monthly = costs.group_by(month=pl.col("start").dt.truncate("1mo")).agg(pl.col("cost").sum())
+    parts = SplitData(CleanData(LoadData(monthly, "cost", time="month")), like=train)
+    assert parts[0].frame["month"].max() <= train.frame["start"].max()
+    assert train.frame["start"].max() < parts[1].frame["month"].min()
+    assert parts[1].frame["month"].max() <= test.frame["start"].max()
+
+
+def test_mistakes_in_a_shared_split(policies):
+    data = CleanData(LoadData(policies.drop("IDpol"), "ClaimNb"))
+    train, _, _ = SplitData(data)
+    with pytest.raises(ValueError, match="leave out test, seed"):
+        SplitData(data, like=train, test=0.3, seed=2)
+    with pytest.raises(ValueError, match="earlier split"):
+        SplitData(data, like=data)
+    with pytest.raises(ValueError, match="a column in both tables"):
+        SplitData(data, like=train)
+
+
+def shifting(change, rows=6000, seed=0):
+    rng = np.random.default_rng(seed)
+    late = np.arange(rows) >= rows * 0.6
+    return pl.DataFrame({
+        "when": np.datetime64("2020-01-01") + np.arange(rows) // 4 * np.timedelta64(1, "D"),
+        "y": rng.poisson(1, rows), "rate": rng.normal(size=rows) + change * late,
+        "region": np.where(late & (rng.random(rows) < change / 2), "new",
+                           rng.choice([f"r{i}" for i in range(40)], rows)),
+    })  # fmt: skip
+
+
+def test_a_feature_that_shifts_between_periods_is_pointed_out():
+    data = CleanData(LoadData(shifting(1.2), "y", time="when"))
+    train, test, _ = SplitData(data)
+    note = next(note for note in train.notes if note.startswith("Different in the test period"))
+    assert "region (5" in note and "rate (4" in note
+    assert not [note for note in test.notes if note.startswith("Different")]
+    # Small sets with many groups never match exactly
+    for seed in range(5):
+        steady = CleanData(LoadData(shifting(0, rows=400, seed=seed), "y", time="when"))
+        assert not [note for note in SplitData(steady)[0].notes if note.startswith("Different")]
+    random = SplitData(data, method="random")[0]
+    assert not [note for note in random.notes if note.startswith("Different")]
