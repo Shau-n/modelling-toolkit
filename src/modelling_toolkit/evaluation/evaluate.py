@@ -37,6 +37,7 @@ from modelling_toolkit.models.tails import HIGH, LOW, find_end, tail_segments
 
 if TYPE_CHECKING:
     from modelling_toolkit.charts.chart import Chart
+    from modelling_toolkit.evaluation.drift import Drift
     from modelling_toolkit.evaluation.plots import About
 
 HOLDOUT_LOG = "holdout_log.jsonl"
@@ -121,6 +122,19 @@ class Evaluation:
         """Actual vs expected for all rows together, with 95% ranges for A/E and the difference."""
         nothing = pl.zeros(self.frame.height, eager=True)
         return self._tabulate({"all": (nothing, nothing)}).row(0, named=True)
+
+    def check_drift(self, earlier: Evaluation, bins: int = 10) -> Drift:
+        """Whether the model still works on this newer data, and whether to keep, rescale or refit.
+
+        For example, ``EvaluateModel(build.model, new_period).check_drift(build.results)``.
+
+        Args:
+            earlier: results of the same model on data it was not fitted on, such as the test set.
+            bins: how many bands to cut each number into.
+        """
+        from modelling_toolkit.evaluation.drift import check_drift
+
+        return check_drift(self, earlier, bins)
 
     def ae_by(self, column: str, bins: int = 10) -> pl.DataFrame:
         """Actual vs expected by the values of any column, whether or not the model used it.
@@ -786,8 +800,14 @@ def _calendar_groups(dates: pl.Series) -> pl.Series:
 
 
 def seen_in_fitting(model: Any, data: Dataset) -> list[str]:
-    """A note if a model is tested on the very data it was fitted on, or nothing."""
-    if model.meta.get("record", {}).get("data_fingerprint") != data.fingerprint:
+    """A note if a model is tested on data it was fitted on, or nothing."""
+    record = model.meta.get("record", {})
+    if record.get("refit_of") and data.stage in ("train", "test", "holdout"):
+        return [
+            "note: This model was refitted on all the data. If that includes these rows, the "
+            "results are better than new data would give. Quote those of the model before."
+        ]
+    if record.get("data_fingerprint") != data.fingerprint:
         return []
     return [
         "note: The model was fitted on this data, so these results are better than new data would "

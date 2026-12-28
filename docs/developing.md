@@ -91,6 +91,7 @@ Imports go one way. The last column says which folders each one uses, besides `c
 | `models/objectives.py` | Target distributions, their deviance, and how one is inferred | |
 | `models/encoding.py` | What is learned about features, and matching new data to it | |
 | `models/features.py` | Features made from other columns: their names, what they learn, and rebuilding them | |
+| `models/words.py` | What each word of free text says about the target | |
 | `models/feature_search.py` | What `+ features` does: finding the ones an engine needs | |
 | `models/engines/` | `Engine`, the interface for modelling libraries, and every engine, one to a file | |
 | `models/private.py` | Engines kept outside the toolkit, and noticing when they are edited | |
@@ -108,6 +109,7 @@ Imports go one way. The last column says which folders each one uses, besides `c
 | `models/boosting.py` | What the boosting engines share, and averaging of fits | |
 | `models/pretrained.py` | What `kumo`, `tabicl` and `tabfm` share: the choice of rows they read, and scoring | |
 | `models/fit.py`, `models/model.py` | `FitModel`, and the `Model` it returns | |
+| `models/refit.py` | `Model.refit`: the tested model, fitted again on all the data | |
 | `models/quantiles.py` | `FitQuantiles`, and the `QuantileModel` it returns | |
 | `models/metrics.py` | Gini, deviance and other summary statistics | |
 | `models/crossfit.py` | Folds, and predictions for rows a model was not fitted on | |
@@ -116,6 +118,7 @@ Imports go one way. The last column says which folders each one uses, besides `c
 | **`evaluation/`** | **Comparing and testing models, and their charts** | `models` |
 | `evaluation/compare.py` | `CompareModels`, its intervals and double lift | |
 | `evaluation/evaluate.py` | `EvaluateModel`, its tables and the holdout log | |
+| `evaluation/drift.py` | `check_drift`: whether a model still works on a new period | |
 | `evaluation/coverage.py` | What `EvaluateModel` returns for quantiles | |
 | `evaluation/record.py` | The model record that `save_record` writes | |
 | `evaluation/bins.py`, `places.py` | Bins of equal exposure, and parts of a map | |

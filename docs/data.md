@@ -26,7 +26,8 @@ To see the result, use `data.profile` (one row for each column), `data.features`
 
 ## Which columns are left out
 
-- **Identifiers, near-unique text and columns with one value** are left out. They stay in the data.
+- **Identifiers, near-unique text and columns with one value** are left out. They stay in the data. `+ features` can still
+  use the [words in text](features.md#words-in-free-text).
 - **Exact copies of the target** are left out: recodings, strictly monotone transforms, and columns
   that are empty or zero exactly when there was no event.
 
@@ -111,8 +112,12 @@ learned from the data, such as an average by region, would let test rows influen
 - **By date,** the test set is later than training and the holdout is the latest. The same customer
   can then be in more than one set.
 - **By customer,** all rows of a customer stay in one set.
+- **At random,** rows with the same value in every feature stay in one set, because they are often one risk
+  recorded twice. A model tested on a risk that it was fitted on looks better than it is, above all a boosted one. If
+  you have a customer number, name it with `group=`, because it also catches a risk whose details changed. This is
+  skipped if features are so broad that many different risks look alike.
 - To choose, use `SplitData(clean, method="random", test=0.2, holdout=0.2)`. The method can be
-  `time`, `group` or `random`.
+  `time`, `group` or `random`, which splits up repeated rows too.
 
 ## The cache
 

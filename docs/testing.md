@@ -41,6 +41,39 @@ the question it answers, see [the gallery](charts.md#testing-a-model). For quant
   repeat claims are more common than Poisson gives. Predictions can still be right on average, but simulated
   totals would vary too little. [`+ tails`](tails.md#the-distribution) can correct this. It does not apply to yes or no targets.
 
+## Checking a new period
+
+When results for a later period arrive, ask whether the model still works:
+
+```python
+later = CleanData(LoadData("motor_2026.csv", decisions="decisions.toml"))
+drift = EvaluateModel(build.model, later).check_drift(build.results)
+```
+
+```
+glm on motor 2026 (cleaned), since motor 2025 (test):
+  level: A/E 1.116 (1.085 to 1.148), and 0.988 before. Clearly changed.
+  spread: differences between rows are 101% of those predicted (89% to 112%), and 93% before. No clear change.
+  groups: none moved against the others by more than chance would. ...
+  Rescale: only the level is off. Multiply predictions by 1.116, if this period is a fair guide to the next.
+```
+
+| If this changed | It means | `drift.advice` |
+| --- | --- | --- |
+| Nothing | No sign that the model is out of date | `keep` |
+| Only the level | Everyone is dearer or cheaper by the same share, as with inflation | `rescale` |
+| The spread | The model's differences between rows are now too large or too small | `refit` |
+| A group, in `drift.groups` | Some rows have moved and others have not, so one factor cannot fix it | `refit` |
+
+- **Compare like with like.** Recent claims are often incomplete, which looks like a fall in the level. Use the same
+  development as the earlier period.
+- **"No clear change" is not "no change".** With 20,000 policies in each period, a 28% rise in a region that held 20% of
+  them was missed four times in ten, and taken for a change of level three times in ten. With 100,000 it was always
+  found. Read the ranges.
+- **It can be wrong.** If nothing has changed, it says so about 9 times in 10, or 8 in 10 if the mix of rows has moved a
+  lot. See what moved with `build.test.plot_mix(later)`.
+- **The advice is a start.** It does not know why results changed, or what a refit would cost you.
+
 ## Keeping the results
 
 | To get | Use |

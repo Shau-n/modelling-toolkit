@@ -22,6 +22,7 @@ the plain one if there is no clear difference. `glm + features + interactions` a
 | `a / b`, `a - b`, `a + b`, `a * b` | Arithmetic on two numbers | `power / weight` |
 | `a relative to b` | A number against its average in each group of `b` | `VehAge relative to VehBrand` |
 | `average target by a and b` | The average target of each combination, credibility weighted | `average target by hour and season` |
+| `words of a` | What the common words in free text say about the target | `words of claim_notes` |
 
 At most 10 are added, one for each pair of columns. Boosting engines do not try target averages, because
 trees group categories for themselves and did worse with them.
@@ -35,9 +36,36 @@ model = FitModel(train, "glm", params={"features": ["power / weight", "bmi relat
 ```
 
 `average target by a` works with any number of columns. Only columns that the model may use are
-accepted, so an excluded column cannot come back this way. `log of a` and other
+accepted, so an excluded column cannot come back this way. The one exception is free text, below. `log of a` and other
 [transforms](transforms.md#transforms-as-features) work too. For anything else, such as a flag, [add the column
 yourself](data.md#adding-your-own-features).
+
+## Words in free text
+
+Text that rarely repeats, such as claim notes, cannot be a rating factor, so it is left out of models. `+ features` tries
+its words with every engine. To add them without a search:
+
+```python
+model = FitModel(train, "xgboost", params={"features": ["words of claim_notes"]})
+model.words  # each word and its effect, largest first
+```
+
+Each common word gets an effect, held close to none unless the data is clear. The feature is their sum for the words in
+a row. On datasets with useful text it can matter more than any other choice of model:
+
+| Share of deviance explained, unseen rows | GLM | GLM with words | XGBoost | XGBoost with words |
+| --- | --- | --- | --- | --- |
+| Workers' compensation claim costs | 17% | 20% | 16% | 21% |
+| Prices of second-hand goods | 37% | 44% | 38% | 45% |
+| Fraudulent job adverts | 5% | 32% | 7% | 33% |
+| Shares of news articles | 1.1% | 1.1% | 1.2% | 1.2% |
+
+- **Check when the text was written.** Notes that are added to after the event give away the result, and no test here can
+  tell. Read the top of `model.words` for words such as "settled" or "surgery".
+- **Leave out names and addresses.** Their words can stand in for sex, race or area. Pass `exclude=["insured_name"]` to
+  `LoadData`.
+- **What is saved:** only words in 20 or more training rows. The model file has those words, but no text.
+- **It does not read meaning.** "No fracture" counts as "fracture". Order, spelling mistakes and rare words are ignored.
 
 ## When it helps
 

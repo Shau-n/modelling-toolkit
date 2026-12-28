@@ -19,4 +19,26 @@
   | --- | --- | --- | --- | --- |
   | `ClaimNb` as published | 5.3% | 6.4% | 6.9% | 7.2% |
   | Only claims with a recorded cost | 4.8% | 5.1% | 5.3% | 5.3% |
+- **Words in free text.** Eight public datasets with text, up to 20,000 rows of each, were split once: 60% to fit and 40%
+  to test. Share of deviance explained, without words and with them:
+
+  | Data | GLM | + words | XGBoost | + words |
+  | --- | --- | --- | --- | --- |
+  | Workers' compensation claim costs | 16.8% | 19.9% | 16.3% | 21.2% |
+  | Wine prices | 65.1% | 66.7% | 67.8% | 68.9% |
+  | Department store prices | 64.7% | 82.7% | 68.2% | 82.4% |
+  | Clothing reviews | 0.4% | 44.9% | 0.7% | 44.4% |
+  | Fraudulent job adverts | 5.3% | 32.3% | 6.6% | 33.2% |
+  | Second-hand prices | 37.4% | 43.5% | 38.0% | 45.1% |
+  | Book prices | 23.2% | 27.9% | 26.8% | 31.9% |
+  | Shares of news articles, from the title | 1.05% | 0.98% | 1.16% | 1.16% |
+
+  On the news articles, `+ features` chose not to use them. The settings were chosen on the same eight datasets with
+  another split, so the figures are slightly flattering.
+- **Words have effects, not a column each.** One number for each text works with every engine, and its words can be
+  read. Compressing word counts to a few columns (SVD of TF-IDF) did worse. Embeddings from a
+  language model may do better, but need a large download and cannot be explained word by word.
+- **Not added: hundreds of combinations at once.** Kaggle winners make many features and let boosting sort them out. On
+  31 public datasets with XGBoost, the best 200 made deviance over 1% better on 15 and over 1% worse on 14. Month
+  and weekday of a date also gave no reliable gain on workers' compensation claims.
 - **The search uses up to 500,000 rows.** With 50,000, it found nothing on French motor claims.
