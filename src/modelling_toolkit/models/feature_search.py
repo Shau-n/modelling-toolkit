@@ -20,7 +20,7 @@ import polars as pl
 
 from modelling_toolkit.models.encoding import Encoding
 from modelling_toolkit.models.engines import Engine, Task, find_engine
-from modelling_toolkit.models.features import ARITHMETIC, AVERAGE, RELATIVE, Feature
+from modelling_toolkit.models.features import ARITHMETIC, AVERAGE, RELATIVE, WORDS, Feature
 from modelling_toolkit.models.objectives import Objective
 
 MOST_KEPT = 10
@@ -38,9 +38,17 @@ Folds = Callable[[int], np.ndarray]
 
 
 def find_features(
-    engine: str, task: Task, frame: pl.DataFrame, rate: np.ndarray, make_folds: Folds
+    engine: str,
+    task: Task,
+    frame: pl.DataFrame,
+    rate: np.ndarray,
+    make_folds: Folds,
+    texts: Iterable[str] = (),
 ) -> list[Feature]:
-    """The features worth adding, best first. ``make_folds`` numbers every row's fold."""
+    """The features worth adding, best first. ``make_folds`` numbers every row's fold.
+
+    ``texts`` are columns of free text, which the engine does not see.
+    """
     wrapper = find_engine(engine)
     folds = make_folds(10)
     most = min(MOST_ROWS, wrapper.checked_rows or MOST_ROWS)
@@ -51,7 +59,7 @@ def find_features(
         rate, folds = rate[rows], folds[rows]
 
     def values(feature: Feature) -> np.ndarray:
-        return feature.build_unseen(frame, rate, task.weight, folds % 2)
+        return feature.build_unseen(frame, rate, task.weight, folds % 2, task.objective)
 
     none = np.full(len(rate), np.average(task.target, weights=task.weight))
     alone = _Errors(task, none, folds)
@@ -65,12 +73,13 @@ def find_features(
     if wrapper.trees:
         # Trees find these for themselves. On public data, adding them did more harm than good.
         options = [option for option in options if option.kind != AVERAGE]
+    options += [Feature(WORDS, (name,)) for name in texts]
     # Such a feature would also move with the held one, and so could turn its effect around.
     options = [option for option in options if not set(option.columns) & set(task.monotone)]
     ranked = []
     for candidate in options:
         column = values(candidate)
-        gain, t = left.gain(column, halves=candidate.kind == AVERAGE)
+        gain, t = left.gain(column, halves=candidate.uses_target)
         if gain > 0 and t > LEAST_T:
             ranked.append((gain, candidate, column))
     ranked.sort(key=lambda item: -item[0])
