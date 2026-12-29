@@ -2,9 +2,11 @@
 
 Each was trained once, on millions of invented tables. Nothing is fitted to your data. The network
 keeps a sample of training rows, and reads them beside each new row to predict it, much as a
-language model uses examples in its prompt. Its weights are downloaded once from Hugging Face.
+language model uses examples in its prompt. The network's own numbers are downloaded once from
+Hugging Face.
 
-They have no weights, exposure or claims distribution, so both are put into the choice of rows:
+They cannot take a weight or an exposure for each row, and have no claims distribution. The choice
+of rows allows for both instead:
 
 - Rows are drawn in proportion to their exposure.
 - For counts and costs that are mostly zero, one group of rows is drawn in proportion to exposure
@@ -41,7 +43,10 @@ _LOWEST = 0.02  # the lowest rate it may predict, as a share of the average
 
 
 class Pretrained(Engine):
-    """Everything but which network it is, and how to load it."""
+    """Everything that the pretrained networks share.
+
+    Each one adds only its own network and how to load it.
+    """
 
     libraries = ("structured-data-models", "torch")
     extra = "neural"
@@ -229,7 +234,7 @@ def _array(inputs: Inputs, encoding: Encoding) -> np.ndarray:
     """Numbers, then level numbers. Gaps and unseen levels are NaN.
 
     Numbers outside the training range count as the nearest one in it, as in the other engines.
-    Left alone, the network can turn back on itself out there.
+    Without this, the network's predictions can change direction beyond that range.
     """
     numeric = []
     for name, values in inputs.numeric.items():

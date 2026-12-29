@@ -119,7 +119,7 @@ def _record(past: pl.DataFrame, period: Period) -> str:
     scores = {row["method"]: row for row in score(past).iter_rows(named=True)}
     mine, naive = scores[COMBINED], scores[REPEAT]
     if mine["error"] is None:
-        return "Every value in the past tests was zero, so they say nothing about it"
+        return "Every value in the past tests was zero, so they cannot show how accurate it is"
     if mine["error"] >= naive["error"]:
         return f"In past tests, it did no better than repeating the last {_season(period)}"
     return (

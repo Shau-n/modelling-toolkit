@@ -1,7 +1,8 @@
-"""Generalised additive models: a GLM whose curves and credibility are set by the data.
+"""Generalised additive models: a GLM where the data decides how much each curve bends, and how far
+each level is trusted.
 
-Each number gets a cubic spline, and each category an effect for every level. Penalties hold them
-back: one on how much a curve bends, one on its slope, and one on how far levels spread. Their
+Each number gets a cubic spline, and each category an effect for every level. Penalties limit these
+effects: one on how much a curve bends, one on its slope, and one on how far levels spread. Their
 strengths are estimated by restricted maximum likelihood (REML), so nothing is chosen by hand or by
 cross-validation. A curve that the data does not support becomes a straight line, and then flat.
 

@@ -75,7 +75,8 @@ class Estimate:
 
 
 def difference_in_differences(panel: Panel) -> Estimate:
-    """Each unit's own level before the change, moved as the comparison units moved.
+    """Expect each unit to stay at its own level before the change, and to move as the comparison
+    units did.
 
     The spread of single units around their group says how far apart two groups drift by chance.
     """
@@ -122,7 +123,7 @@ def difference_in_differences(panel: Panel) -> Estimate:
 
 
 def _against_one_series(panel: Panel) -> Estimate:
-    """The same, for one total on each side in each period.
+    """Difference in differences, for one total on each side in each period.
 
     There are no units to compare, so the spread is how far the two drifted apart from period to
     period before the change, allowing for good or bad runs that last.
@@ -214,7 +215,7 @@ def synthetic_control(panel: Panel) -> Estimate:
 def interrupted_time_series(panel: Panel) -> Estimate:
     """The trend and season before the change, carried on.
 
-    The interval allows for error in the trend, and for good or bad runs that last several periods.
+    The range allows for error in the trend, and for good or bad runs that last several periods.
     """
     start = panel.start
     total, weight = panel.total[panel.affected].sum(0), panel.weight[panel.affected].sum(0)
@@ -269,7 +270,7 @@ def _estimate(
     middle = (1 + _LEVEL) / 2
 
     def reach(window: slice) -> float:
-        # A few units can agree by luck, so the interval is never narrower than chance in the
+        # A few units can agree by chance, so the range is never narrower than chance in the
         # affected group's own rows allows. A single period may have no claims, which would look
         # like no chance at all, so each has its part of the chance in all of them.
         here = size[window].sum()
@@ -287,7 +288,7 @@ def _estimate(
     if base <= 0:
         raise NotEnoughData("The affected group has nothing but zeros before the change.")
     if actual <= 0:
-        raise NotEnoughData("The target is zero after the change, so there is no interval.")
+        raise NotEnoughData("The target is zero after the change, so no range can be calculated.")
     ratio, factor = actual / base, float(np.exp(min(reach(after), 700)))
     return Estimate(expected, ratio - 1, ratio / factor - 1, ratio * factor - 1, reach, **details)
 

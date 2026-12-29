@@ -180,7 +180,7 @@ class SurvivalModel:
         return Model(self.fingerprint, engine[0], terms, engine[1])
 
     def effects(self, cause: str | None = None) -> pl.DataFrame:
-        """What each feature does, in terms that can be set side by side.
+        """What each feature does, measured so that features can be compared.
 
         A category has each level against its most common one. A number has its 90th percentile
         against its 10th. The ratios are those of ``terms``. A feature in ``varies`` has a row for
@@ -195,8 +195,8 @@ class SurvivalModel:
     def changes(self, cause: str | None = None) -> pl.DataFrame:
         """Whether each feature's effect changes over time, which a hazard ratio cannot show.
 
-        ``p_value`` is how often a feature with a steady effect would look this unsteady. "all"
-        tests every feature together. Only for "cox" without ``varies``.
+        ``p_value`` is how often a feature with a constant effect would seem to change this much by
+        chance. "all" tests every feature together. Only for "cox" without ``varies``.
         """
         number = cause_or_only(cause, self.causes)
         rows = self.meta["details"][self.causes[number - 1]].get("changes")
@@ -235,7 +235,7 @@ class SurvivalModel:
             )
         return effect_over_time(self, self._train, feature, number, periods)
 
-    # --- Charts. The options are those of every chart: see docs/charts.md ---
+    # --- Charts. The options are the same for every chart. See docs/charts.md ---
 
     def plot(self, cause: str | None = None, **options: Unpack[ChartOptions]) -> Chart:
         """Chart ``effects``: what each feature does, strongest first. Not for other engines."""
@@ -413,7 +413,7 @@ def _describe(details: dict[str, Any], engine: str) -> str:
 
 
 def share_out(totals: list[np.ndarray], cause: int) -> np.ndarray:
-    """The chance of one ending by each time, when the others can come first."""
+    """The chance of one ending by each time, allowing for other endings that can come first."""
     everything = sum(totals)
     going = np.exp(-everything)
     before = np.column_stack([np.ones(len(going)), going[:, :-1]])

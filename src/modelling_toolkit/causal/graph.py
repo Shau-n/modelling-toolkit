@@ -37,7 +37,8 @@ def bic(rows: float, factor: float) -> Cost:
 def equal_chance(rows: float) -> Cost:
     """A chi-squared threshold that a useless column passes equally rarely, whatever its size.
 
-    With one parameter it equals BIC, which asks far too much of a category with many levels.
+    With one parameter it equals BIC, whose threshold is far too high for a category with many
+    levels.
     """
     normal = NormalDist()
     z = normal.inv_cdf(1 - 2 * normal.cdf(-(float(np.log(rows)) ** 0.5)))
@@ -215,10 +216,10 @@ def settled_arrows(parents: Parents, before: np.ndarray) -> np.ndarray:
     arrow = np.zeros_like(linked)
     for child, found in enumerate(parents):
         for a, b in combinations(found, 2):
-            if not linked[a, b]:  # two separate causes of one effect leave a trace in the data
+            if not linked[a, b]:  # two separate causes of one effect leave a pattern in the data
                 arrow[a, child] = arrow[b, child] = True
     arrow |= linked & before
-    arrow &= ~before.T  # knowledge outranks a trace in the data
+    arrow &= ~before.T  # what the user knows overrides a pattern in the data
     while _spread(linked, arrow):
         pass
     return arrow

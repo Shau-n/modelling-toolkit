@@ -1,4 +1,5 @@
-"""Several engines as one: "glm then xgboost" to correct a model, "glm and xgboost" to average.
+"""Several engines joined into one: "glm then xgboost" to correct a model, "glm and xgboost" to
+average.
 
 A combination is an ``Engine``, so the rest of the toolkit treats it as any other.
 

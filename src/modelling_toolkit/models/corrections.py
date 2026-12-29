@@ -135,8 +135,9 @@ def _learn(
     tables = []
     for (first, second), effects in zip(sides, surfaces, strict=True):
         ours, theirs, joint = separate(effects, shares(first, second, task))
-        # What a feature explains by itself is the engine's to find, and it chose not to. But a held
-        # feature keeps its part, without which the rest would go both ways.
+        # The effect of one feature alone is left out, because the engine could have used it and did
+        # not. The exception is a feature held to one direction. Without its own effect, the pair
+        # could break the direction.
         if first.feature in task.monotone:
             joint = joint + ours[:, None]
         if second.feature in task.monotone:

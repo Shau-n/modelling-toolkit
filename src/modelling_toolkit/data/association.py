@@ -1,13 +1,15 @@
-"""How closely does one column alone follow another?
+"""How well one column alone predicts another.
 
 ``is_copy`` finds columns that repeat the target exactly. ``strength`` scores everything else, in
 one or two ways depending on the target:
 
-* ``association``, from 0 to 1 on the scale of a correlation, for amounts, counts and classes. It
-  is the largest of the Pearson correlation, the Spearman correlation, and the fit of group means
-  scored leave-one-out, so that high-cardinality columns do not look predictive by chance.
-* ``auc``, for yes or no targets and for whether a count or amount is above zero. Correlations are
-  small for rare events even when a column separates them almost perfectly; AUC is not.
+* ``association``, from 0 to 1 on the scale of a correlation, for amounts, counts and classes. It is
+  the largest of the Pearson correlation, the Spearman correlation, and how well the average of each
+  group predicts a row that was left out of that average. Leaving the row out stops columns with
+  many distinct values from looking predictive by chance.
+* ``auc``, for yes or no targets and for whether a count or amount is above zero. AUC (area under
+  the curve) is the chance that a row with an event ranks above a row without one. Correlations are
+  small for rare events even when a column separates them almost perfectly. AUC is not.
 """
 
 from __future__ import annotations

@@ -104,7 +104,7 @@ def candidates(
 
 
 class _Errors:
-    """What a set of predictions gets wrong, as the slope and curvature of its deviance."""
+    """The errors in a set of predictions, as the slope and curvature of its deviance."""
 
     def __init__(self, task: Task, expected: np.ndarray, folds: np.ndarray) -> None:
         change = _change_with_link(task.objective, expected)

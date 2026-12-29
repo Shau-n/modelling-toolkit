@@ -2,11 +2,11 @@
 
 1. Optuna proposes settings, learning from the trials so far. Each trial is scored by
    cross-validation on the training rows, with one fit where the engine would average several.
-2. The best trial meets the defaults on new folds, with every fit. The defaults are kept unless it
-   beats them by more than chance, because the best of many trials is partly luck.
+2. The best trial is compared with the defaults on new folds, with every fit. The defaults are kept
+   unless it beats them by more than chance, because the best of many trials is partly luck.
 
 An engine lists what to search in ``tunable``. The search is repeated inside every fold of
-``CompareModels``, so a comparison includes the cost of choosing badly.
+``CompareModels``, so a comparison allows for the chance of choosing poor settings.
 """
 
 from __future__ import annotations

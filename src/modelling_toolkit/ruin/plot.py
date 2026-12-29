@@ -149,7 +149,7 @@ def plot_paths(
         panel.plot(times, path, color=colours.expected, linewidth=1.4, zorder=3)
     mark(chart, panel, 0, across=True)
     ends = first[ruined]
-    # One huge claim would otherwise squash every other line.
+    # One huge claim would otherwise flatten every other line.
     floor = -0.15 * max(np.nanquantile(drawn, 0.99), capital)
     if ruined.any():
         low = np.maximum(surplus[ruined, ends], floor)

@@ -20,7 +20,7 @@ _TIMES = 1000
 _MOST_COMPARED = 20_000  # rows that say how much is left to chance
 _LEAST_LEFT = 0.01
 _TAIL = (1 - LEVEL) / 2
-_FURTHEST = 8.0  # standard normal values beyond this cannot be told apart
+_FURTHEST = 8.0  # standard normal values beyond this are too extreme to tell from one another
 _MOST_POINTS = 120
 _FEWEST_IN_TAIL = 20
 
@@ -204,8 +204,8 @@ def residuals_of(chances: tuple[np.ndarray, np.ndarray, np.ndarray]) -> np.ndarr
     """A place on the scale of a standard normal for each result."""
     below, at, above = chances
     # A whole number, or nothing, covers a range of the distribution, so each needs a place in it.
-    # Deal out evenly spaced places at random. Independent ones would add noise of their own, which
-    # is all there is to see at the low end if most results are 0.
+    # Deal out evenly spaced places at random. Independent ones would add random variation. If most
+    # results are 0, the low end would show nothing else.
     inside = (np.random.default_rng(SEED).permutation(len(at)) + 0.5) / len(at)
     return _normal(below + inside * at, above + (1 - inside) * at)
 

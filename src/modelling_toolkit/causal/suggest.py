@@ -140,7 +140,7 @@ class Causes:
         return [(cause, effect) for cause, effect in self.meta["edges"]]
 
     def plot(self, **options: Unpack[ChartOptions]) -> Chart:
-        """Draw the graph. ``options`` are those of every chart: see docs/charts.md."""
+        """Draw the graph. ``options`` are the same for every chart. See docs/charts.md."""
         from modelling_toolkit.causal.plot import plot_causes
 
         return plot_causes(self, options=options)

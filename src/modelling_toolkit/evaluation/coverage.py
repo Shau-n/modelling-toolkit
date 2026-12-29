@@ -25,7 +25,7 @@ class QuantileEvaluation:
 
     ``frame`` holds the data plus ``actual`` and a column for each quantile.
     ``table`` has a row for each quantile: ``share_below`` is the share of actual amounts at or
-    below it, with a 95% interval, and should be close to ``level``. It is rightly higher where many
+    below it, with a 95% range, and should be close to ``level``. It is rightly higher where many
     amounts equal the quantile, as when most are zero: ``share_equal`` is how many do. ``explained``
     is the share of the pinball loss removed, compared with one quantile for every row.
     """
@@ -59,7 +59,7 @@ class QuantileEvaluation:
         )
 
     def coverage_ranges(self, column: str, bins: int = 10) -> pl.DataFrame:
-        """``coverage_by`` with a row for each quantile and group, and a 95% interval for each."""
+        """``coverage_by`` with a row for each quantile and group, and a 95% range for each."""
         counts = self._count_by(column, bins)
         parts = []
         for name, level in self.model.levels.items():
@@ -74,7 +74,7 @@ class QuantileEvaluation:
             }))  # fmt: skip
         return pl.concat(parts)
 
-    # --- Charts. The options are those of every chart: see docs/charts.md ---
+    # --- Charts. The options are the same for every chart. See docs/charts.md ---
 
     def plot(self, **options: Unpack[ChartOptions]) -> Chart:
         """Whether each quantile holds: how far the share of rows below it is from its level."""
@@ -157,7 +157,7 @@ class QuantileEvaluation:
 
 
 def share_range(count: np.ndarray | int, rows: np.ndarray | int) -> tuple[np.ndarray, np.ndarray]:
-    """The exact 95% interval for a share (Clopper and Pearson), which is safe near 0 and 1."""
+    """The exact 95% range for a share (Clopper and Pearson), which is safe near 0 and 1."""
     count, rows = np.asarray(count, dtype=float), np.asarray(rows, dtype=float)
     low = np.where(count == 0, 0, beta.ppf(0.025, np.maximum(count, 1), rows - count + 1))
     high = np.where(count == rows, 1, beta.ppf(0.975, count + 1, np.maximum(rows - count, 1)))

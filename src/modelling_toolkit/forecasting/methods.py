@@ -42,7 +42,7 @@ def combine(forecasts: Sequence[np.ndarray]) -> np.ndarray:
 
 
 def repeat(values: np.ndarray, horizon: int, season: int) -> np.ndarray:
-    """The last season again, which a useful forecast should beat."""
+    """A forecast that repeats the last season. A useful forecast should beat it."""
     return np.resize(values[-season:], horizon)
 
 

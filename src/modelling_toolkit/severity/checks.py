@@ -58,7 +58,7 @@ def compare_starts(claims: Claims, chosen: float, size: float, seed: int) -> pl.
 
     ``claims`` and ``chosen`` are in units of ``size``. ``change`` is how much the shape differs
     from that of the chosen start, for higher ones, with a range that allows for the claims they
-    share and leaves out the lean towards a typical shape.
+    share and leaves out the pull towards a typical shape.
     """
     known = claims.where(~claims.censored)
     order = np.argsort(-known.amount)
@@ -109,9 +109,9 @@ def _change(claims: Claims, base: Peak, chosen: float, start: float) -> list[flo
 
     The claims above the higher start are part of those above the lower one, so the variance of the
     difference is the difference of the variances (Hausman, 1978). That of the higher start is
-    worked out as if nothing had changed: a Pareto tail keeps its shape above any higher amount,
-    and its scale grows in proportion. The lean towards a typical shape is left out. It pulls harder
-    when there are fewer claims, which would look like a change.
+    worked out as if nothing had changed: a Pareto tail keeps its shape above any higher amount, and
+    its scale grows in proportion. The pull towards a typical shape is left out. It is stronger when
+    there are fewer claims, which would look like a change.
     """
     other = fit_tail(claims, start, lean=False)
     shape, scale = base.best[0], np.exp(base.best[1])

@@ -1,11 +1,13 @@
 """Generalised linear models, fitted with glum.
 
 Numeric features enter as piecewise-linear curves through a few quantile knots, flat beyond the
-outer ones. This follows a bent age curve without hand-made bands, and does not extrapolate.
+outer ones. This fits a curve over age, for example, without bands made by hand. It does not
+continue a slope beyond the data.
 
-A light ridge penalty plays the part of credibility: it is a normal prior on every effect, with
-standard deviation ``prior_sd`` on the link scale. Thin levels move towards the average and well
-supported ones hardly change.
+A light ridge penalty pulls effects towards none when there is little data, which actuaries call
+credibility. It equals a normal prior on every effect, with standard deviation ``prior_sd`` on the
+link scale. Levels with little data move towards the average, and those with much data hardly
+change.
 
 Two-way interactions are fitted together with the main effects, as surfaces through the same knots.
 See ``interactions.py`` for how they are found.

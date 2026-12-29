@@ -1,4 +1,6 @@
-"""One column at a time: where each value stands in it, and the way back to amounts."""
+"""One column at a time: the rank of each value as a share, and how to turn shares back into
+amounts.
+"""
 
 from __future__ import annotations
 
@@ -12,7 +14,7 @@ from scipy import stats
 
 from modelling_toolkit.dependence.pairs import Seen
 
-STEP = 0.01  # a value shared by at least this many of the rows is a step, and not a chance match
+STEP = 0.01  # a value shared by at least this share of rows is a step, not a chance match
 
 
 @dataclass(frozen=True)

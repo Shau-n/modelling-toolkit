@@ -1,9 +1,9 @@
-"""Content-addressed cache for stage outputs.
+"""Saved results of each step, so that a step runs again only when something it uses has changed.
 
-Every artefact lives in ``<cache_dir>/<stage>/<key>/``. The key is a hash of everything that can
-change the result: the input's fingerprint, the options, the source code of the relevant
-subpackages and the versions of the libraries used. There is therefore no invalidation logic:
-if something changed, the key changed.
+Every result is in ``<cache_dir>/<stage>/<key>/``. The key is a hash: a short code worked out from
+everything that can change the result. That is the input's fingerprint, the options, the source code
+of the relevant subpackages and the versions of the libraries used. If any of them changes, so does
+the key, and the step runs again. Old results therefore never need to be marked as out of date.
 """
 
 from __future__ import annotations
@@ -104,7 +104,7 @@ def fingerprint_file(path: Path, *, force: bool = False) -> str:
 
 @lru_cache
 def code_fingerprint(subpackages: tuple[str, ...]) -> str:
-    """Hash the source of the given subpackages, so that editing them invalidates their output.
+    """Hash the source of the given subpackages, so that editing them makes their steps run again.
 
     Line endings are ignored, because Git often changes them on Windows. Files that only draw,
     such as ``plots.py``, are left out, so that a change to a chart does not fit any model again.
@@ -141,7 +141,7 @@ def library_version(library: str) -> str | None:
 class Artefact:
     """A stage result: metadata now, and the frame either in memory or on disk.
 
-    ``blob`` holds anything that is neither, such as a fitted booster.
+    ``blob`` holds the bytes of anything that is not a table or metadata, such as a fitted model.
     """
 
     key: str
@@ -277,7 +277,7 @@ def _interrupted() -> list[Path]:
 
 
 def cache_info() -> pl.DataFrame:
-    """List cached artefacts with their size and age, largest first.
+    """List saved results with their size and age, largest first.
 
     Remains of interrupted writes are listed under the stage "(interrupted)".
     """
@@ -298,7 +298,7 @@ def cache_info() -> pl.DataFrame:
 
 
 def clear_cache(stage: str | None = None, *, older_than_days: float = 0) -> int:
-    """Delete cached artefacts, optionally for one stage or above an age. Returns the count.
+    """Delete saved results, optionally for one stage or above an age. Returns the count.
 
     Clearing every stage also removes the remains of interrupted writes.
     """

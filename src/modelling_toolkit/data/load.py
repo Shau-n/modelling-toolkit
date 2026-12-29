@@ -50,7 +50,7 @@ def LoadData(
     Args:
         source: a path to a CSV, TSV, Excel, Parquet, Feather, JSON, SAS, SPSS or Stata file,
             or a polars or pandas frame.
-        target: the column to predict. This is the one thing worth always naming: without it
+        target: the column to predict. Always name it if you can: without it
             there is no leakage check. Exact copies of the target are excluded here, and
             ``SplitData`` asks about other suspiciously strong predictors.
         exposure, time, group: inferred by default. Pass a column name to choose one, or None
@@ -59,7 +59,7 @@ def LoadData(
         keep: columns that must stay features, whatever the key and leakage checks say. A kept
             identifier is used as a category, never as a number.
         decisions: a file written by ``save_decisions``. Its columns are used as it says, and only
-            new columns are judged. Differences are reported. The arguments above win over it.
+            new columns are judged. Differences are reported. The arguments above override it.
         sheet: the Excel sheet to read. The default is the first.
         null_values: extra text values that mean missing, on top of blanks, NA, NULL and NaN.
         day_first: read 01/02/2024 as 1 February when a column's values allow both readings.

@@ -48,9 +48,10 @@ def CompareSurvival(
 ) -> Comparison:
     """Compare survival models by cross-validation on the training set, or reload the results.
 
-    The result is that of ``CompareModels``, with the same tables and charts. Time is cut into
-    bands, so a model gains from knowing when a row will end as well as which rows end first. A
-    model with no factors is always included. With several kinds of ending, all of them count.
+    The result is the same as that of ``CompareModels``, with the same tables and charts. Time is
+    cut into bands, so a model gains from knowing when a row will end as well as which rows end
+    first. A model with no factors is always included. With several kinds of ending, all of them
+    count.
 
     Args:
         train: the training set. The test and holdout sets are not needed.
@@ -159,7 +160,7 @@ class _Prepared:
     def describe(self) -> tuple[pl.DataFrame, dict[str, Any]]:
         lives, frame = self._read
         folds, roles = self._folds, self._data.roles
-        # A row's pieces go together, so the row stands in for a customer that is not known.
+        # A row's pieces are related, so without a customer, each row counts as one customer.
         alone = pl.Series([f"row {i}" for i in range(frame.height)])
         customers = alone if roles.group is None else pl.select(
             pl.coalesce(frame[roles.group].cast(pl.String), alone)

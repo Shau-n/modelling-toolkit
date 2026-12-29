@@ -1,4 +1,4 @@
-"""A Bayesian reserving model whose ranges held up against real outcomes (after Meyers, 2015, 2019).
+"""A Bayesian reserving model, whose ranges were tested against real outcomes (Meyers, 2015, 2019).
 
 The running total of origin ``w`` at age ``d`` is lognormal around
 
@@ -20,7 +20,7 @@ MOST_PERIODS = 15  # beyond this it is slow, and does not always settle
 _CHAINS, _STEPS, _KEEP_EVERY = 60, 3_000, 10
 _WIDE = 10.0  # the variance of the priors for levels and the pattern, on a log scale
 _SPEED_SPREAD = 0.05
-_LIMIT = 15.0  # of the logit of a variance, to stop a walk to infinity
+_LIMIT = 15.0  # of the logit of a variance, to stop it growing without limit
 
 
 @dataclass(frozen=True)
@@ -44,7 +44,7 @@ def fit_bayesian(values: np.ndarray, simulations: int, rng: np.random.Generator)
 
 
 class _Model:
-    """The levels and the pattern are linear, so they are integrated out exactly.
+    """The levels and the pattern are linear, so they are solved exactly (integrated out).
 
     That leaves few enough numbers to sample quickly: speed, the inverse tanh of link, and one step
     of variance for each age (as a logit, because each is uniform from 0 to 1).

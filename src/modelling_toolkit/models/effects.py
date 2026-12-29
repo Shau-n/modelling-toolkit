@@ -1,7 +1,7 @@
 """What each feature does to a model's predictions, as tables for ``plots.py``.
 
-Models made of factors, such as a GLM, say so themselves, and their saved state is read here. For
-any other engine, accumulated local effects are worked out from its predictions.
+Models made of factors, such as a GLM, hold their own effects, which are read here from their saved
+state. For any other engine, accumulated local effects are worked out from its predictions.
 
 Effects are multipliers of the prediction, or of the odds for a yes or no. They are amounts to add,
 in units of the target, if the target can be negative.
@@ -416,7 +416,8 @@ def _along(
     count = np.bincount(nearest, minlength=len(places))
     levels, places = [f"{place:g}" for place in places], places.tolist()
     if len(gaps):
-        # How far a gap is from the middle value, on the rows that have one, as in the GLM
+        # The effect of a missing value against the middle value, on the rows with one missing, as
+        # in the GLM
         rows = gaps[_some(np.zeros(len(gaps), int), _most(model, 2))]
         middle = order[len(order) // 2]
         change = _link(model, frame[rows], column[rows])
@@ -576,7 +577,7 @@ def _ebm_pair(
         kept = places >= 0
         np.add.at(joined, places[kept], share[kept])
         np.add.at(total, places[kept], (share * effects)[kept])
-        # Turned over each time, so that the second time round is the other side
+        # Transposed each time, so that the second pass handles the other side
         share = joined.T
         effects = np.divide(total, joined, out=np.zeros_like(total), where=joined > 0).T
         sides.append(names)

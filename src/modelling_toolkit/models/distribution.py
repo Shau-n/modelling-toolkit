@@ -1,15 +1,15 @@
 """The distribution of results around a prediction, and a correction that assumes no shape.
 
-An objective such as Poisson says how far results stray from what is expected. Real ones often stray
-further, most of all in the tails: some policies are far worse than anything in the data can say.
-Others stray less, so that very low results are rarer than the objective gives.
+An objective such as Poisson says how far results stray from what is expected. Real results often
+stray further, most of all in the tails, because some policies are far worse than their features
+show. Others stray less, so that very low results are rarer than the objective gives.
 
 The correction has two parts, each kept only if it suits rows left out clearly better.
 
-**The middle.** Averages can be out where the least or the most is expected. For counts, that is
-often because claims do not grow in proportion to exposure. Left alone, it looks like spread and
-gives a wrong one. So the average that results are spread around may move, along a line with a few
-bends. The model's predictions do not.
+**The middle.** Averages can be wrong where the least or the most is expected. For counts, that is
+often because claims do not grow in proportion to exposure. If this is not corrected first, it looks
+like extra spread. So the average that results are spread around may move, along a line with a few
+bends. The model's predictions do not move.
 
 **The spread.** Each row has a hidden multiplier of its own. How multipliers are spread is learned
 from the data as a list of points with a share each, so no shape is assumed for it (Laird, 1978).
@@ -244,7 +244,7 @@ def learn_distribution(
         spare = gains @ gains - gains.sum() ** 2 / len(gains)
         return float(gains.sum()), float(gains.sum() / np.sqrt(max(spare, 1e-300)))
 
-    # The average, before the spread: one that is out would look like spread.
+    # Correct the average before the spread, because a wrong average would look like spread.
     base, before = usual, usual._likelihood(rows.rate, rows.mean, rows.weight)
     knots = np.unique(np.quantile(size, KNOTS))
     if len(knots) > 1:
@@ -300,7 +300,7 @@ def learn_distribution(
 
 def _describe(found: Distribution, name: str) -> str:
     if not found.is_corrected:
-        return f"Results are spread as the {name} distribution gives, as far as can be told."
+        return f"The spread of results shows no clear difference from the {name} distribution."
     notes = []
     if found.points:
         notes.append(f"Results are not spread as the {name} distribution gives.")

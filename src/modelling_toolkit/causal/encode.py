@@ -1,7 +1,8 @@
 """Summarise a table for the graph search: shapes of each column, and how they vary together.
 
-A number becomes the first three Legendre polynomials of its rank, so that curved relationships
-count and long tails do not. A category becomes one column for each common level.
+A number becomes three curves of its rank (the first three Legendre polynomials). Curved
+relationships are then found, and a few extreme values have no extra influence. A category becomes
+one column for each common level.
 """
 
 from __future__ import annotations

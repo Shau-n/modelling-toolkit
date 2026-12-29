@@ -1,4 +1,4 @@
-"""CleanData: tidy types and mark missing values, without learning anything from the data.
+"""CleanData: correct the types of columns and mark missing values, without learning from the data.
 
 Medians and other fitted values are deliberately not applied here. They are learned from the
 training split when a model is fitted, so that test and holdout rows cannot influence them.

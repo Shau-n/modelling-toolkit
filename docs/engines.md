@@ -3,8 +3,11 @@
 > **Experimental, and mostly written by AI with limited human review.** Check anything you rely on. See the
 > [warning in the README](../README.md).
 
-Put a file in a folder outside the toolkit, and its engine works everywhere a built-in one does. The
-file stays private to you, and updating the toolkit does not touch it.
+An engine is a type of model, such as `glm` or `xgboost`. You can write your own in a file, in a folder outside the
+toolkit. It then works everywhere a built-in engine does. The file stays private to you, and updating the toolkit does not
+change it.
+
+**Use only a folder you trust,** because the code in it runs on your machine.
 
 ```mermaid
 flowchart LR
@@ -19,7 +22,8 @@ flowchart LR
 
 ## An example
 
-Save this as `my_engines/one_way.py`. It rates on one column, with credibility:
+**Step 1.** Save this file as `my_engines/one_way.py`. It gives each level of one column its own rate. A level with little data is
+pulled towards the average, which actuaries call credibility.
 
 ```python
 import json
@@ -51,7 +55,7 @@ class OneWay(Engine):
         return np.array(saved["rates"])[inputs.codes[saved["column"]] + 1]
 ```
 
-Then point to the folder, and use the engine by name:
+**Step 2.** Set the folder, then use the engine by name:
 
 ```python
 from modelling_toolkit import CompareModels, settings
@@ -65,23 +69,30 @@ To set the folder once for every session, use the `MODELLING_TOOLKIT_ENGINES` en
 
 ## What to know
 
-- **Edits take effect at the next fit or comparison,** without restarting Python. Every engine in the
-  folder then refits, because any of them could share the code you changed.
-- **Shared code** goes in a file that starts with an underscore. Use it with `from ._shared import x`.
-- **In a notebook,** define the class in a cell and use it straight away. Only that cell is checked for
-  edits, so keep what the class uses in the same cell, or pass `force=True`.
-- **Libraries:** list the packages the engine uses, as in `libraries = ("scikit-learn",)`, and upgrading one refits.
-- **Misspelt settings:** return the names that `params` may have from a method called `settings`, and
-  any other name is refused before the fit starts.
-- **[One-way effects](monotone.md)** work without any code, because predictions are corrected. If your engine can keep
-  them itself, which is faster, set `keeps_directions = True` and follow `task.monotone`, a dictionary of features and
-  1 or -1.
-- **Saved models** hold the engine's name and not its code. Whoever loads one needs the same folder.
-- **Never store a pickle in the state.** It would run code when loaded, and break between versions.
-- **The code in the folder runs on your machine,** so only use a folder you trust.
+**Using it:**
 
-`fit` gets the target per unit of exposure, with exposure as `task.weight`. For counts and classes it is on
-its own scale, and otherwise divided by a typical size. The toolkit undoes that, and makes totals match for
-counts and amounts. `Engine`, in `src/modelling_toolkit/models/engines/__init__.py`, lists the optional
-settings. To average several fits with early stopping, subclass `Boosting`, as `xgb.py` in that folder does.
+- **Edits take effect at the next fit or comparison,** without restarting Python. Every engine in the folder is then fitted
+  again, because any of them could share the code you changed.
+- **In a notebook,** define the class in a cell and use it straight away. Only that cell is checked for edits. So keep what
+  the class uses in the same cell, or pass `force=True`.
+- **Saved models** hold the engine's name, not its code. Whoever loads one needs the same folder.
+
+**Writing it:**
+
+- **`fit` gets the target per unit of exposure,** and exposure as `task.weight`. Exposure is how much each row counts for,
+  such as years insured. Counts and classes keep their own scale. Other targets are divided by a typical size. The toolkit
+  reverses this afterwards. For counts and amounts, it also makes total expected match total actual.
+- **Shared code** goes in a file whose name starts with an underscore. Use it with `from ._shared import x`.
+- **List the packages the engine uses,** as in `libraries = ("scikit-learn",)`. Upgrading one then fits the engine again.
+- **To catch misspelt settings,** add a method called `settings` that returns the names allowed in `params`. Any other name
+  is refused before the fit starts.
+- **[One-way effects](monotone.md)** work without any code, because predictions are corrected. Your engine may be able to
+  keep directions itself, which is faster. If so, set `keeps_directions = True` and follow `task.monotone`. This is a
+  dictionary of features, with 1 for increasing and -1 for decreasing.
+- **Never store a pickle in the state.** A pickle is a saved Python object. It can run code when it is loaded, and it often
+  fails with a different version of Python or a package.
+- **To average several fits with early stopping,** subclass `Boosting`. For an example, see `xgb.py` in
+  `src/modelling_toolkit/models/engines/`.
+- **Other optional settings** are listed in `Engine`, in `src/modelling_toolkit/models/engines/__init__.py`.
+
 To add an engine to the toolkit itself, see the [developer guide](developing.md#extending-it).

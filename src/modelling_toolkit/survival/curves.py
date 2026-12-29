@@ -174,7 +174,7 @@ class SurvivalCurve:
             p_value=pl.lit(float(chi2.sf(statistic, freedom)) if freedom else None, pl.Float64)
         )  # fmt: skip
 
-    # --- Charts. The options are those of every chart: see docs/charts.md ---
+    # --- Charts. The options are the same for every chart. See docs/charts.md ---
 
     def plot(self, cause: str | None = None, **options: Unpack[ChartOptions]) -> Chart:
         """The share still going over time, or with ``cause``, the chance of that ending."""

@@ -5,8 +5,8 @@ what is left at each place, on the scale of the link. For counts and amounts, it
 multiplier for each location. If no surface helps, the engine gets the coordinates back.
 
 There are two kinds. A thin plate spline is the smoothest surface that follows the data. Kriging,
-here with an exponential covariance, expects places to be alike up to a certain distance. Both are
-a penalised regression on the distances to a few hundred places, called knots. The kind, and how
+here with an exponential covariance, treats places as alike up to a certain distance. Both are a
+penalised regression on the distances to a few hundred places, called knots. The kind, and how
 smooth it is, are chosen by predicting whole places that were left out.
 """
 

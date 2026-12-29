@@ -206,7 +206,7 @@ def _look_up(keys: pl.Series, learned: dict[str, Any]) -> np.ndarray:
 
 
 def _group_averages(values: np.ndarray, keys: pl.Series) -> dict[str, Any]:
-    """The average of each group, drawn a little towards the overall one."""
+    """The average of each group, pulled a little towards the overall one."""
     table = pl.DataFrame({"key": keys, "value": as_column("value", values)}).drop_nulls()
     overall = table["value"].mean() or 0.0
     groups = table.group_by("key").agg(pl.len().alias("n"), pl.col("value").sum()).sort("key")
@@ -220,7 +220,7 @@ def _group_averages(values: np.ndarray, keys: pl.Series) -> dict[str, Any]:
 
 
 def _target_averages(keys: pl.Series, target: np.ndarray, weight: np.ndarray) -> dict[str, Any]:
-    """Bühlmann-Straub credibility: each group's average moves to the overall one when thin.
+    """Bühlmann-Straub credibility: a group with little data moves to the overall average.
 
     With no sign that groups differ by more than chance, all get the overall average.
     """

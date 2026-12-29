@@ -1,4 +1,4 @@
-"""The result of ``BuildModel`` in plain words, and its tables in a workbook."""
+"""The result of ``BuildModel`` in plain language, and its tables in a workbook."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""What past forecasts and past seasons say, worked out from the results of ``ForecastSeries``."""
+"""What past forecasts and past seasons show, worked out from the results of ``ForecastSeries``."""
 
 from __future__ import annotations
 

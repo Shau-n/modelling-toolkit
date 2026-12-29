@@ -27,7 +27,7 @@ def _default_engines_dir() -> Path | None:
 class Settings:
     """Mutable settings, shared through the ``settings`` instance.
 
-    cache_dir: where artefacts are stored. Resolved to an absolute path on import, so a later
+    cache_dir: where saved results are stored. Resolved to an absolute path on import, so a later
         change of working directory does not split the cache.
     engines_dir: a folder of your own engines, one to a file. See docs/engines.md.
     seed: default seed for anything random.

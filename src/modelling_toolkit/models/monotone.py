@@ -8,7 +8,7 @@ row, whatever its other features. Each engine keeps this in the best way it has:
 - Networks add up steps that cannot be negative.
 - Any other engine is corrected when it predicts. See ``projection.py``.
 
-What is added to an engine with ``+`` keeps it too. ``check`` then tries the finished model.
+What is added to an engine with ``+`` keeps it too. ``check`` then tests the finished model.
 """
 
 from __future__ import annotations
@@ -148,7 +148,8 @@ def check(
     seed: int,
     slow: bool,
 ) -> list[str]:
-    """Try the finished model: move each feature through its range on some rows, all else equal.
+    """Test the finished model: move each feature through its range on some rows, with the others
+    fixed.
 
     ``predict`` returns the linear predictor. Stops if a direction is broken, and returns a note for
     each feature that has been left with hardly any effect.

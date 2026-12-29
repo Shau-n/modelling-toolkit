@@ -106,7 +106,7 @@ def ruin_chance(
 def capital_for(
     book: Book, target: float, years: float | None, yearly: bool, near: float | None = None
 ) -> tuple[np.ndarray, float]:
-    """The least capital that keeps the chance of ruin to ``target``, for each version.
+    """The smallest capital that keeps the chance of ruin at or below ``target``, for each version.
 
     The second result is for the average chance, over every version after the first. Pass ``near``,
     the answer for the first version, to work out the rest on a coarser grid.

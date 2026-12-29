@@ -10,7 +10,7 @@ from scipy.stats import t
 from modelling_toolkit.reserving.triangles import increments, latest_values
 
 _LEAST_GROWTH = 1e-6  # from one age to the next, to have a log worth fitting
-_LEAST_FADE = 0.05  # slower than this and the tail rests on growth far beyond any triangle
+_LEAST_FADE = 0.05  # with a slower fade, the tail depends on growth far beyond any triangle
 _FURTHEST = 1000  # ages past the oldest, by when nothing is left
 
 

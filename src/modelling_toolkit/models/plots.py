@@ -58,7 +58,7 @@ if TYPE_CHECKING:
 _BARS = 40  # stretches of a curve to show the exposure of
 _MOST_TIPS = 60
 _POINTS = 1000  # along a curve
-_SKEWED = 8  # how many times further the end of a scale is than its average, to squeeze that end
+_SKEWED = 8  # how many times further the end of a scale is than its average, to compress that end
 _SHADE = 0.18
 _THIN_END = 0.0025  # the share of exposure at each end of a curve that may run off the chart
 _THIN, _THIN_ROWS = 0.001, 50  # a pair's cell with less exposure, or as few rows, is pale
@@ -402,7 +402,7 @@ def _share(value: float) -> str:
 
 @dataclass(frozen=True)
 class _Scale:
-    """The feature's own scale. If its values bunch at the low end, the high end is squeezed."""
+    """The feature's own scale. If most values are at the low end, the high end is compressed."""
 
     low: float
     high: float

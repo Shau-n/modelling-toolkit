@@ -31,7 +31,7 @@ _USUAL_GAPS = {"day": (1, 1), "week": (7, 7), "month": (28, 31), "quarter": (89,
                "half": (181, 184), "year": (365, 366)}  # days  # fmt: skip
 _REGULAR = 0.9  # of gaps that are one period long, to take the data as one row for each period
 _USUAL_YEARS = (1900, 2100)
-_FEW = 30  # chances to leave, below which never leaving may be luck
+_FEW = 30  # chances to leave, below which never leaving may be chance
 _OWN = ("_subject", "_start", "_stop", "_state", "_next", "_weight", "_calendar", "_previous",
         "_stayed")  # fmt: skip
 ONGOING = "ongoing"  # what ended a stay that had not ended
@@ -248,7 +248,9 @@ class Transitions:
         return self.rows["_calendar"].null_count() == 0
 
     def table(self, show: str = "moves") -> pl.DataFrame:
-        """From each state (rows) to each other: "moves", or "shares" of those from the same state.
+        """The number of moves from each state (rows) to each other state.
+
+        ``show="shares"`` gives each as a share of all moves from the same state.
 
         For periods and visits it includes those who were in the same state the next time.
         """
@@ -294,7 +296,7 @@ class Transitions:
         return [self.states.index(each) for each in names]
 
     def before(self, periods: float) -> Transitions:
-        """The moves as they were known this many periods before the last one. It needs dates."""
+        """The moves that were known this many periods before the last one. It needs dates."""
         if not self.dated:
             raise ValueError("This needs the date of each row, and not only the time elapsed.")
         spent = pl.col("_stop") - pl.col("_start")
@@ -514,7 +516,7 @@ def _from_log(frame: pl.DataFrame, options: _Options, notes: list[str]) -> Trans
         split[name] = [part for part in order if part in parts]
     rows = rows.filter(~pl.col("_state").is_in(endings))
     if rows.is_empty():
-        raise ValueError("Nobody was watched for long enough to see a move.")
+        raise ValueError("No subject was observed for long enough to see a move.")
     exact = _check_exact(options, observed, order, endings, notes)
     latest = latest.group_by("state", "elapsed").agg(count=pl.len().cast(pl.Float64))
     latest = latest.sort("state", "elapsed")
@@ -524,7 +526,7 @@ def _from_log(frame: pl.DataFrame, options: _Options, notes: list[str]) -> Trans
 
 
 def _read_log(frame: pl.DataFrame, options: _Options, notes: list[str]) -> pl.DataFrame:
-    """Tidy text, and leave out rows that say nothing."""
+    """Tidy text, and leave out rows with no subject, time or state."""
     log = tidy_values(frame).with_row_index("_row")
     log = log.with_columns(as_text(log[options.state]).alias("_state"))
     if options.next is not None:
