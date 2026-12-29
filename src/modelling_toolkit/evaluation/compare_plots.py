@@ -66,7 +66,8 @@ def plot_ranking(table: pl.DataFrame, baseline: str, *, options: Options, source
     best, top = table["model"][0], table["explained"][0]
     level = table.filter(pl.col("verdict") == "no clear difference")["model"].to_list()
     about = "Share of deviance explained on unseen rows"
-    # With good models, the one with no factors is so far behind that it squeezes them together.
+    # With good models, the one with no factors is so far behind that the others would look the
+    # same.
     others = table.filter(pl.col("model") != baseline)
     if best != baseline and baseline not in level and others.height > 1:
         table = others
@@ -123,7 +124,9 @@ def plot_ranking(table: pl.DataFrame, baseline: str, *, options: Options, source
 
 
 def _ranking_title(options: Options, best: str, level: list[str], baseline: str) -> str:
-    """The best is only called clear if it beats every other, so chance has one way in, not many."""
+    """The best is only called clear if it beats every other model, so more models do not make a
+    false claim more likely.
+    """
     if best == baseline or baseline in level:
         return "No model is clearly better than using no factors"
     if level:
@@ -208,7 +211,7 @@ def plot_folds(
 def _folds_title(
     names: tuple[str, str], gap: np.ndarray, low: np.ndarray, high: np.ndarray, clear: list[int]
 ) -> str:
-    """Led by all folds together, so that one unusual fold never becomes the headline alone."""
+    """Led by all folds together, so that the title never names only one unusual fold."""
     if min(gap[clear], default=0) < 0 < max(gap[clear], default=0):
         return f"{names[0]} and {names[1]} are each clearly better in some folds"
     if not (low[-1] > 0 or high[-1] < 0):

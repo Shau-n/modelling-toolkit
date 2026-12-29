@@ -1,4 +1,4 @@
-"""EstimateReserves: several reserving methods side by side, and how far the answer could move."""
+"""EstimateReserves: several reserving methods side by side, and how uncertain each answer is."""
 
 from __future__ import annotations
 
@@ -153,8 +153,8 @@ def EstimateReserves(
             simulated["chain_ladder"] = found + to_date - settled
             if (development.factors < 1).any():
                 notes.append(
-                    "Cost falls at some ages. The simulation is rougher there, because it assumes "
-                    "that variation is in proportion to the amount."
+                    "Cost falls at some ages. The simulation is less accurate there, because it "
+                    "assumes that variation is in proportion to the amount."
                 )
     if fitted.posterior is not None:
         if recent is not None:
@@ -165,8 +165,9 @@ def EstimateReserves(
         simulated["bayesian"] = fitted.posterior.ultimate * tail - settled
         if fitted.posterior.mixing > _SETTLED:
             notes.append(
-                "The Bayesian simulation had not fully settled (R-hat "
-                f"{fitted.posterior.mixing:.2f}), so its range is rough. Try another seed= to see."
+                "The separate runs of the Bayesian simulation do not fully agree (R-hat "
+                f"{fitted.posterior.mixing:.2f}), so its range is approximate. Pass "
+                "another seed= to see how much it changes."
             )
         if finding := _describe_speed(fitted.posterior):
             notes.append(finding)
@@ -263,9 +264,8 @@ class Reserves:
     def percentile(self, level: float, method: str | None = None) -> float:
         """The total that is enough in this share of simulations, such as 75 for 75%.
 
-        Whole percentages, not shares, so 0.75 is refused: it would be less than one in a hundred.
-        ``method`` is "bayesian" or "chain_ladder". The default is the Bayesian model
-        if it was fitted.
+        Pass a percentage, not a share. 0.75 is refused, because it would mean 0.75%. ``method`` is
+        "bayesian" or "chain_ladder". The default is the Bayesian model if it was fitted.
         """
         if not self.simulated:
             raise ValueError(
@@ -289,9 +289,9 @@ class Reserves:
     ) -> pl.DataFrame:
         """Each method's reserve, discounted, with claims handling expenses and a risk margin.
 
-        The margin is the larger of what is enough at ``level`` and half a standard deviation,
-        which is the minimum in APRA's GPS 340. It is for one class of business, before
-        reinsurance and any diversification benefit.
+        The margin is the larger of what is enough at ``level`` and half a standard deviation, which
+        is the minimum in APRA's GPS 340. It is for one class of business, before reinsurance and
+        any diversification benefit (the saving because classes are not all bad at once).
 
         Args:
             yields: risk-free yields a year, as one rate or a list of zero-coupon rates with one
@@ -330,7 +330,7 @@ class Reserves:
 
         ``previous`` plus these columns is ``current``. Expenses and margins are left out.
 
-        * ``interest``: a period's unwinding of the discount
+        * ``interest``: the growth in the discounted reserve because payments are now closer
         * ``expected_payments``: what the last valuation expected to be paid by now
         * ``experience``: the last valuation's assumptions, applied to what is known now
         * ``basis``: this valuation's assumptions instead of those. ``experience_and_basis`` has
@@ -384,7 +384,7 @@ class Reserves:
     def plot(self, **options: Unpack[ChartOptions]) -> Chart:
         """The total reserve with its range, and reserves by origin period.
 
-        ``options`` are those of every chart: see docs/charts.md.
+        ``options`` are the same for every chart. See docs/charts.md.
         """
         from modelling_toolkit.reserving.plot import plot_reserves
 
@@ -393,7 +393,7 @@ class Reserves:
     def plot_development(self, method: str | None = None, **options: Unpack[ChartOptions]) -> Chart:
         """Each origin period's cost by age, and how a method completes it.
 
-        Periods whose growth differs from the rest by more than chance are picked out.
+        Periods whose growth differs from the others by more than chance are highlighted.
         """
         from modelling_toolkit.reserving.plot import plot_development
 
@@ -425,7 +425,7 @@ class Reserves:
         method: str | None = None,
         **options: Unpack[ChartOptions],
     ) -> Chart:
-        """How likely the reserve is to be enough, with a dot for each equal chance.
+        """How likely the reserve is to be enough. Each dot is an equally likely outcome.
 
         Args:
             level: mark what is enough in this share of simulations, such as 75 for 75%.

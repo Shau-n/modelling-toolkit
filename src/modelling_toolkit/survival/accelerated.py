@@ -16,7 +16,7 @@ from scipy.special import expit, log_ndtr
 
 _HALF_LOG_TAU = 0.5 * np.log(2 * np.pi)
 _STEP = 1e-4
-_LOOSE = 1e-4  # a precision that stops sigma from running away and hardly moves it
+_LOOSE = 1e-4  # a precision that stops sigma growing without limit, and hardly changes it otherwise
 
 
 def _weibull(z: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:

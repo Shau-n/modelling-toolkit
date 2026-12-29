@@ -85,7 +85,10 @@ def measure_growth(values: np.ndarray) -> Growth:
 
 
 def _standardise(gaps: np.ndarray, root: np.ndarray) -> np.ndarray:
-    """Divide by the spread. A large step has a small gap, as it pulls the average to itself."""
+    """Divide by the spread.
+
+    A large step has a small gap, because it moves the average towards itself.
+    """
     spread = np.sqrt((gaps**2).sum(axis=1) / (len(root) - 1))
     room = np.sqrt(np.maximum(1 - root**2 / (root**2).sum(), 1e-12))
     return gaps / (spread[:, None] * room)

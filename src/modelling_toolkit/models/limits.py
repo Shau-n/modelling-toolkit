@@ -37,7 +37,7 @@ class Curve:
 
     @classmethod
     def measure(cls, function: Callable[[float], float]) -> Curve:
-        """Ask it about one plain number at a time, so that ``min`` and ``if`` work in it."""
+        """Call the function with one number at a time, so that ``min`` and ``if`` work in it."""
 
         def ask(ratio: float) -> float:
             try:

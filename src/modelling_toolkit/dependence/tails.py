@@ -19,7 +19,8 @@ def compare_tails(
     """The tail concentration at each level, and where chance alone would put it.
 
     ``chance`` is how often samples from the copula stray this far at their worst level. It treats
-    the copula as known, although it was fitted to the same rows, so it is on the generous side.
+    the copula as known, although it was fitted to the same rows. So it is slightly too high, and a
+    poor fit can look acceptable.
     """
     count = len(actual)
     levels = LEVELS[LEVELS * count >= _FEWEST]

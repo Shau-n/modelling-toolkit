@@ -18,7 +18,8 @@ FEWEST_IN_TAIL = 30
 FEWEST_FOR_TAIL = 100
 SHAPE_PRIOR = (0.3, 0.25)
 
-# Stops a curve that turns into a simpler one, such as a Pareto with no tail, from running away.
+# Stops parameters from growing without limit when a curve turns into a simpler one, such as a
+# Pareto with no tail.
 _LOOSE_PRIOR = 5.0
 _PROPOSALS = 4000
 _AT_ONCE = 2_000_000  # numbers held in memory while drawing
@@ -124,7 +125,7 @@ def fit_body(claims: Claims, curve: str, start: float) -> Peak | None:
 def fit_tail(claims: Claims, start: float, *, lean: bool = True) -> Peak | None:
     """Fit a generalised Pareto to the part of each claim above ``start``.
 
-    ``lean=False`` leaves out the lean of the shape towards a typical one.
+    ``lean=False`` leaves out the pull of the shape towards a typical value.
     """
     large = claims.where(claims.amount > start)
     excess = large.amount - start
@@ -180,14 +181,15 @@ def find_curvature(cost: Callable, at: np.ndarray, step: float = 1e-3) -> np.nda
 
 
 def draw_body(peak: Peak, size: int, rng: np.random.Generator) -> np.ndarray:
-    """Versions of the parameters that the claims are consistent with, from a bell curve."""
+    """Versions of the parameters that would also fit the claims, from a normal distribution."""
     return rng.multivariate_normal(peak.best, peak.covariance, size, method="cholesky")
 
 
 def draw_tail(peak: Peak, claims: int, size: int, rng: np.random.Generator) -> np.ndarray:
     """The same for the tail, whose ranges are lopsided.
 
-    Versions are proposed from a wide bell curve, then kept in proportion to their likelihood.
+    Versions are proposed from a wide Student t distribution, then kept in proportion to their
+    likelihood.
     """
     wide = stats.multivariate_t(peak.best, _SPREAD**2 * peak.covariance, df=_FREEDOM)
     proposed = wide.rvs(_PROPOSALS, random_state=rng)

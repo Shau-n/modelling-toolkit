@@ -66,7 +66,8 @@ class BayesianNetwork(Engine):
             }  # fmt: skip
             return shares, found
 
-        # Features overlap, so the network is too sure of itself. Held-out rows say by how much.
+        # Features carry overlapping information, so the network's chances are too extreme. Rows
+        # left out of the fit show by how much.
         held_out = task.validation()
         shares, found = tables(~held_out)
         evidence = _evidence(found, parents, _select(levels, held_out))

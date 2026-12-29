@@ -1,4 +1,4 @@
-"""The interface every modelling library is wrapped in, and the engines, one to a file.
+"""The common interface for every modelling library, and the engines, one to a file.
 
 To add one, put a file in this folder with a subclass of ``Engine`` decorated ``@engine("name")``.
 Every file here is imported automatically. docs/developing.md lists the other steps, and

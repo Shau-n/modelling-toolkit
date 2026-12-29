@@ -1,7 +1,7 @@
 """Link functions: the scale on which a GLM adds up its effects.
 
-A link turns the mean, and not each value. That is the difference from a transform of the target,
-whose average on the new scale does not turn back into the average of the target.
+A link changes the scale of the mean, and not of each value. A transform of the target is different:
+changing its average back does not give the average of the target.
 """
 
 from __future__ import annotations

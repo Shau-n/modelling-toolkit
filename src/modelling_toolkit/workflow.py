@@ -23,7 +23,9 @@ from modelling_toolkit.models.model import Model
 
 @dataclass(frozen=True, repr=False)
 class Build:
-    """What each step of ``BuildModel`` returned, to look into or carry on from."""
+    """What each step of ``BuildModel`` returned, so that you can inspect any step or continue from
+    it.
+    """
 
     data: Dataset  # as loaded
     train: Dataset

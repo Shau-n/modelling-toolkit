@@ -54,7 +54,7 @@ def colour_scale(
 
     ``ratio`` spaces the colours by log, with 1 as the centre, so that 0.5 and 2 are equally strong.
     Without ``limits``, the 2% of values furthest out share the end colours, so that one extreme
-    does not wash out the rest.
+    does not make the others look pale.
     """
     values = np.asarray(values, dtype=float)
     values = values[np.isfinite(values)]

@@ -2,8 +2,8 @@
 
 A chain is ``Steps``. Its ``values`` hold a square matrix for each band of time: chances of each
 move in one period, or rates of each move if ``rates``. ``cuts`` are the times at which one band
-ends and the next starts. The last band goes on for ever. Any axes before the last three are carried
-along, so a thousand simulated chains are handled at once.
+ends and the next starts. The last band goes on for ever. Arrays may have extra axes in front of
+these three, so that a thousand simulated chains are handled at once.
 """
 
 from __future__ import annotations
@@ -65,7 +65,7 @@ class Steps:
         return np.stack(matrices)
 
     def holding(self, states: np.ndarray) -> Steps:
-        """The same chain, but nobody leaves these states."""
+        """The same chain, changed so that nobody leaves these states."""
         values = self.values.copy()
         values[..., states, :] = 0
         if not self.rates:
@@ -117,7 +117,10 @@ def long_run(steps: Steps) -> np.ndarray | None:
 
 
 def cycle(matrix: np.ndarray) -> int:
-    """How many periods a chain in one group takes to come round. 1 means that it settles down."""
+    """How many periods a chain in one group takes to repeat its states.
+
+    1 means that it settles to steady shares.
+    """
     group, left = classes(matrix)
     links = matrix > 0
     members = np.flatnonzero(~left)

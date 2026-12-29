@@ -73,7 +73,7 @@ def FitQuantiles(
     Args:
         train: the training set from ``SplitData``, usually with one row for each claim.
         levels: the quantiles, between 0 and 1. 0.9 is the amount that 90% of claims fall below.
-        engine: "xgboost", "kumo" or "tabicl". "kumo" is often better when the features say a lot
+        engine: "xgboost", "kumo" or "tabicl". "kumo" is often better when the features tell a lot
             about the amount (docs/quantiles.md).
         params: the engine's settings, over the defaults. For XGBoost, ``{"fits": 1}`` is about 5
             times faster. It can also choose columns, with ``only`` or ``without`` as in

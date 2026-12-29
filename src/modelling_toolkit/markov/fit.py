@@ -177,11 +177,11 @@ class MarkovChain:
     * ``time_to(state)``: how likely and how soon a state is reached
     * ``forecast(periods)``: how many will be in each state. ``plot_forecast()`` draws it
     * ``value(...)``: the expected cost of what is paid in each state or on each move
-    * ``checks``: whether the chances depend on more than the present state, as a Markov chain
-      takes for granted that they do not. ``past`` and ``look_back()`` compare it with what happened
+    * ``checks``: whether the chances depend on more than the present state. A Markov chain assumes
+      that they do not. ``past`` and ``look_back()`` compare it with what happened
     * ``explain()``: the results in words
 
-    Ranges are 95% ranges. They allow for the amount of data, and not for a change in the future.
+    Ranges are 95% ranges. They allow for the amount of data, but not for a change in the future.
     """
 
     states: list[str]
@@ -286,7 +286,7 @@ class MarkovChain:
     def forecast(self, periods: int = 12, start: Start = None) -> pl.DataFrame:
         """How many will be in each state at the end of each of the next periods.
 
-        Ranges allow for both the uncertainty in the chances and luck.
+        Ranges allow for uncertainty in the chances, and for chance in what happens.
 
         Args:
             periods: how many to look ahead.
@@ -311,8 +311,8 @@ class MarkovChain:
         """The expected value now of all future payments, for each state and in total.
 
         ``each`` is for one subject, with the ``standard_deviation`` of what one could cost.
-        ``enough_75`` and ``enough_95`` are for the total, and allow for luck and for uncertainty in
-        the chances, but not for uncertainty in the amounts.
+        ``enough_75`` and ``enough_95`` are for the total, and allow for chance in what happens and
+        for uncertainty in the chances, but not for uncertainty in the amounts.
 
         Args:
             in_state: what is paid for each period in a state, such as ``{"disabled": 60_000}``.
@@ -331,7 +331,7 @@ class MarkovChain:
     def simulate(
         self, subjects: int, periods: int, start: str | None = None, *, seed: int | None = None
     ) -> pl.DataFrame:
-        """Made-up histories, with a row for each subject and period, from the fitted chances.
+        """Simulated histories, with a row for each subject and period, from the fitted chances.
 
         ``start`` is the state that all of them begin in. The default is the first.
         """
@@ -475,7 +475,7 @@ class MarkovChain:
 
         return explain_chain(self)
 
-    # --- Charts. ``options`` are those of every chart: see docs/charts.md ---
+    # --- Charts. ``options`` are the same for every chart. See docs/charts.md ---
 
     def plot(
         self, periods: float | None = None, *, start: float = 0, **options: Unpack[ChartOptions]
@@ -704,7 +704,8 @@ def _fit(transitions: Transitions, options: _Options, notes: list[str]) -> Fit:
     if fit.unsure:
         names = [f"{transitions.states[a]} to {transitions.states[b]}" for a, b in fit.unsure]
         notes.append(
-            f"The data cannot settle the rate of {', '.join(names)}, so its range means little. "
+            f"The data do not determine the rate of {', '.join(names)}, so do not rely on its "
+            "range. "
             "Leave it out with moves=, or use fewer times in changes_at=."
         )
     return fit
@@ -740,5 +741,8 @@ def _describe_gaps(transitions: Transitions, fit: Fit) -> list[str]:
             "there for ever. If that is only because few were watched, use fewer bands."
         )
     if not fit.steps.rates and (turns := cycle(fit.steps.last)) > 1:
-        notes.append(f"The states come round every {turns} periods, so the chain never settles.")
+        notes.append(
+            f"The states repeat in a cycle of {turns} periods, so the share in each state never "
+            "becomes steady."
+        )
     return notes

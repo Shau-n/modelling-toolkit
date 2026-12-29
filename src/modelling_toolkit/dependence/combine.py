@@ -116,8 +116,8 @@ class Combined:
 
         ``low`` and ``high`` are a 95% range for the simulation alone. ``independent`` and
         ``together`` are the totals if the risks were unrelated, and if all were bad at once, which
-        is the sum of each risk's own percentile. ``saved`` is the diversification benefit: how much
-        of that sum's margin above the mean goes away.
+        is the sum of each risk's own percentile. ``saved`` is the diversification benefit: the
+        share of that sum's margin above the mean that is not needed.
         """
         rows = []
         for level in levels:
@@ -134,7 +134,10 @@ class Combined:
         return pl.DataFrame(rows)
 
     def percentile(self, level: float) -> float:
-        """The total that is not passed with this chance, such as 0.995 for 1 year in 200."""
+        """The amount that the total stays at or below with this chance.
+
+        For example, 0.995 gives the amount that is passed in 1 year in 200.
+        """
         _check(level)
         return _percentile(self._totals["assumed"], level)[0]
 
@@ -179,7 +182,7 @@ class Combined:
             moved = ndtr(ndtri(above) + load) if way == "wang" else above ** (1 / (1 + load))
         return float((moved[:-1] - moved[1:]) @ total)
 
-    # --- Charts. The options are those of every chart: see docs/charts.md ---
+    # --- Charts. The options are the same for every chart. See docs/charts.md ---
 
     def plot(self, **options: Unpack[ChartOptions]) -> Chart:
         """The chance that the total passes each amount, against the two extremes of dependence."""
@@ -216,7 +219,8 @@ class Combined:
             lines.append(
                 f"  note: The average of {' and '.join(self._endless)} is infinite, so the mean, "
                 "tail averages, prices and what diversification saves only reflect how many "
-                "totals were simulated. Percentiles are sound. Cap the amounts for the rest."
+                "totals were simulated. Percentiles are not affected. To use the others, cap the "
+                "amounts."
             )
         return "\n".join(lines)
 
@@ -244,7 +248,7 @@ def _check(level: float) -> None:
 def _shares(
     names: list[str], together: Any, degrees: float | None, draws: int, seed: int
 ) -> tuple[np.ndarray, str]:
-    """A place from 0 to 1 for each risk in each simulation, and the dependence in words."""
+    """A share from 0 to 1 for each risk in each simulation, and a description of the dependence."""
     if isinstance(together, Copula):
         if degrees is not None:
             raise ValueError("degrees is for correlations. This copula has its own.")

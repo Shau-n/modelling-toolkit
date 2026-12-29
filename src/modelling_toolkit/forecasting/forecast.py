@@ -119,7 +119,8 @@ class Forecast:
         """How each method did in the tests on past periods, best first.
 
         ``error`` is the average miss as a share of the average actual value. ``inside`` is the
-        share of actual values within the range. "repeat" is the last season over again.
+        share of actual values within the range. "repeat" is a forecast that repeats the last
+        season.
         """
         schema = {"method": pl.String, "error": pl.Float64, "inside": pl.Float64}
         return pl.DataFrame(self.meta["scores"], schema=schema).sort("error")
@@ -128,7 +129,7 @@ class Forecast:
         """Draw the history, forecast and range.
 
         With several series, name one by its value in each ``by`` column: ``plot("NSW")``.
-        ``options`` are those of every chart: see docs/charts.md.
+        ``options`` are the same for every chart. See docs/charts.md.
         """
         from modelling_toolkit.forecasting.plot import plot_forecast
 
@@ -152,7 +153,7 @@ class Forecast:
     def plot_season(self, *series: Any, **options: Unpack[ChartOptions]) -> Chart:
         """Draw one line for each year, or each week of days, to show the pattern within it.
 
-        ``highlight=2020`` picks out a year. Name a series as in ``plot``.
+        ``highlight=2020`` highlights a year. Name a series as in ``plot``.
         """
         from modelling_toolkit.forecasting.plot import plot_season
 
@@ -165,7 +166,7 @@ class Forecast:
             relative: draw each as a percentage of its own average over the last year (or week,
                 for days), so that small series can be compared with large ones. Those forecast to
                 grow the most come first.
-            options: those of every chart: see docs/charts.md. ``highlight=`` also brings in a
+            options: the same for every chart. See docs/charts.md. ``highlight=`` also brings in a
                 series that there was no room for.
         """
         from modelling_toolkit.forecasting.plot import plot_series
@@ -196,7 +197,10 @@ class Forecast:
         scores = {row["method"]: row for row in self.meta["scores"]}
         mine, naive = scores[COMBINED], scores[REPEAT]
         if mine["error"] is None:
-            return ["Every value in the tests on past periods was zero, so they say nothing."]
+            return [
+                "Every value in the tests on past periods was zero, so they cannot show how "
+                "accurate this forecast is."
+            ]
         last = "value" if period.season == 1 else period.season_name
         most = _count(self.meta["tests"], "past test")
         lines = [

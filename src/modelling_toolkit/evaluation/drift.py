@@ -1,7 +1,8 @@
 """``Evaluation.check_drift``: whether a model still works on a new period, and what to do if not.
 
-Three questions, from the cheapest to put right to the dearest: is the level right, are differences
-between rows still as large as predicted, and has any group moved against the others?
+Three questions, from the cheapest to correct to the most expensive: is the level right, are
+differences between rows still as large as predicted, and has any group moved
+differently from the others?
 """
 
 from __future__ import annotations
@@ -33,8 +34,9 @@ class Drift:
         level: actual against expected in the new period, with a 95% range, and before.
         spread: how large differences between rows are, as a share of those predicted, in each
             period. Below 1, the best rows are worse than predicted and the worst are better.
-        groups: each feature, the band that moved furthest against the rest, and ``chance``, how
-            often luck alone would move the feature this much. It allows for how many there are.
+        groups: each feature, the band that moved furthest compared with the rest, and ``chance``,
+            how often chance alone would move the feature this much. It allows for how many
+            there are.
     """
 
     advice: str
@@ -132,7 +134,7 @@ def _steepness(link: Any, mean: np.ndarray) -> np.ndarray:
 
 
 def _groups(later: Evaluation, earlier: Evaluation, bins: int, signed: bool) -> pl.DataFrame:
-    """How far the bands of each feature moved against the rest, once both totals match."""
+    """How far the bands of each feature moved compared with the rest, once both totals match."""
     names = [name for name in later.model.features
              if name in later._features and name in earlier._features]  # fmt: skip
     rate = pl.col("expected") / pl.col("weight")

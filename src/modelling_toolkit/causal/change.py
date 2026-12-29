@@ -106,7 +106,7 @@ def MeasureChange(
 
 
 class ChangeEffect:
-    """The effect of a change on the affected group, with a 95% interval from ``low`` to ``high``.
+    """The effect of a change on the affected group, with a 95% range from ``low`` to ``high``.
 
     ``effect`` is a share, so -0.1 is 10% lower, if ``is_ratio`` is true. Otherwise it is a
     difference in the average of the target.
@@ -167,17 +167,17 @@ class ChangeEffect:
 
     @property
     def is_clear(self) -> bool:
-        """Whether the 95% interval leaves out no effect."""
+        """Whether the 95% range excludes "no effect"."""
         return self.low > 0 or self.high < 0
 
     @property
     def check_failed(self) -> bool:
-        """Whether the check found an effect before the change, where there cannot be one."""
+        """Whether the check found an effect before the change, when there was none to find."""
         check = self.meta["check"]
         return check is not None and not check["low"] <= 0 <= check["high"]
 
     def plot(self, **options: Unpack[ChartOptions]) -> Chart:
-        """Draw actual against expected over time. ``options`` are those of every chart."""
+        """Draw actual against expected over time. ``options`` are the same for every chart."""
         from modelling_toolkit.causal.plot import plot_change
 
         return plot_change(self, options=options)
@@ -201,7 +201,7 @@ class ChangeEffect:
         return plot_comparison(self, options=options)
 
     def describe(self, numbers: dict[str, float] | None = None) -> str:
-        """An effect and its interval in words. The default is the effect of the change."""
+        """An effect and its range in words. The default is the effect of the change."""
         numbers = numbers or self.meta
         show = _percent if self.is_ratio else (_points if self.meta["binary"] else _signed)
         return f"{show(numbers['effect'])} ({show(numbers['low'])} to {show(numbers['high'])})"

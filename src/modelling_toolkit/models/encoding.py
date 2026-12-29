@@ -15,8 +15,8 @@ import polars as pl
 from modelling_toolkit.data.clean import MISSING_SUFFIX, as_text, tidy_values
 
 MAX_LEVELS = 1000
-# New rows from the same source go past the training range now and then. Speak up only when so many
-# would rarely do so by chance.
+# New rows from the same source go past the training range now and then. Give a note only when so
+# many would rarely do so by chance.
 _SURPRISING = 0.001
 # Numbers closer to zero than this are read as zero. Real measurements never are, but corrupt ones
 # can be near 1e-312, where dividing by the gap between two of them overflows.

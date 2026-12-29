@@ -97,9 +97,9 @@ def find_misses(
 ) -> Misses:
     """Apply the title rule: a title may only name a miss that is in ``clear``.
 
-    One range in 20 leaves out the truth by chance, so a chart of 20 bands is likely to have one. A
-    miss is clear if all of the ranges together would show one that far out less than 5% of the
-    time (the Šidák correction, at 1 - ``level``).
+    One range in 20 leaves out the true value by chance, so a chart of 20 bands is likely to have
+    one. A miss is clear if all of the ranges together would show one that far out less than 5% of
+    the time (the Šidák correction, at 1 - ``level``).
 
     ``none`` is the value that means no difference: 1 for a ratio, 0 for a gap. Ratios are compared
     on a log scale where possible.

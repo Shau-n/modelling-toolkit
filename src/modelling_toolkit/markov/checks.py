@@ -1,4 +1,6 @@
-"""Whether the chances depend on more than the present state, and whether past moves fit them."""
+"""Tests of whether the chances depend on more than the present state, and whether past moves agree
+with the chain.
+"""
 
 from __future__ import annotations
 
@@ -330,7 +332,7 @@ def _compare_shares(chain: MarkovChain, state: str | None, at: float) -> pl.Data
         step = max(1, int(np.ceil((furthest - at) / _MOST_PERIODS)))
         times = np.arange(at, furthest + 1e-9, step)
     if len(times) < 2 or furthest <= at:
-        raise ValueError("Nobody was watched for long enough to compare.")
+        raise ValueError("No row was observed for long enough to compare.")
     kept = rows.pick(rows.start < times[-1])
     cuts = tuple(times[1:-1]) if timed else tuple(np.arange(at + 1, times[-1]))
     rng = np.random.default_rng(chain.options.seed)
@@ -378,7 +380,7 @@ def _compare_visits(chain: MarkovChain) -> pl.DataFrame:
 
     Visits are grouped by the time of the one before, because that does not depend on what was
     found. Someone who reached an exact ending did so before the next visit was due, so the usual
-    gap between visits stands in for theirs.
+    gap between visits is used instead of theirs.
     """
     data = chain.transitions
     rows = data.arrays()
@@ -440,7 +442,7 @@ def compare_latest(chain: MarkovChain, periods: float) -> pl.DataFrame:
     here = np.eye(len(data.states), dtype=bool)
     values = np.where(here, 0, values)
     expected = values * at_risk[..., None]
-    # Luck since then, and in the data before then
+    # Chance since then, and in the data before then
     unsure = 1 + at_risk / np.maximum(fit.at_risk, 1e-9)
     variance = expected if timed else expected * (1 - values)
     variance = (variance * unsure[..., None]).sum(axis=0)

@@ -29,7 +29,7 @@ def show(*items: Any, rows: int | None = None) -> None:
 
 
 def _draw(item: Any) -> bool:
-    """Draw it if this is a notebook. IPython is there if so, and is not needed otherwise."""
+    """Draw the chart if this is a notebook. IPython is loaded there, and not needed elsewhere."""
     ipython = sys.modules.get("IPython")
     if ipython is None or ipython.get_ipython() is None:
         return False

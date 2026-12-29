@@ -19,7 +19,7 @@ _CLEAR = 0.01  # p-value
 
 def explain_chain(chain: MarkovChain) -> str:
     parts = [
-        f"What a Markov chain takes for granted: the {chain.measure} of each move depends on the "
+        f"What a Markov chain assumes: the {chain.measure} of each move depends on the "
         "present state, and not on how or when someone got there. "
         + ("It is a rate for each " if chain.steps.rates else "It is the chance in each ")
         + f"{chain.unit}.",

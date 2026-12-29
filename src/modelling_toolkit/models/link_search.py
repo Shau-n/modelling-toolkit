@@ -36,7 +36,7 @@ def CompareLinks(
     """Fit the same GLM with several links, and see which one the data prefers.
 
     The link is the scale on which effects add up. With "log" they multiply, and with "identity"
-    they add. Powers of the mean lie between and beyond the two, as Box-Cox powers do for a
+    they add. Powers of the mean give scales between and beyond the two, as Box-Cox powers do for a
     transform.
 
     Args:
@@ -123,7 +123,7 @@ class LinkComparison:
         return pl.DataFrame({"power": power, "behind": behind - behind.min()})
 
     def _find_power(self) -> tuple[float | None, float | None, float | None]:
-        """The best power, and those the data cannot tell from it. None is beyond those tried."""
+        """The best power, and its 95% range. None means that it is beyond the powers tried."""
         curve = self.curve()
         if curve is None:
             return None, None, None
@@ -135,7 +135,7 @@ class LinkComparison:
 
     @property
     def usual_is_fine(self) -> bool:
-        """Whether the usual link fits about as well as any."""
+        """Whether the usual link fits about as well as the best."""
         return bool(self.table.filter("usual")["behind"][0] <= CLOSE)
 
     def plot(self, **options: Unpack[ChartOptions]) -> Chart:

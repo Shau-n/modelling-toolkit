@@ -51,7 +51,7 @@ def refit(model: Model, data: Dataset, force: bool = False) -> Model:
 
 
 def _same_choices(model: Model, params: dict[str, Any]) -> dict[str, Any]:
-    """The settings that were asked for, with what was searched for now fixed."""
+    """The settings that were asked for, and the results of any search, which is not repeated."""
     params = {**model.tuned, **params}
     params.pop("tuning", None)
     if params.get("features"):

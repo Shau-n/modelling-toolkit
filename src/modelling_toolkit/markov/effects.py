@@ -1,4 +1,4 @@
-"""A model for each move, so that its chance or rate depends on who it is."""
+"""A model for each move, so that its chance or rate depends on the features of each subject."""
 
 from __future__ import annotations
 
@@ -119,7 +119,7 @@ def fit_moves(
             continue
         risk = (rows["_stop"] - rows["_start"]).sum() if timed else rows.height
         into = [b for b in names if b in set(rows["_next"].drop_nulls())]
-        if not timed and len(into) == 2:  # one model settles both
+        if not timed and len(into) == 2:  # one model gives both chances
             rest[a] = a if a in into else into[-1]
         for b in into:
             moves = rows.filter(pl.col("_next") == b).height

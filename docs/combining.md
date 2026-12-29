@@ -3,8 +3,10 @@
 > **Experimental, and mostly written by AI with limited human review.** Check anything you rely on. See the
 > [warning in the README](../README.md).
 
-Join two or more engines into one model. Use `then` for models that correct each other in turn, and `and` for an
-average of them.
+You can join two or more engines (types of model, such as `"glm"`) into one model. There are two ways:
+
+- **`then` makes a chain.** Each model corrects the errors of the one before it.
+- **`and` makes an average** of the models' predictions.
 
 ```python
 model = FitModel(train, "glm then xgboost", params={"limit": 0.1})  # stay within 10% of the GLM
@@ -14,58 +16,68 @@ comparison = CompareModels(
 )
 ```
 
-The result is one model. It predicts, saves, compares, tunes and draws charts as any other does.
+The result is one model. You can predict with it, save it, compare it, tune it and draw its charts, as for any other
+model.
 
 ## Which to use
 
 | You want | Use |
 | --- | --- |
 | A price you can explain, with most of its errors corrected | `glm then xgboost`, with a `limit` |
-| The same, with the corrections written as relativities | [`iblm`](explaining.md#iblm-what-does-the-glm-miss) |
-| The best accuracy, and you can wait for it | `glm and xgboost and lightgbm` |
-| To know whether a GLM misses anything | `CompareModels(train, ["glm", "glm then xgboost"])` |
+| The same, with the corrections written as relativities (factors such as 1.2 for 20% more) | [`iblm`](explaining.md#iblm-what-does-the-glm-miss) |
+| The best accuracy, if you can wait for it | `glm and xgboost and lightgbm` |
+| To know if a generalised linear model (GLM) misses anything | `CompareModels(train, ["glm", "glm then xgboost"])` |
 
-On 39 public datasets, the average of all three beat `xgboost` alone on 29 and lost on 2. `glm then xgboost` beat the
-GLM on 26 and lost on 1. Against `xgboost` alone it was about level on counts and amounts, and worse on 11 of 13 yes or
-no targets. So choose the chain to stay close to a GLM, not for the lowest error. An average does not always help either: on
-the French policies, the best one only matched `lightgbm` alone.
+**Use a chain to stay close to a GLM, not to get the lowest error.** On 39 public datasets:
+
+- `glm then xgboost` beat the GLM on 26 and lost on 1.
+- Against `xgboost` alone, that chain was about level on counts and amounts. It was worse on 11 of 13 yes or no targets.
+- The average of `glm`, `xgboost` and `lightgbm` beat `xgboost` alone on 29 and lost on 2.
+
+An average does not always help. On the French motor policies, the best one only matched `lightgbm` alone.
 
 ## Correct one model with another
 
-`"glm then xgboost"` fits the GLM, then fits XGBoost to what the GLM misses. For counts and amounts the correction
-multiplies the GLM's prediction. Add more steps with another `then`.
+`"glm then xgboost"` fits the GLM, then fits XGBoost to what the GLM misses. For counts and amounts, the correction
+multiplies the GLM's prediction. To add more steps, add another `then`.
 
-**`limit` holds the final prediction near the first model's,** however many steps follow.
+### Limit the corrections
+
+**`limit` keeps the final prediction near the first model's,** however many steps follow:
 
 | `limit` | The final prediction is |
 | --- | --- |
-| Left out | Wherever the corrections take it |
+| Left out | Not limited |
 | `0.1` | Within 10% of the first model's |
-| `(-0.05, 0.1)` | From 5% below to 10% above |
+| `(-0.05, 0.1)` | From 5% below the first model's to 10% above it |
 | A function | Wherever your function puts it. See [below](#a-limit-of-your-own) |
 
-The corrections are rebalanced inside the limit, so total expected still equals total actual on the training data.
-`model.meta["notes"]` says how far the corrections move a typical prediction, and how many the limit holds back.
+After the limit is applied, predictions are scaled so that total expected still equals total actual on the training data.
+`model.meta["notes"]` says how far the corrections move a typical prediction, and how many predictions the limit holds
+back.
 
-A limit gives up accuracy. On 406,808 French motor policies, the GLM explained 4.9% of deviance, and the chain as below. A later run
-gave 6.4% with no limit, so compare these with each other and not with other guides:
+**A limit makes the model less accurate.** The table shows deviance explained on 406,808 French motor policies. Deviance
+explained is the share of prediction error that a model removes, compared with predicting the average for every row. The
+GLM alone explained 4.9%.
 
 | Within 5% | Within 10% | Within 20% | Within 50% | No limit |
 | --- | --- | --- | --- | --- |
 | 5.2% | 5.4% | 5.7% | 6.1% | 6.3% |
 
-With `"glm + interactions then xgboost"`, a limit of 10% explained as much as 20% did without them.
+Compare these figures only with each other. A later run gave 6.4% with no limit, and other guides use other runs.
+
+`"glm + interactions then xgboost"` with a limit of 10% explained as much as `"glm then xgboost"` with a limit of 20%.
 
 ### A limit of your own
 
-Pass a function of the ratio of the corrected prediction to the first model's, so 1.2 is 20% above it. It gives back
-the ratio to use:
+You can pass a function. Its input is the corrected prediction divided by the first model's, so 1.2 means 20% above the
+first model. It returns the ratio to use instead:
 
 ```python
 import math
 
 
-def ease(ratio):  # nears 10% smoothly, and never passes it
+def ease(ratio):  # gets close to 10% smoothly, and never passes it
     return 1.1 ** math.tanh(math.log(ratio) / math.log(1.1))
 
 
@@ -75,68 +87,69 @@ model = FitModel(train, "glm then xgboost", params={"limit": ease})
 | Function | Effect |
 | --- | --- |
 | `lambda r: min(max(r, 0.9), 1.1)` | The same as `0.1` |
-| `ease`, above | Nearly all of a small correction, and never more than 10% |
-| `lambda r: r**0.5` | About half of every correction, with no end |
+| `ease`, above | Allows nearly all of a small correction, and never more than 10% |
+| `lambda r: r**0.5` | Allows about half of every correction, with no maximum |
 
-- **It must leave 1 as it is** and give ratios above 0, or the fit stops.
-- **It is stored as numbers, not code,** measured at 2,001 ratios. So the model still loads anywhere.
-- **It should not fall as the ratio rises.** A function that ignores large corrections can put two similar rows in the
-  opposite order.
+- **The function must return 1 for a ratio of 1,** and must return ratios above 0. Otherwise the fit stops.
+- **It should not fall as the ratio rises.** For example, a function that ignores large corrections can put two similar
+  rows in the opposite order.
+- **It is stored as numbers, not code.** The function is measured at 2,001 ratios, so the saved model does not need it.
 
 ## Average several models
 
-`"glm and xgboost"` predicts a weighted average. By default the weights are learned on rows that the models were not
-fitted on, or on the latest ones if there are dates. They stay equal unless others are clearly better.
+`"glm and xgboost"` predicts a weighted average. By default, the weights are learned on unseen rows, which are rows that
+the models were not fitted on. If there are dates, they are learned on the latest rows. The weights stay equal unless
+other weights are clearly better.
 
 | `weights` | Effect |
 | --- | --- |
-| Left out | Learned. Takes about six times as long as fitting each model once |
-| `"equal"` | The same for each |
-| `[0.7, 0.3]` | Yours, in the order of the name |
+| Left out | Learned. This takes about six times as long as fitting each model once |
+| `"equal"` | The same weight for each model |
+| `[0.7, 0.3]` | Your own weights, in the order of the names |
 
-Models that differ in kind add the most. A tree model with another tree model gains less than one with a GLM as well.
+Averages gain most from models that work differently. Two tree models together gain less than two tree models and a GLM.
 
 ## Settings for each part
 
-Put the name of the engine first:
+Put the name of the engine before the setting:
 
 ```python
 params = {"xgboost.max_depth": 3, "glm.without": "Region", "limit": 0.1}
 model = FitModel(train, "glm then xgboost", params=params)
 ```
 
-`only` and `without` choose the columns that one part sees. Settings for an engine that appears twice go to both.
+`only` and `without` choose the columns that one part uses. If an engine appears twice, its settings go to both.
 
-## Add to one part, or to all
+## Add extras to one part, or to all
 
-- **At the end, `+` applies to the whole model.** `"glm then xgboost + tuning"` tunes both together. The last
-  part is no exception, so give it interactions with brackets: `"glm then (gam + interactions)"`.
-- **Only `+ interactions` can go on one part,** as in `"glm + interactions then xgboost"`. This leaves less for
-  XGBoost to correct, and more in the part you can explain.
-- **Whatever is added at the end comes after the limit,** so `+ interactions`, `+ spatial` or `+ tails` can
-  move a price beyond it.
+- **At the end, `+` applies to the whole model.** For example, `"glm then xgboost + tuning"` tunes both parts together.
+- **To add interactions to the last part only, use brackets:** `"glm then (gam + interactions)"`.
+- **Only `+ interactions` can go on one part,** as in `"glm + interactions then xgboost"`. The part you can explain then
+  does more, and XGBoost has less to correct.
+- **Extras at the end come after the limit.** So `+ interactions`, `+ spatial` or `+ tails` can move a price beyond it.
 
-Use brackets to mix the two words: `"(glm then xgboost) and catboost"`.
+To use both words, add brackets: `"(glm then xgboost) and catboost"`.
 
 ## Look inside
 
 ```python
 model.predict_parts(test)  # each model's prediction, or the price after each step
-glm, correction = model.parts  # each is a model, with its own terms and charts
+glm, correction = model.parts  # each part is a model, with its own terms and charts
 glm.plot_effect("DrivAge")
-correction.plot()  # where the GLM needed the most correction
+correction.plot()  # the features where the GLM needed the most correction
 ```
 
-- **The first part of a chain is the model you would get alone.** The parts multiply to the final prediction for counts
-  and amounts, before any limit.
-- **What is added at the end is only in the last column** of `predict_parts`, named `expected`, as is any limit.
-- **`model.plot()` weighs each part** by its weight in the average, or by how far it moves predictions in a chain.
-- **`plot_effect` needs data,** because a combination has no single table of relativities.
+- **The first part of a chain is the same model that you would get alone.** For counts and amounts, the parts multiply to
+  give the final prediction, before any limit.
+- **Only the last column of `predict_parts` includes the limit and any extras at the end.** It is named `expected`.
+- **`model.plot()` weights each part.** It uses the part's weight in an average, or how far the part moves predictions in a
+  chain.
+- **`plot_effect` needs data,** because a combined model has no single table of relativities.
 
 ## Before you rely on one
 
-- **Compare it with its parts.** More models are slower, and harder to explain, file and monitor.
-- **A limit trades accuracy for stability.** Try a few values as named versions in `CompareModels`.
-- **[Your own engines](engines.md) can be parts too,** by name.
+- **Compare it with its parts.** More models are slower, and harder to explain, document and monitor.
+- **Try a few limits** as named versions in `CompareModels`. A limit gives up accuracy for stability.
+- **Your own engines can be parts too.** Use the [name you gave them](engines.md).
 
 The evidence is in the [design notes](design/combining.md).
