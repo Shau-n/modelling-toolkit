@@ -28,8 +28,8 @@ _LEAST_DISTINCT = 0.5
 _LEAST_REPEATED = 0.01  # with fewer rows like another, results hardly depend on where they go
 _LARGEST_REPEAT = 0.05  # a larger share of rows in one combination could not be shared out
 
-# A feature is pointed out if this share of rows has moved between training and test. See
-# docs/design/data.md for the tests behind it.
+# A feature is named in a message if this share of rows has moved between training and test. See
+# docs/design/preparing.md for the tests behind it.
 _SHIFTED = 0.25
 _MOST_NAMED = 3
 _DEFAULTS = {"test": 0.2, "holdout": 0.2, "method": "auto", "seed": None}
@@ -328,7 +328,7 @@ def _find_ends(times: pl.Series, cuts: tuple[float, float]) -> list[Any]:
 
 
 def _as_saved(end: Any) -> Any:
-    """A time as the cache can keep it."""
+    """A time in a form that the cache can store."""
     return end.isoformat() if isinstance(end, date) else end
 
 
@@ -346,7 +346,7 @@ def _read_ends(times: pl.Series, ends: list[Any]) -> list[Any]:
 
 
 def _by_dates(times: pl.Series, ends: list[Any]) -> np.ndarray:
-    """Rows without a time go to training, where they cannot flatter a later period."""
+    """Rows without a time go to training, where they cannot improve the results of a later one."""
     if isinstance(ends[0], datetime):
         times = times.cast(pl.Datetime("us"))
     later, latest = ((times > end).fill_null(False).cast(pl.UInt8) for end in ends)
@@ -446,7 +446,7 @@ def share_moved(before: pl.Series, after: pl.Series) -> float:
     """The least share of rows that would have to change for one set to look like the other.
 
     For numbers, it only counts moves in one direction (the Kolmogorov-Smirnov distance). What
-    chance alone would give is taken off, because many small groups never match exactly.
+    chance alone would give is subtracted, because many small groups never match exactly.
     """
     sizes = 1 / len(before) + 1 / len(after)
     if before.dtype.is_numeric() or before.dtype.is_temporal():

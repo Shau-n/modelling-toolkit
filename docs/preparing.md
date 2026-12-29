@@ -43,8 +43,8 @@ ordinary year. The result works with `CleanData`, `SplitData` and `FitModel` lik
 | Also cut at each anniversary, to see how risk changes with time since the start | `elapsed="year"`, and `most_elapsed=9` to put 9 years and above together |
 | Leave out the time before your claims records begin | `observed_from="2018-01-01"` |
 
-- **`as_at` is the date that the data was taken.** It is always needed. Time after it had no chance to show a claim, so
-  counting that time would make claims look too rare.
+- **`as_at` is the date that the data was extracted.** It is always needed. The data cannot show claims after that date, so
+  counting the time after it would make claims look too rare.
 - **Every event counts once.** One on the first day of a quarter belongs to that quarter. One on the day that cover
   stopped still counts.
 - **Rows and events that do not fit are left out,** such as a claim outside the time covered. A note says how many.
@@ -58,7 +58,7 @@ was reported, and the toolkit allows for this:
 data = MakeExposure(..., claims="claims.csv", event="AccidentDate", reported="ReportDate")
 ```
 
-It works out from your claims how long reports take. It then reduces recent exposure to match. For example, if 60% of
+It works out from your claims how long reports take. It then reduces the exposure (time covered) of recent periods to match. For example, if 60% of
 claims are reported within a quarter, a quarter of cover counts as 60% of a quarter. A note lists the shares.
 
 In 25 simulated portfolios, the latest quarter seemed to have 35% of its true claims. With `reported`, it had 102%, and
@@ -66,7 +66,7 @@ the three quarters before it had 100% to 101%.
 
 - **It assumes that reports take as long as they used to.** If reporting has become faster or slower, use an earlier
   `as_at` instead.
-- **It needs at least 30 claims,** and it takes the longest delay with enough claims behind it as the longest possible.
+- **It needs at least 30 claims,** and it assumes that no report takes longer than the longest delay with enough claims to judge.
 - **It allows for claims that are missing,** and not for claims whose cost is still growing. For those, see
   [`developed`](#claims-that-are-still-growing).
 
@@ -110,7 +110,7 @@ dates are out of order are left out, with a note. The rest is in [Moves between 
 
 ## Two tables, one split
 
-Split the second table like the first:
+Policies and their claims need the same split. Split the second table like the first:
 
 ```python
 train, test, holdout = SplitData(CleanData(policies))
@@ -159,7 +159,7 @@ A cost of $5,000 from 2026 then becomes $10,000. Years that are not listed are t
 - **It corrects the average, and not each claim.** One claim may settle for far less and another for far more. Below a
   share of 30%, a note suggests leaving the claims out.
 
-**Allow for both, or a good total can hide two errors.** Inflation makes recent claims larger, and unfinished claims make
+**Allow for both. Otherwise, two errors can cancel and the total looks right.** Inflation makes recent claims larger, and unfinished claims make
 them smaller. In 20 simulated portfolios with 5% inflation, actual over expected claims (A/E) on the test set was:
 
 | Allowed for | A/E |
