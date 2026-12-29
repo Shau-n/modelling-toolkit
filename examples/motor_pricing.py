@@ -14,6 +14,7 @@ from modelling_toolkit import (
     CompareModels,
     EvaluateModel,
     LoadData,
+    MultiplyModels,
     SplitData,
 )
 
@@ -44,45 +45,33 @@ save_chart(results.plot_ae("DrivAge"), "motor_frequency_by_age")
 save_chart(results.plot_lift(), "motor_frequency_lift")
 
 # %% Severity: average cost, weighted by the number of claims
-# Use only policies from the frequency training set, so that the test set stays unseen.
-with_claims = train.frame.filter(pl.col("Claims") > 0)
+# Each claim goes where its policy went, so that the test set stays unseen.
+with_claims = motor.filter(pl.col("Claims") > 0)
 severity_data = LoadData(
     with_claims, "Cost", exposure="Claims", exclude="Exposure", name="severity"
 )
-trained_on = claims.join(with_claims, on="IDpol", how="semi")
-large_loading = trained_on["ClaimAmount"].sum() / with_claims["Cost"].sum()
+severity_train, _, _ = SplitData(CleanData(severity_data), like=train)
+trained_on = claims.join(severity_train.frame, on="IDpol", how="semi")
+large_loading = trained_on["ClaimAmount"].sum() / severity_train.frame["Cost"].sum()
 
 # Look at the verdict. If nothing clearly beats "mean", an average cost is a reasonable choice.
-severity_comparison = CompareModels(severity_data, ["glm", "xgboost"])
+severity_comparison = CompareModels(severity_train, ["glm", "xgboost"])
 severity = severity_comparison.fit()
 
 # %% Price: the two together, checked on policies that neither model has seen
-priced = test.frame.with_columns(
-    frequency.predict(test).alias("expected_claims"),
-    severity.predict(test, per_unit=True).alias("average_cost"),
-).with_columns(price=pl.col("expected_claims") * pl.col("average_cost"))
-
-rate = pl.col("price") / pl.col("Exposure")
-by_price = (
-    priced.with_columns(band=(rate.rank("ordinal") * 10 / pl.len()).ceil().cast(pl.Int32))
-    .group_by("band")
-    .agg(
-        pl.col("Exposure").sum(),
-        price=pl.col("price").sum() / pl.col("Exposure").sum(),
-        cost=pl.col("Cost").sum() / pl.col("Exposure").sum(),
-        actual_vs_expected=pl.col("Cost").sum() / pl.col("price").sum(),
-    )
-    .sort("band")
-)
+price = MultiplyModels(frequency, severity)
+cost_data = LoadData(motor, "Cost", exposure="Exposure", exclude="Claims", name="cost")
+_, cost_test, cost_holdout = SplitData(CleanData(cost_data), like=train)
+priced = EvaluateModel(price, cost_test)
 print("Policies in ten bands, from the lowest price to the highest, before the large loading:")
-print(by_price)
-print(f"Overall actual vs expected: {priced['Cost'].sum() / priced['price'].sum():.3f}")
+print(priced.lift())
+save_chart(priced.plot_lift(), "motor_price_lift")
+print(f"Overall actual vs expected: {priced.overall()['ae']:.3f}")
 print(f"Multiply prices by {large_loading:.3f} to cover the part of claims above {LARGE_CLAIM:,}.")
 
-# %% Keep the results: one file for each model, and what each column was used for
-frequency.save(OUTPUT / "motor_frequency.model")
-severity.save(OUTPUT / "motor_severity.model")
+# %% Keep the results: one file for the price, and what each column was used for
+price.save(OUTPUT / "motor_price.model")
 data.save_decisions(OUTPUT / "motor.toml")
 
 # When you have finished choosing, check the final model once on the holdout:
-# EvaluateModel(frequency, holdout, final=True)
+# EvaluateModel(price, cost_holdout, final=True)

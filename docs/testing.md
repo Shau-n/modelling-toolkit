@@ -70,7 +70,8 @@ glm on motor 2026 (cleaned), since motor 2025 (test):
 | A group, in `drift.groups` | Some rows have moved and others have not, so one factor cannot fix it | `refit` |
 
 - **Compare like with like.** Recent claims are often incomplete, which looks like a fall in the level. Use claims of
-  the same age as in the earlier period.
+  the same age as in the earlier period, or allow for claims [not yet reported](preparing.md#claims-not-yet-reported)
+  or [still growing](preparing.md#claims-that-are-still-growing). Put amounts in the same money as the training data.
 - **"No clear change" is not "no change".** With 20,000 policies in each period, a 28% rise in a region that held 20% of
   them was missed four times in ten, and taken for a change of level three times in ten. With 100,000 it was always
   found. Read the ranges.

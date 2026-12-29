@@ -43,6 +43,7 @@ def derive(data: Dataset, frame: pl.DataFrame) -> Dataset:
         columns=frame.columns,
         notes=[*data.notes, *notes],
         frame=frame,
+        split=data._split,
     )
     if found or notes:
         announce(f"Changed: {derived.describe(since=data)}")

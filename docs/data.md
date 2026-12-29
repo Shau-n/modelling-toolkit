@@ -22,6 +22,8 @@ and Stata files, install with `pip install -e ".[legacy]"`.
 **For claim severity** (the average cost of a claim), use the total cost as the target and the claim count as the
 exposure: `LoadData(claims, target="Cost", exposure="Claims")`.
 
+**If your data has a row for each policy or claim, with dates,** see [Preparing policies and claims](preparing.md).
+
 To see the result, use `data.profile` (one row for each column), `data.features` and `data.frame`.
 
 ## Which columns are left out
@@ -117,8 +119,15 @@ learned from the data, such as an average by region, would let test rows influen
   recorded twice. A model tested on a risk that it was fitted on looks better than it is, especially a boosted one. If
   you have a customer number, name it with `group=`, because it also catches a risk whose details changed. This is
   not done if the features have so few values that many different risks look the same.
+- **Like another table,** such as claims split like their policies: `SplitData(claims, like=train)`. See
+  [Two tables, one split](preparing.md#two-tables-one-split).
 - To choose, use `SplitData(clean, method="random", test=0.2, holdout=0.2)`. The method can be
   `time`, `group` or `random`, which splits up repeated rows too.
+
+**"Different in the test period"** names features whose values have moved by more than 25% of rows since training. Check
+that each means the same in both periods. For example, an interest rate of 6% was high in 2015 and ordinary in 2023. The
+margin over the market rate can be compared between years. Amounts of money can be put in
+[the money of one date](preparing.md#amounts-from-different-years). Not every shift is a problem, so nothing is dropped.
 
 ## The cache
 

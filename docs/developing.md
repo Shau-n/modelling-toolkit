@@ -84,7 +84,9 @@ folders each one uses, besides `charts`, which they all do.
 | `data/roles.py` | Exposure, time, identifier, leakage and protected attribute rules, with their thresholds | |
 | `data/association.py` | Exact copies of the target, and how strongly a column alone predicts it | |
 | `data/load.py`, `clean.py`, `split.py` | The stages | |
-| `data/source.py` | A file or frame as a tidy table, for `MakeTriangles` and `MakeTransitions` | |
+| `data/exposure.py` | `MakeExposure`: time covered and events by period, and claims not yet reported | |
+| `data/adjust.py` | `AdjustAmounts`: inflation, and claims that are still growing | |
+| `data/source.py` | A file or frame as a tidy table, for `MakeTriangles`, `MakeTransitions` and `MakeExposure` | |
 | `data/decisions.py` | The decisions file, and how new data differs from it | |
 | `data/derive.py` | `Dataset.with_frame` | |
 | `data/profile.py` | Facts about each column, for the first look at a file | |
@@ -115,6 +117,7 @@ folders each one uses, besides `charts`, which they all do.
 | `models/pretrained.py` | What `kumo`, `tabicl` and `tabfm` share: the choice of rows they read, and scoring | |
 | `models/fit.py`, `models/model.py` | `FitModel`, and the `Model` it returns | |
 | `models/refit.py` | `Model.refit`: the tested model, fitted again on all the data | |
+| `models/multiply.py` | `MultiplyModels`, and the `PriceModel` it returns | |
 | `models/quantiles.py` | `FitQuantiles`, and the `QuantileModel` it returns | |
 | `models/metrics.py` | Gini, deviance and other summary statistics | |
 | `models/crossfit.py` | Folds, and predictions for rows a model was not fitted on | |

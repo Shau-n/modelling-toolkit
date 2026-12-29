@@ -11,7 +11,9 @@ from modelling_toolkit.core.cache import cache_info, clear_cache
 from modelling_toolkit.core.dataset import Dataset, Roles
 from modelling_toolkit.core.settings import quiet, settings
 from modelling_toolkit.core.show import show
+from modelling_toolkit.data.adjust import AdjustAmounts
 from modelling_toolkit.data.clean import CleanData
+from modelling_toolkit.data.exposure import MakeExposure
 from modelling_toolkit.data.load import LoadData
 from modelling_toolkit.data.split import SplitData
 from modelling_toolkit.dependence.combine import Combined, CombineRisks
@@ -25,6 +27,7 @@ from modelling_toolkit.models.engines import list_engines
 from modelling_toolkit.models.fit import FitModel
 from modelling_toolkit.models.link_search import CompareLinks, LinkComparison
 from modelling_toolkit.models.model import LoadModel, Model
+from modelling_toolkit.models.multiply import MultiplyModels, PriceModel
 from modelling_toolkit.models.quantiles import FitQuantiles, QuantileModel
 from modelling_toolkit.reserving.estimate import EstimateReserves, Reserves
 from modelling_toolkit.reserving.triangles import MakeTriangles, Triangles
@@ -40,6 +43,7 @@ from modelling_toolkit.transforms.fit import FitTransform, Transform
 from modelling_toolkit.workflow import Build, BuildModel
 
 __all__ = [
+    "AdjustAmounts",
     "Build",
     "BuildModel",
     "Causes",
@@ -72,12 +76,15 @@ __all__ = [
     "LoadData",
     "LoadModel",
     "MakeChain",
+    "MakeExposure",
     "MakeLifetimes",
     "MakeTransitions",
     "MakeTriangles",
     "MarkovChain",
     "MeasureChange",
     "Model",
+    "MultiplyModels",
+    "PriceModel",
     "QuantileModel",
     "Reserves",
     "Roles",

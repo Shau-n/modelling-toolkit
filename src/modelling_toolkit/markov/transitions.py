@@ -10,7 +10,13 @@ import numpy as np
 import polars as pl
 
 from modelling_toolkit.core.cache import fingerprint
-from modelling_toolkit.core.checks import did_you_mean, expect_columns, expect_one_of, read_date
+from modelling_toolkit.core.checks import (
+    did_you_mean,
+    expect_columns,
+    expect_dates,
+    expect_one_of,
+    read_date,
+)
 from modelling_toolkit.core.dataset import Dataset, Exclusion
 from modelling_toolkit.core.settings import announce
 from modelling_toolkit.data.clean import as_text, tidy_values
@@ -41,7 +47,7 @@ _SEEN = {
 def MakeTransitions(
     source: Source,
     *,
-    state: str,
+    state: str | Mapping[str, str],
     subject: str | None = None,
     time: str | None = None,
     stop: str | None = None,
@@ -61,8 +67,10 @@ def MakeTransitions(
 ) -> Transitions:
     """Turn records of states, such as the status of a claim, into moves between them.
 
-    It takes three layouts:
+    It takes four layouts:
 
+    * one row for each subject, with a column for the date it entered each state. Name them in
+      ``state``, such as ``{"open": "Reported", "settled": "Settled"}``.
     * a log, with a row for each time that somebody's state was seen. Name ``subject``, ``time`` and
       ``state``.
     * stretches of time, with a start and an end on each row. Name ``stop`` too, and ``next`` if
@@ -72,7 +80,8 @@ def MakeTransitions(
 
     Args:
         source: a file, a frame or a ``Dataset``.
-        state: the column with the state.
+        state: the column with the state. For a column of dates for each state, a dictionary from
+            each state to its column, in the order that they happen. Empty means never entered.
         subject: the column that says who or what it is, such as a claim or policy number.
         time: when the state was seen, or began: dates, whole periods, or the time already elapsed,
             in units of ``period``.
@@ -106,6 +115,14 @@ def MakeTransitions(
         expect_one_of("period", period, DAYS)
     notes: list[str] = []
     frame, label = read_source(source, day_first, notes, "moves")
+    if isinstance(state, Mapping):
+        layout = {"time": time, "stop": stop, "next": next, "count": count}
+        if given := [option for option, value in layout.items() if value is not None]:
+            raise ValueError(f"Leave out {', '.join(given)}, because state= names every date.")
+        states = list(state) if states is None else states
+        frame, subject = _from_dates(frame, state, subject, endings, notes)
+        state, time = "state", "date"
+        observed = "changes" if observed == "auto" else observed
     named = [state, subject, time, stop, next, count, origin]
     named += [until] if isinstance(until, str) and until in frame.columns else []
     expect_columns([column for column in named if column is not None], frame.columns)
@@ -126,6 +143,52 @@ def MakeTransitions(
     transitions = replace(made, name=name or label, column=state)
     announce(repr(transitions))
     return transitions
+
+
+def _from_dates(
+    frame: pl.DataFrame, dates: Mapping[str, str], subject: str | None,
+    endings: Collection[str] | None, notes: list[str],
+) -> tuple[pl.DataFrame, str]:  # fmt: skip
+    """A log with a row for each state, from a column of dates for each state."""
+    columns = list(dates.values())
+    if len(dates) < 2 or len(set(columns)) < len(columns):
+        raise ValueError("Name two or more states in state=, each with its own column of dates.")
+    expect_columns([*columns, *([subject] if subject else [])], frame.columns)
+    expect_dates(frame, columns)
+    others = [name for name in frame.columns if name not in columns]
+    if clash := [name for name in ("state", "date") if name in others]:
+        raise ValueError(f"Rename {clash}, because the moves use those names.")
+    if subject is None:
+        subject = "_row_number"
+        frame, others = frame.with_row_index(subject), [subject, *others]
+    elif repeated := frame.height - frame[subject].n_unique():
+        raise ValueError(
+            f"{repeated:,} rows repeat an earlier {subject}. With a date for each state, there "
+            "should be one row for each."
+        )
+    # Dates that go backwards cannot all be right, and there is no telling which one is wrong.
+    last = [name for name in dates if name in (endings or ())]
+    order = [pl.col(dates[name]).cast(pl.Date) for name in dates if name not in last]
+    wrong = pl.lit(False)
+    so_far = order[0]
+    for date_ in order[1:]:
+        wrong = wrong | (date_ < so_far).fill_null(False)
+        so_far = pl.max_horizontal(so_far, date_)
+    for name in last:
+        wrong = wrong | (pl.col(dates[name]).cast(pl.Date) < so_far).fill_null(False)
+    if len(last) > 1:
+        ended = [pl.col(dates[name]).is_not_null() for name in last]
+        wrong = wrong | (pl.sum_horizontal(ended) > 1)
+    if count := frame.filter(wrong).height:
+        notes.append(f"{count:,} rows have dates out of order, or two endings, and were left out.")
+        frame = frame.filter(~wrong)
+    log = pl.concat(
+        frame.select(*others, pl.col(column).cast(pl.Date).alias("date"), state=pl.lit(name))
+        for name, column in dates.items()
+    )
+    place = pl.col("state").replace_strict({name: i for i, name in enumerate(dates)})
+    log = log.drop_nulls("date").sort(subject, "date", place, maintain_order=True)
+    return log, subject
 
 
 @dataclass(frozen=True)
@@ -459,7 +522,7 @@ def _from_log(frame: pl.DataFrame, options: _Options, notes: list[str]) -> Trans
     latest = latest.sort("state", "elapsed")
     others = [name for name in rows.columns if name not in _OWN]
     return Transitions("", order, endings, observed, clock.unit, rows.select(*_OWN, *others),
-                       latest, exact, split, notes)  # fmt: skip
+                       latest, exact, split, notes=notes)  # fmt: skip
 
 
 def _read_log(frame: pl.DataFrame, options: _Options, notes: list[str]) -> pl.DataFrame:

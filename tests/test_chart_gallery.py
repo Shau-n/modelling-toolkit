@@ -13,7 +13,7 @@ NAMES = {
     "Causes": "causes", "ChangeEffect": "effect", "Combined": "combined",
     "Comparison": "comparison", "Copula": "copula", "Dataset": "data", "Evaluation": "results",
     "Forecast": "forecast", "LinkComparison": "links", "MarkovChain": "chain", "Model": "model",
-    "QuantileEvaluation": "results", "Reserves": "reserves", "Ruin": "ruin",
+    "PriceModel": "model", "QuantileEvaluation": "results", "Reserves": "reserves", "Ruin": "ruin",
     "Severity": "severity", "SurvivalCurve": "curve", "SurvivalEvaluation": "tested",
     "SurvivalModel": "lasting", "Transform": "transform",
 }  # fmt: skip

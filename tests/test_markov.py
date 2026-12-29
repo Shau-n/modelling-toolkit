@@ -1,6 +1,7 @@
 """Markov chains: moves from each kind of data, against answers known from theory or simulation."""
 
 import datetime as dt
+from datetime import date
 
 import numpy as np
 import polars as pl
@@ -417,3 +418,55 @@ def test_a_state_that_nobody_left_at_the_end_is_still_shown():
     chain.plot()
     chain.plot_moves()
     chain.plot_rates()
+
+
+LOANS = pl.DataFrame({
+    "loan": [1, 2, 3, 4, 5],
+    "size": [10, 20, 30, 40, 50],
+    "approved": [date(2020, 1, 1)] * 5,
+    "lent": [date(2020, 7, 1), date(2020, 1, 1), None, date(2020, 7, 1), date(2019, 7, 1)],
+    "repaid": [date(2022, 7, 1), None, None, date(2021, 1, 1), None],
+    "claimed": [None, date(2021, 1, 1), None, date(2021, 6, 1), None],
+})  # fmt: skip
+STATES = {"approved": "approved", "lent": "lent", "repaid": "repaid", "claimed": "claimed"}
+
+
+def test_a_column_of_dates_for_each_state():
+    made = MakeTransitions(LOANS, subject="loan", state=STATES, until="2023-01-01",
+                           endings=["repaid", "claimed"])  # fmt: skip
+    assert made.states == list(STATES) and made.observed == "changes"
+    assert made.features == ["size"]
+    # The fourth has two endings, and the fifth was lent before it was approved
+    assert any(note.startswith("2 rows have dates out of order") for note in made.notes)
+    table = made.table().rows_by_key("from", named=True)
+    assert table["approved"][0]["lent"] == 2 and table["lent"][0]["repaid"] == 1
+    assert table["lent"][0]["claimed"] == 1
+
+    log = pl.concat(
+        LOANS.head(3).select("loan", "size", when=pl.col(name), state=pl.lit(name))
+        for name in STATES
+    ).drop_nulls()
+    same = MakeTransitions(log, subject="loan", time="when", state="state", observed="changes",
+                           until="2023-01-01", endings=["repaid", "claimed"],
+                           states=list(STATES))  # fmt: skip
+    assert same.table().equals(made.table())
+    spent = [(m.rows["_stop"] - m.rows["_start"]).sum() for m in (made, same)]
+    assert spent[0] == pytest.approx(spent[1])
+
+
+def test_dates_with_no_number_for_each_row():
+    made = MakeTransitions(LOANS.drop("loan", "size"), state=STATES, until="2023-01-01")
+    assert made.features == [] and made.rows["_subject"].n_unique() == 4
+
+
+def test_mistakes_with_a_column_for_each_state():
+    for options, message in (
+        ({"state": STATES, "time": "lent"}, "Leave out time"),
+        ({"state": {"lent": "lent"}}, "two or more states"),
+        ({"state": {"lent": "lent", "size": "size"}}, "should hold dates"),
+        ({"state": {"lent": "lent", "paid": "repayed"}}, "Did you mean 'repaid'"),
+    ):
+        with pytest.raises(ValueError, match=message):
+            MakeTransitions(LOANS, subject="loan", **options)
+    with pytest.raises(ValueError, match="repeat an earlier loan"):
+        MakeTransitions(pl.concat([LOANS, LOANS]), subject="loan", state=STATES)

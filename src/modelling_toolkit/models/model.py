@@ -336,14 +336,19 @@ class Model:
         """Write the model to a single file that ``LoadModel`` reads on any machine."""
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
-        terms = io.BytesIO()
+        path.write_bytes(self.to_bytes())
+        return path
+
+    def to_bytes(self) -> bytes:
+        """What ``save`` writes."""
+        terms, file = io.BytesIO(), io.BytesIO()
         self.terms.write_parquet(terms)
         header = {"version": FILE_VERSION, "fingerprint": self.fingerprint, "meta": self.meta}
-        with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
+        with zipfile.ZipFile(file, "w", zipfile.ZIP_DEFLATED) as archive:
             archive.writestr("model.json", json.dumps(header))
             archive.writestr("terms.parquet", terms.getvalue())
             archive.writestr("state.bin", self._state)
-        return path
+        return file.getvalue()
 
     def __repr__(self) -> str:
         meta = self.meta
@@ -361,16 +366,8 @@ class Model:
 
 
 def LoadModel(path: str | Path) -> Model:
-    """Read a model written by ``save``, from ``FitModel`` or ``FitQuantiles``."""
-    from modelling_toolkit.models.quantiles import QuantileModel
-
-    with zipfile.ZipFile(path) as archive:
-        header = json.loads(archive.read("model.json"))
-        if header["version"] != FILE_VERSION:
-            raise ValueError(f"{path} uses model file version {header['version']}, not supported.")
-        terms = pl.read_parquet(io.BytesIO(archive.read("terms.parquet")))
-        kind = QuantileModel if header["meta"]["objective"] == "quantile" else Model
-        model = kind(header["fingerprint"], header["meta"], terms, archive.read("state.bin"))
+    """Read a model written by ``save``, such as one from ``FitModel`` or ``MultiplyModels``."""
+    model = read_model(Path(path).read_bytes(), str(path))
     fitted_on = model.meta.get("system")
     if fitted_on not in (None, this_system()):
         announce(
@@ -378,6 +375,22 @@ def LoadModel(path: str | Path) -> Model:
             f"it again on {this_system()} may give a slightly different model."
         )
     return model
+
+
+def read_model(content: bytes, name: str) -> Model:
+    """The model in the bytes that ``to_bytes`` gave. ``name`` is for messages."""
+    from modelling_toolkit.models.multiply import PriceModel
+    from modelling_toolkit.models.quantiles import QuantileModel
+
+    with zipfile.ZipFile(io.BytesIO(content)) as archive:
+        header = json.loads(archive.read("model.json"))
+        if header["version"] != FILE_VERSION:
+            raise ValueError(f"{name} uses model file version {header['version']}, not supported.")
+        terms = pl.read_parquet(io.BytesIO(archive.read("terms.parquet")))
+        meta = header["meta"]
+        kind = QuantileModel if meta["objective"] == "quantile" else Model
+        kind = PriceModel if meta.get("multiplied") else kind
+        return kind(header["fingerprint"], meta, terms, archive.read("state.bin"))
 
 
 def format_metrics(metrics: dict[str, float | None]) -> str:

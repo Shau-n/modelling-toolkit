@@ -44,6 +44,7 @@ Use one row for each lifetime. Give it dates (`start`, `end`), or a length (`tim
 | --- | --- |
 | Ends in several ways, such as lapse and claim | `ended=` the column that names the ending. Empty means still going |
 | Leaves out anything that ended before records began | `observed_from=` that date. Without it, old rows make lifetimes look too long |
+| Is only needed for a yes or no, such as "claimed within 5 years" | `within=5`, and `ending="claim"`. See [the guide](preparing.md#yes-or-no-within-a-fixed-time) |
 | Has a new row each time details change | `subject=` the column that says who it is, and `origin=` when their time started |
 
 **Use only what was known at the start of each row.** For example, a policy that lasts longer has more time to make claims.
