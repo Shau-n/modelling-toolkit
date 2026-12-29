@@ -3,6 +3,8 @@
 > **Experimental, and mostly written by AI with limited human review.** Check anything you rely on. See the
 > [warning in the README](../../README.md).
 
+For contributors. The [guide](../preparing.md) explains how to use what is described here.
+
 These steps were chosen from the code that the [tour](../../examples/toolkit_tour.ipynb) had to write by hand.
 
 ## Claims and time covered
@@ -10,14 +12,14 @@ These steps were chosen from the code that the [tour](../../examples/toolkit_tou
 - **An event belongs to the period with its date.** The time covered includes the first day and not the day that cover
   stops. An event on that last day goes to the last period, because that is how a loan that ends by default is recorded.
   An early version counted events at both ends of a period, and found 42,719 claims on the loans in place of 42,350.
-- **`as_at` has no default.** Policies often end in the future, so the latest date in the data is not when it was taken.
+- **`as_at` has no default.** Policies often end in the future, so the latest date in the data is not when it was extracted.
 - **Late reports reduce exposure, and do not increase claims.** The number of claims reported so far then still follows a
   Poisson distribution, with the right weight. Scaled-up claims would look more certain than they are.
 - **The share reported comes from Lynden-Bell (1971).** Each day of delay is judged only on claims that had time to show
   it. This is the chain ladder by day, without a triangle.
 - **It is learned before the split, and that is safe.** It uses how long reports take, given that there was a claim. It
   does not use how many claims there were, or any feature.
-- **A delay needs 30 claims behind it.** One very late report among the oldest claims would otherwise move every share.
+- **A delay is used only if 30 claims had time to show it.** One very late report among the oldest claims would otherwise move every share.
 
 ## Outcomes within a fixed time
 
@@ -40,7 +42,7 @@ When a split is by date, `SplitData` names features where more than 25% of rows 
 
 - **The measure is a share of rows:** the least that would have to change for one set to look like the other. For numbers
   it is the Kolmogorov-Smirnov distance, and for groups half of the total change in shares. The gap that chance would
-  give is taken off.
+  give is subtracted.
 - **How the limit was chosen.** On three datasets with dates, a GLM was fitted with and without each feature. The table
   shows how far the test A/E moved without it:
 
@@ -52,7 +54,7 @@ When a split is by date, `SplitData` names features where more than 25% of rows 
 
   So it finds the features that matter, and some that do not. On six random splits of public data the largest move was
   3%, so chance does not trigger it.
-- **It is a prompt, and nothing is dropped.** The interest rate was the best single feature of the loans. The answer was to
+- **It is only a message, and nothing is dropped.** The interest rate was the best single feature of the loans. The answer was to
   use the margin over the market rate.
 - **The target is not used,** so this gives nothing away about the test results.
 

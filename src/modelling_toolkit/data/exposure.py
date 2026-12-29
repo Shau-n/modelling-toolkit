@@ -24,7 +24,7 @@ from modelling_toolkit.data.source import Source, read_source
 PERIODS = {"month": "1mo", "quarter": "1q", "half": "6mo", "year": "1y"}
 PERIOD, ELAPSED, EXPOSURE, EVENTS = "period", "elapsed", "exposure", "events"
 _YEAR = 365.25  # days
-# With fewer claims than this behind a delay, one late report would move the whole pattern
+# With fewer claims than this to judge a delay, one late report would change the whole pattern
 _FEWEST_CLAIMS = 30
 _COMPLETE = 0.995  # periods at least this complete are not worth a mention
 
