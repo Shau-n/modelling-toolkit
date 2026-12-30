@@ -204,6 +204,7 @@ class MarkovChain:
 
     @property
     def measure(self) -> str:
+        """What each move has: a "chance" in each period, or a "rate" over time."""
         return "rate" if self.steps.rates else "chance"
 
     @cached_property

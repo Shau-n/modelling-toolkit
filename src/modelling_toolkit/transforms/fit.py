@@ -83,7 +83,7 @@ class Transform:
     def __init__(self, values: np.ndarray, name: str, origin: str, way: str | None) -> None:
         self._values, self.name, self.origin = values, name, origin
         self._chosen = way is None
-        self.way = way or _choose(self.ways)
+        self.way: str = way or _choose(self.ways)
         self._learned = self._all.get(self.way) or Learned.of(self.way, values)
 
     def __call__(self, values: Any) -> Any:

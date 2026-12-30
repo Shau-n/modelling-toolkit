@@ -141,6 +141,7 @@ class Engine:
         """Raise ``ValueError`` if the engine cannot be used with these settings at all."""
 
     def fit(self, task: Task) -> Fitted:
+        """Fit to the rows of ``task``. What it returns is saved and given to ``predict``."""
         raise NotImplementedError
 
     def predict(

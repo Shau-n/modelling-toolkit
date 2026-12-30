@@ -143,7 +143,7 @@ class Comparison:
         self._fitter = fitter
         self.frame = frame
         self.specifications = specifications  # the engine and params behind each name
-        self.models = list(specifications)
+        self.models: list[str] = list(specifications)
         self.meta = meta
         self.objective = Objective(meta["objective"], meta["power"])
 

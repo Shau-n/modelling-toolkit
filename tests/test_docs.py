@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 import modelling_toolkit
+import reference_guide as reference
 
 ROOT = Path(__file__).parent.parent
 GUIDES = [
@@ -66,7 +67,7 @@ def mistakes(tree: ast.AST) -> list[str]:
     found = []
     for node in ast.walk(tree):
         named = isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name)
-        if named and node.attr != "py":  # not the name of a file
+        if named and node.attr not in ("py", "md"):  # not the name of a file
             owner = getattr(modelling_toolkit, RESULTS.get(node.value.id, ""), None)
             if owner and not has(owner, node.attr):
                 found.append(f"{node.value.id}.{node.attr}")
@@ -120,6 +121,42 @@ def test_every_file_is_in_the_developer_guide():
                 re.fullmatch(r"evaluation/\w+_plots\.py|(\w+/)?__init__\.py", f)}  # fmt: skip
     assert files - together <= listed, "Add these files to the table in docs/developing.md"
     assert listed <= files, "Remove these files from the table in docs/developing.md"
+
+
+def test_the_reference_guide_is_up_to_date():
+    guide = reference.GUIDE.read_text(encoding="utf-8")
+    current = reference.refreshed(guide) == guide  # apart, so that pytest does not compare them
+    assert current, "Run: uv run python tests/reference_guide.py --update"
+
+
+def test_everything_public_is_in_the_reference_guide_once():
+    listed = reference.listed(reference.GUIDE.read_text(encoding="utf-8"))
+    assert sorted(listed) == sorted(reference.PUBLIC)
+
+
+def test_every_heading_in_the_reference_guide_has_its_own_link():
+    text = CODE_BLOCK.sub("", reference.GUIDE.read_text(encoding="utf-8"))
+    links = [reference.anchor(title) for title in re.findall(r"^#+ (.+)$", text, re.MULTILINE)]
+    assert sorted(links) == sorted(set(links))
+
+
+def test_internal_members_exist():
+    assert set(reference.everything()) >= reference.INTERNAL
+
+
+@pytest.mark.parametrize("name", sorted(reference.everything()))
+def test_docstrings_are_copied_word_for_word(name):
+    entry = reference.everything()[name]
+    assert entry.docstring, f"{name} needs a docstring"
+    copied = reference.to_markdown(entry.docstring, reference.described_names(entry), name)
+    copied = re.sub(r"\]\([^)]+\)", "]", copied)  # where links lead
+    copied = re.sub(r"^```\w*$", "", copied, flags=re.MULTILINE)
+    assert "``" not in copied
+    original = re.sub(r"^Args:$", "Arguments", entry.docstring, flags=re.MULTILINE)
+    assert re.findall(r"\w+", copied) == re.findall(r"\w+", original)
+    if "\nArgs:\n" in entry.docstring:  # each one is in the list, and not left as code
+        described = re.findall(r"^    (\w[\w, *]*): ", entry.docstring, re.MULTILINE)
+        assert all(f"- **`{option}`**: " in copied for option in described)
 
 
 def test_mistakes_are_noticed():

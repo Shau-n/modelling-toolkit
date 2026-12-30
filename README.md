@@ -151,6 +151,7 @@ You can override every decision. `help(LoadData)` lists the options for a step.
 
 | Charts, examples and development | Read it to |
 | --- | --- |
+| [Reference](docs/reference.md) | Look up every function, class and option, with its full description, on one page |
 | [Charts](docs/charts.md) | Find the chart that answers your question, then label, resize or save it |
 | [Worked examples](examples/README.md) | Follow a full analysis on public data, for each area and for several together |
 | [Australian guidance](docs/professional_guidance.md) | See which professional standards and laws may apply, and what is left to you |

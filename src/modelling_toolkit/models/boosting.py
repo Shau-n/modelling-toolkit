@@ -75,11 +75,13 @@ class Boosting(Engine):
         return np.mean(parts, axis=0)
 
     def fit_once(self, task: Task) -> Fitted:
+        """One of the fits to average, as ``Engine.fit`` would do it."""
         raise NotImplementedError
 
     def predict_once(
         self, state: bytes, inputs: Inputs, encoding: Encoding, objective: Objective
     ) -> np.ndarray:
+        """Predictions from one fit, as ``Engine.predict`` would give them."""
         raise NotImplementedError
 
 

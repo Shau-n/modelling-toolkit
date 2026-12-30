@@ -270,6 +270,7 @@ class Transitions:
         return [name for name in self.states if name not in self.endings]
 
     def as_table(self, values: np.ndarray, rows: Sequence[str]) -> pl.DataFrame:
+        """Numbers as a table, with a column for each state and a row for each name in ``rows``."""
         columns = dict(zip(self.states, np.asarray(values).T, strict=True))
         return pl.DataFrame({"from": list(rows), **columns})
 

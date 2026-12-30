@@ -38,6 +38,7 @@ class Roles:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Roles:
+        """Roles from the form that they are saved in."""
         excluded = {name: Exclusion(**item) for name, item in data["excluded"].items()}
         return cls(**{**data, "excluded": excluded, "keep": tuple(data["keep"])})
 
@@ -88,7 +89,7 @@ class Dataset:
         self.roles = roles
         self.n_rows = n_rows
         self.columns = columns
-        self.notes = notes or []
+        self.notes: list[str] = notes or []
         self._profile = profile
         self._frame = frame
         self._loader = loader
@@ -97,6 +98,7 @@ class Dataset:
 
     @classmethod
     def from_artefact(cls, artefact: Artefact, *, name: str, stage: str) -> Dataset:
+        """A dataset from the saved result of a step."""
         meta = artefact.meta
         return cls(
             name=name,

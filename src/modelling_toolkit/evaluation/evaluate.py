@@ -91,7 +91,7 @@ class Evaluation:
 
     def __init__(self, model: Model, data: Dataset) -> None:
         self.model = model
-        self.name = f"{data.name} ({data.stage})"
+        self.name: str = f"{data.name} ({data.stage})"
         source = data.frame
         weight = pl.repeat(1.0, source.height)
         if model.exposure is not None:
@@ -104,7 +104,7 @@ class Evaluation:
         )
         frame = pl.concat([kept, added], how="horizontal")
         usable = pl.col("actual").is_not_null() & (pl.col("weight") > 0)
-        self.frame = frame.filter(usable)
+        self.frame: pl.DataFrame = frame.filter(usable)
         if self.frame.is_empty():
             raise ValueError("There are no rows with a target (and a positive exposure).")
         self._time = data.roles.time
@@ -117,7 +117,7 @@ class Evaluation:
         average = model.meta["mean"]
         if average is None:  # some multiplied models cannot know it
             average = actual.sum() / weights.sum()
-        self.metrics = summarise(
+        self.metrics: dict[str, float | None] = summarise(
             model.objective, actual / weights, expected / weights, weights, average
         )
 

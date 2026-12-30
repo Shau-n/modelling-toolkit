@@ -85,11 +85,11 @@ class SurvivalCurve:
     ) -> None:
         self.meta = meta
         self.by = by
-        self.causes = lives.causes
+        self.causes: list[str] = lives.causes
         self._lives = lives
         self._names = names
         order = names.value_counts().sort(["count", names.name], descending=[True, False])
-        self.groups = order[names.name].to_list()
+        self.groups: list[str] = order[names.name].to_list()
         if by is not None:
             self.groups = _in_order(self.groups)
         self._members = {name: (names == name).to_numpy() for name in self.groups}
@@ -100,6 +100,7 @@ class SurvivalCurve:
 
     @property
     def table(self) -> pl.DataFrame:
+        """One row for each time that something ended, in each group."""
         parts = [self._labelled(name, steps.table(None)) for name, steps in self._steps.items()]
         return pl.concat(parts)
 

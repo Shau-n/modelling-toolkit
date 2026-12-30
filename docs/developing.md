@@ -34,6 +34,13 @@ uv run python tests/reference_models.py --update
 This needs Linux or WSL, because XGBoost gives different results on Windows from the same seed. It
 prints a table of old and new results. Put it in the pull request with the reason for the change.
 
+**If you change a docstring, a type or an option,** `test_docs.py` fails until you copy the change into the
+[reference guide](reference.md):
+
+```bash
+uv run python tests/reference_guide.py --update
+```
+
 **The audit** runs the toolkit on 104 public datasets. See [audit/README.md](../audit/README.md).
 
 ## How it fits together
@@ -268,6 +275,10 @@ one is missing from it. Add it there, then run the whole notebook and save it wi
 - **Keep the table of [folders and files](#folders-and-files)** above, with a row for each file, and the README's four
   tables of guides by topic. Both are there on purpose. When you tidy the guides, update them but do not remove or
   shorten them.
+- **The [reference guide](reference.md) copies the docstrings.** It is the one guide that repeats what is said elsewhere,
+  and it stays in one file. To change a description there, change the docstring, then [copy it](#commands). By hand, edit
+  only what is outside the blocks that start `<!-- entry`, `<!-- docstring`, `<!-- contents` and `<!-- index`. A new
+  public function or class needs a docstring, and its name in the `entry` line of a chapter.
 - **A new guide** needs a row in the README table for its topic, and the warning at the top of this one.
 
 ## Design choices
