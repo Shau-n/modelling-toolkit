@@ -153,14 +153,17 @@ class Triangles:
 
     @property
     def paid(self) -> pl.DataFrame:
+        """Running totals of payments. Blank cells are in the future."""
         return self.table("paid")
 
     @property
     def incurred(self) -> pl.DataFrame:
+        """Running totals of incurred cost: payments plus case estimates."""
         return self.table("incurred")
 
     @property
     def count(self) -> pl.DataFrame:
+        """Running totals of the number of claims."""
         return self.table("count")
 
     def table(self, measure: str, show: str = "cumulative") -> pl.DataFrame:

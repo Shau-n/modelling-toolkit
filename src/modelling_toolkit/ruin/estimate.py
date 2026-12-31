@@ -135,10 +135,10 @@ class Ruin:
         if premium is None:
             premium = gross * (1 + loading)
         kept = most if retention is None else min(retention, most)
-        self.claims_cost = claims_per_year * self._limited(severity._curve, [kept])[0, 0]
-        self.reinsurance_cost = (gross - self.claims_cost) * (1 + (reinsurance_loading or 0))
-        self.gross_premium = float(premium)
-        self.premium = self.gross_premium - self.reinsurance_cost
+        self.claims_cost: float = claims_per_year * self._limited(severity._curve, [kept])[0, 0]
+        self.reinsurance_cost: float = (gross - self.claims_cost) * (1 + (reinsurance_loading or 0))
+        self.gross_premium: float = float(premium)
+        self.premium: float = self.gross_premium - self.reinsurance_cost
         self._kept = kept
         if self.premium <= 0:
             raise ValueError(

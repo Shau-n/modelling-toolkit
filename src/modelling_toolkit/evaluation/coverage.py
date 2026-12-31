@@ -32,7 +32,7 @@ class QuantileEvaluation:
 
     def __init__(self, model: QuantileModel, data: Dataset) -> None:
         self.model = model
-        self.name = f"{data.name} ({data.stage})"
+        self.name: str = f"{data.name} ({data.stage})"
         usable = pl.col(model.target).is_not_null()
         if model.exposure is not None:
             usable &= pl.col(model.exposure) > 0
@@ -44,8 +44,8 @@ class QuantileEvaluation:
         self._features = [
             name for name in source.columns if name != model.target and name not in clash
         ]
-        self.frame = pl.concat([source.drop(clash), added], how="horizontal")
-        self.table = self._summarise()
+        self.frame: pl.DataFrame = pl.concat([source.drop(clash), added], how="horizontal")
+        self.table: pl.DataFrame = self._summarise()
 
     def coverage_by(self, column: str, bins: int = 10) -> pl.DataFrame:
         """The share of actual amounts at or below each quantile, by the values of any column.

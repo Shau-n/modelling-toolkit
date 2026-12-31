@@ -84,9 +84,9 @@ class LinkComparison:
         self.models = models
         self.name, self.target = train.name, next(iter(models.values())).target
         self.objective = next(iter(models.values())).objective.with_link(None)
-        self.n_rows = next(iter(models.values())).meta["n_rows"]
+        self.n_rows: int = next(iter(models.values())).meta["n_rows"]
         explained = {link: model.metrics["deviance_explained"] for link, model in models.items()}
-        self.best = max(explained, key=explained.get)
+        self.best: str | float = max(explained, key=explained.get)
         frame = usable_rows(train)
         model = models[self.best]
         weight = np.ones(frame.height)
@@ -103,7 +103,7 @@ class LinkComparison:
         }
         least = min(deviance.values())
         is_power = self.objective.name != "binary"
-        self.table = pl.DataFrame({
+        self.table: pl.DataFrame = pl.DataFrame({
             "link": [str(link) for link in models],
             "power": [float(power_of(link)) if is_power else None for link in models],
             "explained": list(explained.values()),
@@ -111,7 +111,9 @@ class LinkComparison:
             "usual": [link == self.objective.link for link in models],
         }, schema_overrides={"power": pl.Float64}).sort("behind", maintain_order=True)  # fmt: skip
         self.best_power, self.low, self.high = self._find_power()
-        self.notes = [f"{link} was left out. {reason}" for link, reason in failed.items()]
+        self.notes: list[str] = [
+            f"{link} was left out. {reason}" for link, reason in failed.items()
+        ]
 
     def curve(self) -> pl.DataFrame | None:
         """``behind`` for every power between those tried, or None if there are too few."""

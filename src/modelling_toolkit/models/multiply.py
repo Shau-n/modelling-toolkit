@@ -192,6 +192,7 @@ class PriceModel(Model):
         return super().plot_effect(feature, _frame_of(data), **options)
 
     def _ask_a_part(self, *_: Any, **__: Any) -> NoReturn:
+        """Not for a price. Use it on one of ``parts``, the frequency or the severity model."""
         raise ValueError(
             "This works on one model at a time. Use price.parts[0] for the frequency or "
             "price.parts[1] for the severity."
@@ -201,6 +202,7 @@ class PriceModel(Model):
     plot_places = plot_tuning = place_effect = chance_above = _ask_a_part
 
     def refit(self, data: Dataset, *, force: bool = False) -> NoReturn:
+        """Not for a price. Refit the two models, and multiply them again."""
         raise ValueError(
             "Refit the two models, each on its own data, and multiply them again: "
             "MultiplyModels(frequency.refit(...), severity.refit(...))."

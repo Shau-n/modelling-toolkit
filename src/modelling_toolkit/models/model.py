@@ -49,11 +49,13 @@ class Model:
 
     @classmethod
     def from_artefact(cls, artefact: Artefact) -> Model:
+        """A model from its saved result."""
         terms = artefact.frame if artefact.frame is not None else read_frame(artefact.path)
         return cls(artefact.key, artefact.meta, terms, artefact.blob)
 
     @property
     def features(self) -> list[str]:
+        """The columns that the model uses."""
         return self.encoding.features
 
     @property

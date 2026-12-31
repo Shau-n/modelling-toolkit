@@ -231,6 +231,7 @@ class SurvivalEvaluation(Evaluation):
         )
 
     def plot_residuals(self, **options: Unpack[ChartOptions]) -> Chart:
+        """Not for survival, where a row ends once at most. Use ``plot`` or ``plot_ae_by_time``."""
         raise ValueError(
             "A row ends once at most, so this check does not apply. Use plot() or "
             "plot_ae_by_time()."

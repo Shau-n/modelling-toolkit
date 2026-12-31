@@ -130,8 +130,8 @@ class Chart:
         self.options = options
         self.palette = palette()
         self.table = table
-        self.title = title if options.title is None else options.title
-        self.subtitle = subtitle if options.subtitle is None else options.subtitle
+        self.title: str = title if options.title is None else options.title
+        self.subtitle: str = subtitle if options.subtitle is None else options.subtitle
         self.source = source
         self.zoom = zoom
         self.tips: list[Tip] = []

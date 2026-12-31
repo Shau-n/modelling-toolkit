@@ -43,7 +43,7 @@ class SurvivalModel:
     ) -> None:
         self.fingerprint = key
         self.meta = meta
-        self.terms = terms.drop("cause") if len(meta["causes"]) == 1 else terms
+        self.terms: pl.DataFrame = terms.drop("cause") if len(meta["causes"]) == 1 else terms
         self.engine: str = meta["engine"]
         self.causes: list[str] = meta["causes"]
         self._state = state
@@ -65,6 +65,7 @@ class SurvivalModel:
 
     @property
     def features(self) -> list[str]:
+        """The columns that the model uses."""
         return self.meta["features"]
 
     @property

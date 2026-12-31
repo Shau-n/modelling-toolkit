@@ -106,13 +106,13 @@ class Forecast:
 
     def __init__(self, frame: pl.DataFrame, meta: dict[str, Any]) -> None:
         self.meta = meta
-        self.past = frame.filter(pl.col("method").is_not_null()).select(
+        self.past: pl.DataFrame = frame.filter(pl.col("method").is_not_null()).select(
             *meta["by"], "method", "known_to", "period", "actual", "forecast", "low", "high"
         )
         frame = frame.filter(pl.col("method").is_null()).drop("method", "known_to")
         future = pl.col("actual").is_null()
-        self.table = frame.filter(future).drop("actual")
-        self.history = frame.filter(~future).drop("forecast", "low", "high")
+        self.table: pl.DataFrame = frame.filter(future).drop("actual")
+        self.history: pl.DataFrame = frame.filter(~future).drop("forecast", "low", "high")
 
     @property
     def scores(self) -> pl.DataFrame:
