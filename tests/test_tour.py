@@ -4,8 +4,10 @@ It downloads 760 MB, so nothing here runs it. If you add a part to the toolkit, 
 """
 
 import ast
+import html
 import inspect
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -107,3 +109,21 @@ def test_it_was_saved_after_a_clean_run():
 def test_it_is_listed():
     row = "[`toolkit_tour.ipynb`](toolkit_tour.ipynb)"
     assert row in (FOLDER / "README.md").read_text(encoding="utf-8")
+
+
+def test_the_web_page_matches_the_notebook():
+    """If this fails, make the page again. The command is in docs/developing.md."""
+    page = (FOLDER / "toolkit_tour.html").read_text(encoding="utf-8")
+    blocks = re.findall(r'<div class="highlight hl-ipython3"><pre>(.*?)</pre>', page, re.DOTALL)
+    code = [html.unescape(re.sub(r"<[^>]+>", "", block)).strip() for block in blocks]
+    assert code == ["".join(cell["source"]).strip() for cell in CELLS]
+    charts = [
+        "".join(out["data"]["image/png"]).replace("\n", "")
+        for cell in CELLS
+        for out in cell["outputs"]
+        if "image/png" in out.get("data", {})
+    ]
+    shown = re.findall(r'src="data:image/png;base64,([^"]+)"', page)
+    # Not compared directly, because pytest would take minutes to describe a difference this long
+    same = [chart.replace("\n", "") for chart in shown] == charts
+    assert same, "the charts differ"
