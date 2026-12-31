@@ -258,6 +258,13 @@ which checks that a download has not changed. All of them run once a week with t
 
 **The tour:** `examples/toolkit_tour.ipynb` uses every public function, engine and chart, and a test fails when a new
 one is missing from it. Add it there, then run the whole notebook and save it with its results. Nothing runs it for you.
+Then make the web page again from the saved notebook. A test fails if their code or charts differ:
+
+```bash
+uvx --from nbconvert --with ipython jupyter-nbconvert --to html --HTMLExporter.mathjax_url= --HTMLExporter.require_js_url= examples/toolkit_tour.ipynb
+```
+
+Without `mathjax_url=`, the text between two dollar amounts can be shown as a formula.
 
 **A guide:** see [below](#writing-the-guides).
 
